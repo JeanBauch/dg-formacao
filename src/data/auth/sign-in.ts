@@ -3,8 +3,13 @@ import { type AuthContext, BASE_ERROR_CODES } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { z } from "zod";
 import { recordSecurityEvent } from "@/data/audit";
-import { isStaffRole, type SignInFailureReason } from "@/domain/audit";
-import { lockStartedBy, staffPasswordMinLength } from "@/domain/auth";
+import type { SignInFailureReason } from "@/domain/audit";
+import {
+  isStaff,
+  lockStartedBy,
+  rolesOf,
+  staffPasswordMinLength,
+} from "@/domain/auth";
 import { loggable } from "./loggable";
 import { requesterOf } from "./requester";
 import { clearFailedSignIns, countFailedSignIn } from "./sign-in-lockout";
@@ -105,7 +110,7 @@ export const afterSignIn = createAuthMiddleware(async (ctx) => {
   let staff = false;
   if (created) {
     try {
-      staff = isStaffRole(roleOf(created.user));
+      staff = isStaff(rolesOf(roleOf(created.user)));
       if (!(await opensTheAccountNow(ctx.context, created.user.id, password)))
         refusal = "invalid_credentials";
       else if (staff && password.length < staffPasswordMinLength)

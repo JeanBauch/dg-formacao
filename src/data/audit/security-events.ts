@@ -4,12 +4,12 @@ import { db } from "@/data/db/client";
 import { securityEvents, user } from "@/data/db/schema";
 import {
   isOutsideCap,
-  isStaffRole,
   overflowKeyPrefix,
   overflowRow,
   type SecurityEvent,
   securityEventRow,
 } from "@/domain/audit";
+import { isStaff, rolesOf } from "@/domain/auth";
 import { env } from "@/env";
 import { consoleTelemetry, type Telemetry } from "@/infra/telemetry";
 
@@ -73,15 +73,16 @@ async function rowExists(dedupeKey: string) {
   return found.length > 0;
 }
 
-// Whether the account is a staff account, by the role it has now. An account
-// that does not exist, or no account, is not.
+// Whether the account is a staff account, by the role it has now, as the
+// permission matrix of the domain decides it (A4.1). An account that does not
+// exist, or no account, is not.
 async function holdsStaffRole(userId: string | null) {
   if (userId === null) return false;
   const [found] = await db
     .select({ role: user.role })
     .from(user)
     .where(eq(user.id, userId));
-  return found !== undefined && isStaffRole(found.role);
+  return found !== undefined && isStaff(rolesOf(found.role));
 }
 
 // The overflow row an occurrence goes to, or null when it is recorded in its own

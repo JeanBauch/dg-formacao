@@ -18,9 +18,17 @@ export async function headers() {
 }
 
 // The request the code under test serves from now on: with this cookie, or
-// with none, an anonymous one.
-export function serveRequestWith(cookie: string | null) {
-  requestHeaders = new Headers(cookie === null ? {} : { cookie });
+// with none, an anonymous one, and from this client, whose IP comes in
+// `x-forwarded-for` as the hosting's proxy sends it.
+export function serveRequestWith(
+  cookie: string | null,
+  { ip, userAgent }: { ip?: string; userAgent?: string } = {},
+) {
+  requestHeaders = new Headers({
+    ...(cookie !== null && { cookie }),
+    ...(ip !== undefined && { "x-forwarded-for": ip }),
+    ...(userAgent !== undefined && { "user-agent": userAgent }),
+  });
 }
 
 // The password every holder of `signedInHolder` signs up with.

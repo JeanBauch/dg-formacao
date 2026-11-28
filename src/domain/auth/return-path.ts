@@ -23,6 +23,14 @@ export function signInPath(requested: string) {
   return `/entrar?${query.replaceAll("%2F", "/")}`;
 }
 
+// The sign-in a staff session past its 12 hours goes to, from a page or from
+// the interface of an action that answered `reauth` (A4.9, A4.10): the same
+// sign-in, marked as a new one, which keeps the path to return to.
+export function reauthSignInPath(requested: string) {
+  const query = new URLSearchParams({ reauth: "1", retorno: requested });
+  return `/entrar?${query.toString().replaceAll("%2F", "/")}`;
+}
+
 // The path the sign-in returns to, from the one the request asked for (A2.9a):
 // only a path of the app, which starts with "/" and not with "//" nor "/\".
 // Anything else leads to the user's page. Better Auth refuses the sign-in's

@@ -1,7 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
 import { cache } from "react";
-import { rolesOf } from "@/domain/auth";
+import { mustSignInAgain, rolesOf } from "@/domain/auth";
 import { auth } from "./auth";
 import { loggable } from "./loggable";
 
@@ -33,6 +33,12 @@ async function sessionOf(requestHeaders: Headers) {
 // React's cache scopes it to one request, so the components of a page that all
 // ask for the session make one read of it (NF-1).
 //
+// A staff session more than 12 hours old gets "reauth" instead: whoever holds
+// it signs in again, a page by sending them to the sign-in marked as a new one
+// (`reauthSignInPath`), an action by answering `reauth` (A4.9, A4.10). The
+// staff roles are those the account has at this read, so a role given or taken
+// back since the sign-in is in force.
+//
 // The gate reads the session without renewing it. A Server Component cannot
 // set the cookie, so a renewal here would move the session's expiry in the
 // database while the browser kept the old cookie, and use up the day's renewal.
@@ -41,11 +47,13 @@ async function sessionOf(requestHeaders: Headers) {
 export const verifySession = cache(async () => {
   const found = await sessionOf(await headers());
   if (found === null) return null;
-  return {
+  const session = {
     userId: found.user.id,
     roles: rolesOf(found.user.role),
     emailVerified: found.user.emailVerified,
     sessionId: found.session.id,
     sessionCreatedAt: found.session.createdAt,
   };
+  if (mustSignInAgain(session, new Date())) return "reauth" as const;
+  return session;
 });

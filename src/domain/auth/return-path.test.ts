@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { returnPath, signInPath } from "@/domain/auth";
+import { reauthSignInPath, returnPath, signInPath } from "@/domain/auth";
 
 // Seam 3: the sign-in a private page leads to keeps the path it was asked for,
 // in `retorno` (A2.9).
@@ -9,6 +9,18 @@ describe("the sign-in that keeps the requested path (A2.9)", () => {
     ["/conta?aba=dados&x=1", "/entrar?retorno=/conta%3Faba%3Ddados%26x%3D1"],
   ])("for %s is %s", (requested, expected) => {
     expect(signInPath(requested)).toBe(expected);
+  });
+});
+
+// Seam 3: a staff session past its 12 hours signs in again at the address the
+// spec gives, `/entrar?reauth=1&retorno=…`, whether a page or an action's
+// interface leads there (A4.9, A4.10).
+describe("the staff's new sign-in, which keeps the requested path (A4.9, A4.10)", () => {
+  test.each([
+    ["/backoffice", "/entrar?reauth=1&retorno=/backoffice"],
+    ["/conta?aba=dados", "/entrar?reauth=1&retorno=/conta%3Faba%3Ddados"],
+  ])("for %s is %s", (requested, expected) => {
+    expect(reauthSignInPath(requested)).toBe(expected);
   });
 });
 

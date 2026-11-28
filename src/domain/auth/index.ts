@@ -5,9 +5,17 @@ export {
   staffPasswordMinLength,
 } from "./password-strength";
 export type { PasswordStrength } from "./password-strength";
-export { defaultReturnPath, returnPath, signInPath } from "./return-path";
+export { can, isStaff } from "./permissions";
+export type { Capability } from "./permissions";
+export {
+  defaultReturnPath,
+  reauthSignInPath,
+  returnPath,
+  signInPath,
+} from "./return-path";
 export { rolesOf } from "./roles";
 export { isSignInLocked, lockStartedBy } from "./sign-in-lockout";
+export { mustSignInAgain } from "./staff-session";
 export type { LockMinutes } from "./sign-in-lockout";
 export {
   consentDocuments,
