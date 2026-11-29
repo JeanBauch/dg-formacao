@@ -1,6 +1,6 @@
-# DG Formação (Plataforma de Cursos Evangélicos) — Requisitos v2.5
+# DG Formação (Plataforma de Cursos Evangélicos) — Requisitos v2.6
 
-Versão 2.5 · 20/11/2026 · Rascunho para validação · Evolui a v2.4 com os desvios que a spec R0-A (identidade e dados) decidiu: seção 1.7. As decisões da v2.4 (descoberta F1 e desenho do sistema F4, ADRs em `docs/adr/`, glossário em `GLOSSARY.md`) continuam valendo. O caminho deste documento é fixo (`docs/requisitos/requisitos.md`); a versão fica aqui no cabeçalho
+Versão 2.6 · 29/11/2026 · Rascunho para validação · Evolui a v2.5 com a ressalva de que, numa página, o “não encontrado” decidido pela sessão ou pela posse responde 200, porque com Cache Components o status fica fixo quando o shell começa a resposta, e com o novo nome do grupo de rotas do backoffice, `(restricted)`: seção 1.8. Os desvios da v2.5 (seção 1.7) e as decisões da v2.4 (descoberta F1 e desenho do sistema F4, ADRs em `docs/adr/`, glossário em `GLOSSARY.md`) continuam valendo. O caminho deste documento é fixo (`docs/requisitos/requisitos.md`); a versão fica aqui no cabeçalho
 
 ## 1. Controle do documento
 
@@ -127,6 +127,15 @@ A v2.5 traz para este documento o que a spec R0-A (identidade e dados) decidiu d
 | O primeiro admin nasce pelo comando de bootstrap, com a mesma escrita do convite; as demais contas de equipe, só por convite | Seção 4, RF-AUT-08 | Aceito |
 | O R0 vira duas specs: a A (identidade e dados) e a B (operação e cadeia de suprimentos) | Seção 10.4 | Aceito |
 
+### 1.8 Alterações da v2.6
+
+A v2.6 traz para este documento o que a implementação do R0 mostrou diferente da v2.5. As mesmas decisões também ajustam as skills `auth-identity`, `next-architecture` e `seo`. Os IDs continuam sem renumeração.
+
+| Mudança | Requisitos afetados | Status |
+| --- | --- | --- |
+| Numa página, o “não encontrado” decidido pela sessão ou pela posse responde 200, com a página de não encontrado e o `noindex`, porque com Cache Components o status fica fixo quando o shell começa a resposta. Route Handlers e Server Actions seguem a tabela de respostas de recusa. Vale para a A4.7 da spec R0-A, no backoffice aberto por conta sem papel | Seções 4 e 9.12.3 | Aceito |
+| O grupo de rotas do backoffice se chama `(restricted)`: o nome de um grupo não cita papel nem equipe, porque o conteúdo da página, enviado também a uma conta recusada, traz o nome do grupo | Seções 9.1 e 9.12.1 | Aceito |
+
 ## 2. Visão, escopo e premissas
 
 ### 2.1 Visão
@@ -218,6 +227,8 @@ Papéis guardados: **Instrutor** e **Admin**, na Conta. Uma conta com ao menos u
 | Recurso fora do alcance da conta ou do perfil: curso fora do escopo do catálogo, em rascunho ou arquivado sem matrícula; perfil, matrícula ou arquivo de outra conta; curso de outro instrutor no backoffice; backoffice aberto por conta sem papel | 404 |
 | Recurso visível, mas ação não permitida (por exemplo, o instrutor pedindo para aprovar o próprio curso) | 403 |
 | Sessão de equipe com mais de 12 h ou ação sensível sem login recente (seção 9.12.3) | Pede novo login (`reauth`) |
+
+**Numa página, o status é 200** (v2.6). O “não encontrado” decidido pela sessão ou pela posse responde 200, com a página de não encontrado e o `noindex`, porque com Cache Components o status fica fixo quando o shell começa a resposta. Route Handlers e Server Actions seguem a tabela.
 
 Numa Server Action, a recusa volta como resultado (`not_found` ou `forbidden`), sem alterar dados; numa rota, como 401, 403 ou 404. As recusas vindas de sessão autenticada, por posse ou por permissão de equipe, vão para o registro de segurança (RNF-SEG-15); um 404 de visitante anônimo não vai.
 
@@ -567,7 +578,7 @@ Navegador ──► Vercel Hobby (CDN + funções em gru1, São Paulo)
                └─ Next.js 16.4, um único deploy
                    ├─ (public)  home, catálogo, curso, institucionais → shell estático + 'use cache'
                    ├─ (app)     aula, Meus cursos, perfis → sob demanda, pelo perfil ativo
-                   ├─ (admin)   backoffice
+                   ├─ (restricted)  backoffice
                    ├─ api/      auth, /media/{id}, health, jobs (só o que não é React)
                    └─ módulos: auth · catalog · learning · editorial · home · analytics · audit
                         │
@@ -895,7 +906,7 @@ Os sete módulos (`auth`, `catalog`, `learning`, `editorial`, `home`, `analytics
 | Modelo | `src/domain/<módulo>/` | Tipos e regras puras: conclusão (RN-03), formato (RN-08), totais (RN-10), restrição infantil (RN-04), a política `can()` e os schemas Zod de entrada, que o formulário no cliente também usa. Sem `next/*` |
 | Dados | `src/data/<módulo>/` | Casos de uso (seção 9.6), consultas Drizzle, checagem de sessão, DTOs, funções `'use cache'` e as tags (num único módulo) |
 | Ações | `src/actions/<módulo>/` | Server Actions finas, nesta ordem: sessão, autorização, validação (Zod), caso de uso, tags, resultado mínimo |
-| Composição | `src/app/` | Grupos de rota `(public)`, `(app)` e `(admin)`, mais `api/`; Server Components que chamam `src/data` e posicionam o `<Suspense>` |
+| Composição | `src/app/` | Grupos de rota `(public)`, `(app)` e `(restricted)`, mais `api/`; Server Components que chamam `src/data` e posicionam o `<Suspense>` |
 | Interface | `src/ui/<feature>/` | Componentes e hooks de cliente; nunca importam `src/data` |
 | Infraestrutura | `src/infra/<capacidade>/` | Adaptadores de provedor: `storage` (R2), `mailer` (Resend), `video` (YouTube), `telemetry` e `scheduler` |
 | Jobs | `src/jobs/` | Jobs idempotentes, chamados por `/api/jobs/{name}` |
@@ -938,7 +949,7 @@ Os sete módulos (`auth`, `catalog`, `learning`, `editorial`, `home`, `analytics
 
   O MFA entra depois pelo plugin `twoFactor`, com uma migration e as telas de cadastro do autenticador.
 - **`proxy.ts`:** só a checagem otimista do cookie e o redirecionamento para o login, guardando a URL pedida (RF-AUT-07). Não consulta o banco.
-- **Autorização:** negar por padrão, com checagem em toda função de `src/data`, Server Action e rota. As consultas são filtradas pela posse (o perfil pertence à conta da sessão), para que uma checagem esquecida não vaze dados de outra conta. As respostas de recusa (404, 403 ou novo login) seguem a tabela da seção 4.
+- **Autorização:** negar por padrão, com checagem em toda função de `src/data`, Server Action e rota. As consultas são filtradas pela posse (o perfil pertence à conta da sessão), para que uma checagem esquecida não vaze dados de outra conta. As respostas de recusa (404, 403 ou novo login) seguem a tabela da seção 4. Numa página, o “não encontrado” decidido pela sessão ou pela posse responde 200, com a página de não encontrado e o `noindex`, porque com Cache Components o status fica fixo quando o shell começa a resposta; Route Handlers e Server Actions seguem a tabela (v2.6).
 - **IP do cliente** (v2.4): o rate limit do Better Auth lê o IP da requisição (`x-forwarded-for`) e guarda os contadores em `rate_limits`. Que o Better Auth apague sozinho as linhas vencidas está a confirmar (item U12 da skill `auth-identity`); o job diário as apaga de qualquer forma (seção 9.12.6). A opção `advanced.ipAddress.disableIpTracking` desligaria também o rate limit, por isso fica desligada. Um gancho `databaseHooks.session.create.before` esvazia o IP antes de gravar a sessão. O IP completo vai só para o registro de segurança (RNF-SEG-15).
 - **PIN do titular** (RF-PRF-11): guardado como hash e pedido ao sair de um perfil infantil para um perfil padrão. Com 5 tentativas erradas, bloqueia a troca por 15 minutos.
 

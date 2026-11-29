@@ -22,6 +22,7 @@ Rules for Next.js 16.4 with Cache Components. Your training data predates this v
 - Pass the `params` promise down and `await` it inside the boundary, not at the top of a layout.
 - Per-user UI on a public page (enroll button, progress) is a leaf inside `<Suspense>` with reserved height; the rest stays in the static shell.
 - Prefer `<Suspense>` near the data over `loading.tsx`. A route that must return a real 404 has no `loading.tsx` above its `notFound()` call.
+- The status is fixed once the body starts streaming. A not-found decided from the request (session, role, ownership) runs inside `<Suspense>`, after the shell, so it answers 200 with the not-found page and `noindex`. Only a check in Proxy, before rendering, returns a real 404 for it.
 
 ## Caching
 
@@ -53,7 +54,7 @@ Rules for Next.js 16.4 with Cache Components. Your training data predates this v
 
 ## Routing
 
-- Public and authenticated areas are separate route groups (`(public)`, `(app)`, `(admin)`). Groups organize; they protect nothing.
+- Public and authenticated areas are separate route groups. A group's name names no role and no staff: the page's payload, which streams into the answer of a refused account too, names the route group. The backoffice's group is `(restricted)`. Groups organize; they protect nothing.
 - `generateStaticParams` returns at least one param (an empty array fails the build). Reject unknown params with `notFound()`.
 - `proxy.ts` (formerly `middleware.ts`) does optimistic cookie checks and redirects only, with a `matcher` that excludes static assets. It reads no database.
 - `error.tsx` receives `{ error, retry }`; call `retry()` to refetch and re-render.
@@ -68,7 +69,8 @@ Rules for Next.js 16.4 with Cache Components. Your training data predates this v
 
 - `pnpm build` passes (it fails on a `server-only` import in client code, on runtime reads outside Suspense, and on removed route configs).
 - Data-layer and action tests run as at least three users: owner, another user of the same role, and anonymous.
-- A route that must 404 is asserted on `response.status()`, not only on the rendered text.
+- A 404 decided before streaming (from public or cached data, with no `<Suspense>` or `loading.tsx` above the `notFound()`) is asserted on `response.status()`, not only on the rendered text.
+- A not-found decided from the request answers 200. Assert what the page shows (tab title, headings, `noindex`) against an unknown address, and that nothing naming the resource is in the raw response, static shell and RSC payload included.
 
 ## Version traps
 

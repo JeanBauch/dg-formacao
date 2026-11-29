@@ -5,11 +5,31 @@ Read when a change touches staff roles, invites, staff sessions, sensitive backo
 ## Capabilities
 
 - `can()` in `src/domain` maps roles to the capability keys of section 4 of the spec (`course:create`, `course:update:own`, `course:publish`, `course:review`, `taxonomy:manage`, `user:manage`), as RBAC.md describes.
-- The admin plugin's HTTP endpoints (`/api/auth/admin/*`) are switched off through `disabledPaths` and answer 404 (CONFIG.md). Staff operations go through Server Actions, which call the plugin's permission check from the server; `disabledPaths` is checked only by the HTTP router, so that call still works (item U11 in SKILL.md). Build `ac` with `createAccessControl` from the plugin's default statements. The `admin` role gets every statement except impersonation: nobody acts as a student, and many students are minors.
+- The admin plugin's HTTP endpoints (`/api/auth/admin/*`) are switched off through `disabledPaths` and answer 404 (CONFIG.md). Staff operations go through Server Actions, which call the plugin's permission check from the server. That call works with the route disabled: in 1.7.15 `disabledPaths` is checked by the HTTP router (`onRequest`, `better-auth/dist/api/index.mjs`) and read elsewhere only by the OpenAPI generator, never by `auth.api`. Test: `src/data/auth/admin-permissions.db.test.ts`, "the admin plugin's permission check, with its HTTP route disabled (A4.18, U11)".
+- The plugin's roles and `ac`, built with `createAccessControl` from the plugin's default statements, are in `src/data/auth/admin-access.ts`. The `admin` role gets every statement except the impersonation ones: nobody acts as a student, and many students are minors. `instructor` and `user` get none. The statements are pinned by "the admin plugin's statements, pinned to Better Auth 1.7.15" (same file), so an upgrade that changes them forces a decision.
+- **The plugin keeps several roles comma-separated in `role` and honours all of them** (confirmed in 1.7.15, `better-auth/dist/plugins/admin/has-permission.mjs`). Tests: the same file, "the admin plugin's permission check for an account with both staff roles (A4.8, U4)"; for `can()`, `src/domain/auth/permissions.test.ts`. Two caveats:
+  - The plugin checks each role on its own. The check passes when one role grants every permission asked, and it never joins the permissions of two roles in one check.
+  - It splits the field at the commas without trimming spaces, unlike the app's reading of the roles (`rolesOf`). So the invite (#20) writes both roles without a space: `"instructor,admin"`.
+
+## The staff gate
+
+`requireStaff({ route, capability? })` (`src/data/auth/staff.ts`) takes the route it serves and, when one applies, the capability asked. The route is a backoffice route of the security log's closed list (`src/domain/audit`), which has `/backoffice` and the invite screen, `/backoffice/equipe/convite`; a route outside it fails the typecheck. A new backoffice route joins that list. It answers:
+
+| `status` | When | The security log |
+| --- | --- | --- |
+| `allowed`, with the session | a staff session that holds the capability, when one was asked | nothing |
+| `signed_out` | no session | nothing |
+| `reauth` | a staff session more than 12 hours old | nothing |
+| `not_found` | an account with no staff role | `access_denied` with 404 |
+| `forbidden` | a staff account without the capability | `access_denied` with 403 |
+
+A failed write of the refusal goes to the app log, and the request stays refused. The 10-minute recent sign-in joins the gate as one more option in #24. Tests: `src/data/auth/staff-gate.db.test.ts`.
+
+The refusal's test also checks that the answer's status is 200 (`e2e/backoffice.spec.ts`, "a holder's answer for the backoffice, as the server sends it, is 200 with noindex and holds no word of the backoffice nor a link into it (A4.7)"). Nothing of the staff goes in the backoffice's static shell: whatever is the staff's stays below the gate, inside the gate's `<Suspense>`.
 
 ## Invites (RF-AUT-08)
 
-An admin invites staff through a Server Action behind `requireStaff('user:manage', { fresh: true })`. The action does not use the admin plugin's create-user call, which writes outside the transaction and would leave a staff account without an audit row. It writes in one Drizzle transaction: the account with its role and sign-in identity, the owner's profile and the audit row. The send is a separate step after the commit, a password-reset link used as the invitation. The invitee accepts the Terms and the Privacy Policy on the password-definition screen, with the same consent rows as sign-up (no IP). Staff accounts never sign up; they come from this write, and the first admin from the bootstrap below.
+An admin invites staff through a Server Action behind the staff gate, with `capability: 'user:manage'` and the recent sign-in (`fresh: true` below, #24). The action does not use the admin plugin's create-user call, which writes outside the transaction and would leave a staff account without an audit row. It writes in one Drizzle transaction: the account with its role and sign-in identity, the owner's profile and the audit row. The send is a separate step after the commit, a password-reset link used as the invitation. The invitee accepts the Terms and the Privacy Policy on the password-definition screen, with the same consent rows as sign-up (no IP). Staff accounts never sign up; they come from this write, and the first admin from the bootstrap below.
 
 ## First admin (bootstrap)
 
@@ -17,15 +37,28 @@ A Node script, like the seed, calls only the invite write, with an e-mail and a 
 
 ## Staff session rules
 
-These are the MVP's protections in place of MFA (RF-AUT-08). `requireStaff` enforces them on every call:
+These are the MVP's protections in place of MFA (RF-AUT-08). `requireStaff` enforces them on every call (the `fresh` rule from #24):
 
-- **Session age at most 12 hours,** counted from `sessionCreatedAt`. An older session redirects to sign-in with `reauth=1`, and the sign-in page ends the old session. The limit lives in the session gate, which reads the role from the database on each read, and there are no session hooks. A session renewed in the database keeps its age, with or without "remember me".
+- **Session age at most 12 hours,** counted from `sessionCreatedAt`. An older session redirects to sign-in with `reauth=1`. Every sign-in that succeeds ends the session its request's cookie carried, staff or not, so the new sign-in ends the old session; a refused sign-in leaves it. A page redirects (`reauthSignInPath`, which keeps the path to return to), and an action returns `reauth` as its result. The limit lives in the session gate, which reads the role from the database on each read, and there are no session hooks. A session renewed in the database keeps its age, with or without "remember me". Tests: `session.db.test.ts`, "the session gate and a staff session's 12 hours (A4.9, A4.10)"; `sign-in.db.test.ts`, "a sign-in from a browser that holds a session's cookie (A4.9)".
 - **`fresh: true` for sensitive actions:** inviting or suspending an account, changing a role, approving or archiving a course. The session must have been created within the last 10 minutes. Otherwise the action returns `{ status: 'reauth' }` and the UI sends the user to sign in again, then back to the action.
 - **Roles are read from the database on every call.** The session cookie cache is off, so a demotion takes effect on the next request (RBAC.md).
 
 ## Staff passwords
 
-Staff passwords have at least 12 characters. A before-hook on the reset finds the account from the link and refuses a shorter password, so the password does not change and the link stays valid until it expires (CONFIG.md). The sign-in check below stays as the second barrier. An after-hook on `/sign-in/email` checks the length of the submitted password once the password has been verified. When a staff account's password is shorter, the hook revokes the new session and answers with an error that sends the user to set a new password. An after-hook on `/sign-in/email` reaches and deletes the session that sign-in has just created, and drops the `set-cookie` the answer already carries (confirmed in #11, commit 80dc97e). Because the check runs only after verification, it reveals nothing to someone who does not know the password, and it covers every path that can set a password.
+Staff passwords have at least 12 characters. A before-hook on the reset (#21) finds the account from the link and refuses a shorter password, so the password does not change and the link stays valid until it expires (CONFIG.md). The sign-in check below stays as the second barrier.
+
+The sign-in check is in `afterSignIn` (`sign-in.ts`), the after-hook of `/sign-in/email`. It checks the length of the submitted password once the password has been verified, so it reveals nothing to someone who does not know the password, and it covers every path that can set a password. A staff account whose right password has fewer than 12 characters gets:
+
+- 403 with the code `STAFF_PASSWORD_TOO_SHORT` and the message that sends them to set a new password in "Esqueci minha senha";
+- no session: the hook deletes the one that sign-in has just created and drops the `set-cookie` the answer already carries (confirmed in #11, commit 80dc97e, and again in #18, as U8);
+- `sign_in_failed` in the security log, with the reason `staff_password_too_short`;
+- no change to the lockout's counter (CONFIG.md): the password was right.
+
+Tests: `staff-sign-in.db.test.ts`, "a staff sign-in with the right password, of fewer than 12 characters (A4.11, U8)" and "a staff sign-in refused for a password of fewer than 12 characters, and the lockout (A4.11, A2.15)".
+
+## The staff sign-in in the security log
+
+A staff sign-in records `staff_sign_in_succeeded` in place of `sign_in_succeeded`, by the role the sign-in has just read with the account, so a role changed since is already in force (A4.13). Test: `staff-sign-in.db.test.ts`, "the security log of a staff sign-in (A4.13, A4.11)".
 
 ## Suspension and audit
 
@@ -34,6 +67,7 @@ Staff passwords have at least 12 characters. A before-hook on the reset finds th
 
 ## Tests
 
+- Staff accounts come from the tests' helper, `src/test/staff.ts`. `staffUser(role, { password })` makes one fictitious account with the role asked (`instructor`, `admin` or both, in either order) and no session, with the password the test asks for. `signedInStaff(role, { rememberMe })` signs such an account in over HTTP and returns its cookie. Reuse them instead of writing another helper.
 - An instructor editing another instructor's course is refused, and nothing changes.
 - A session older than 12 hours gets `reauth`, and so does a sensitive action on an 11-minute-old session.
 - The admin impersonation endpoint is refused for every role.

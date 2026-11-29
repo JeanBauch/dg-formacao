@@ -18,13 +18,13 @@ Better Auth's names are used in the database and in code. The glossary names sta
 
 ## The session gate
 
-Identity comes from three helpers in `src/data/auth/`, each wrapped in `React.cache`:
+Identity comes from three helpers in `src/data/auth/`:
 
-- `verifySession()` returns `{ userId, roles, emailVerified, sessionId, sessionCreatedAt }` or `null`, read through `auth.api.getSession({ headers: await headers() })`.
+- `verifySession()`, wrapped in `React.cache`, reads the session through `auth.api.getSession` and answers one of three things: `{ userId, roles, emailVerified, sessionId, sessionCreatedAt }`; `null` without a session; or `"reauth"` for a staff session more than 12 hours old, decided by the roles the account has at that read (STAFF.md). `currentUser()`, the user's page read, passes `null` and `"reauth"` on as they are.
 - `requireActiveProfile()` returns `{ profileId, kind, scope }` for the current session, or redirects to "Quem está assistindo?" (RF-PRF-03).
-- `requireStaff(capability, { fresh })` applies the staff session rules and `can()`.
+- `requireStaff({ route, capability? })` is the staff gate: it answers with the allowed session or with why not (STAFF.md).
 
-Every `src/data` function, Server Action and Route Handler that serves private data starts with one of these. **Deny by default:** a missing session, profile or capability ends the call before any query runs.
+Every `src/data` function, Server Action and Route Handler that serves private data starts with one of these. **Deny by default:** a missing session, profile or capability, or a `"reauth"`, ends the call before any query runs. `"reauth"` is not `null`, so a caller that checks only for `null` lets it through.
 
 ## Auth flows go over HTTP
 
@@ -42,13 +42,11 @@ A password-reset request answers an e-mail with no account exactly as an e-mail 
 
 ## Tests
 
-- RBAC.md's three users, plus a child profile of the owner and one staff account per role.
+- RBAC.md's three users, plus a child profile of the owner and one staff account per role. The staff accounts come from the tests' helper, `src/test/staff.ts` (STAFF.md, Tests): reuse it.
 - Auth flows are tested through HTTP (`/api/auth/*`), the path real users take. That way rate limits and enumeration behaviour are covered.
 - E2E suites sign in once per role and reuse the stored state, which keeps them well under the rate limits.
 
 ## Unverified (confirm in R0, then delete this section)
 
-- U4: the admin plugin stores several roles comma-separated in `role` and honours all of them.
 - U6: `after()` works inside Better Auth's e-mail callbacks, since they run in the request scope of the route handler. Proven for the confirmation e-mail on the production server (#15) by `e2e/email-confirmation.spec.ts` together with the mailer's unit test (`src/infra/mailer/mailer.test.ts`, "the file adapter holds the send in after(), and the message reaches the mailbox only when Next runs it"), because the E2E alone also passes without the deferral; the password reset's stays with #23.
-- U11: `disabledPaths` is checked only by the HTTP router, so the admin plugin's permission check, called by the server, still works with its HTTP route disabled (CONFIG.md, STAFF.md).
 - U12: Better Auth deletes the expired rate-limit rows in the database. The 1.5 release notes mention the automatic cleanup only for in-memory storage, so read the 1.7.15 code. The daily job deletes them either way (CONFIG.md).
