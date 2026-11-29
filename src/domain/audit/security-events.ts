@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type LockMinutes, rolesOf } from "@/domain/auth";
+import type { LockMinutes } from "@/domain/auth";
 
 // The events of the security log (registro de segurança, RNF-SEG-15), a closed
 // enum of the database. The PIN lockout joins in R3 as a new value, in an
@@ -76,7 +76,10 @@ const routes = [
   "/conta",
   "/backoffice",
   "/backoffice/equipe/convite",
-];
+] as const;
+
+// A route of the list, as code that serves it names it.
+export type SecurityLogRoute = (typeof routes)[number];
 
 // The pattern of the list a route or a received path matches, or "other":
 // never the path itself, which could carry a token or personal data. The app
@@ -200,14 +203,6 @@ export function securityEventRow(occurrence: SecurityEvent, at: Date) {
     firstAt: at,
     lastAt: at,
   };
-}
-
-// The roles of the staff. An account holds a staff role when any of the roles
-// its role field keeps is one of them.
-const staffRoles = ["instructor", "admin"];
-
-export function isStaffRole(role: string | null) {
-  return rolesOf(role).some((one) => staffRoles.includes(one));
 }
 
 // Whether an event stays outside the day's cap (A5.14). The events that need

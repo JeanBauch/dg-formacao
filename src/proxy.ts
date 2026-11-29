@@ -15,8 +15,9 @@ export function proxy(request: NextRequest) {
   );
 }
 
-// The private pages, those of the (app) route group. A new private page joins
-// this list; the static assets never match it.
+// The private pages: those of the (app) route group, and the whole backoffice,
+// whose visitor without a session goes to the sign-in too (A4.7). A new private
+// page joins this list; the static assets never match it.
 export const config = {
-  matcher: ["/conta/:path*"],
+  matcher: ["/conta/:path*", "/backoffice/:path*"],
 };

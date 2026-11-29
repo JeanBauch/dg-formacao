@@ -8,6 +8,7 @@ import { db } from "@/data/db/client";
 import * as schema from "@/data/db/schema";
 import { holderPasswordMinLength } from "@/domain/auth";
 import { env } from "@/env";
+import { adminAccess } from "./admin-access";
 import {
   passwordResetLinkLifetime,
   sendPasswordResetEmail,
@@ -117,9 +118,10 @@ const betterAuthInstance = betterAuth({
   // hooks come in plugins of its own, which take a list: the sign-up's
   // confirmation, the password reset request's destination and security log,
   // and the lockout of a sign-in after failures in a row. nextCookies stays
-  // last, as the Better Auth docs require.
+  // last, as the Better Auth docs require. The admin plugin knows the staff
+  // roles, and its HTTP routes stay off (A4.17): the server calls it.
   plugins: [
-    admin(),
+    admin(adminAccess),
     signUpConfirmation,
     passwordResetRequest,
     signInLockout,

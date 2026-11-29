@@ -3,8 +3,13 @@ import { type AuthContext, BASE_ERROR_CODES } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { z } from "zod";
 import { recordSecurityEvent } from "@/data/audit";
-import { isStaffRole, type SignInFailureReason } from "@/domain/audit";
-import { lockStartedBy, staffPasswordMinLength } from "@/domain/auth";
+import type { SignInFailureReason } from "@/domain/audit";
+import {
+  isStaff,
+  lockStartedBy,
+  rolesOf,
+  staffPasswordMinLength,
+} from "@/domain/auth";
 import { loggable } from "./loggable";
 import { requesterOf } from "./requester";
 import { clearFailedSignIns, countFailedSignIn } from "./sign-in-lockout";
@@ -105,7 +110,7 @@ export const afterSignIn = createAuthMiddleware(async (ctx) => {
   let staff = false;
   if (created) {
     try {
-      staff = isStaffRole(roleOf(created.user));
+      staff = isStaff(rolesOf(roleOf(created.user)));
       if (!(await opensTheAccountNow(ctx.context, created.user.id, password)))
         refusal = "invalid_credentials";
       else if (staff && password.length < staffPasswordMinLength)
@@ -119,6 +124,23 @@ export const afterSignIn = createAuthMiddleware(async (ctx) => {
     }
   }
   const signedIn = refusal === null ? created : null;
+
+  // A sign-in that succeeds ends the session its request's cookie carried,
+  // staff or not: the browser holds the new session's cookie from then on, so
+  // a copy of the old one opens nothing, the staff session past its 12 hours
+  // that sent its person here among them (A4.9). A request without a session's
+  // cookie sends no statement for it (NF-2). A refused sign-in leaves it.
+  try {
+    if (signedIn) {
+      const carried = await ctx.getSignedCookie(
+        ctx.context.authCookies.sessionToken.name,
+        ctx.context.secret,
+      );
+      if (carried) await ctx.context.internalAdapter.deleteSession(carried);
+    }
+  } catch (error) {
+    throw await failure("ending the session its request carried", error);
+  }
 
   // A wrong password counts toward the account's lockout (A2.15), and names
   // the account in the security log when the e-mail has one. A sign-in that
