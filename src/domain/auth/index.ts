@@ -14,6 +14,8 @@ export {
   signInPath,
 } from "./return-path";
 export { rolesOf } from "./roles";
+export { staffInvite } from "./staff-invite";
+export type { StaffInvite } from "./staff-invite";
 export { isSignInLocked, lockStartedBy } from "./sign-in-lockout";
 export { needsReauth } from "./staff-session";
 export type { LockMinutes } from "./sign-in-lockout";

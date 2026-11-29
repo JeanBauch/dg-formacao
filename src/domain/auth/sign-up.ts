@@ -22,8 +22,9 @@ const signUpConsentFields = z.object({
 export const signUpNameMaxLength = 100;
 
 // The name of the user and of the holder's profile: not blank, and at most
-// `signUpNameMaxLength` characters as sent, which is what is stored.
-const signUpName = z
+// `signUpNameMaxLength` characters as sent, which is what is stored. The
+// invite takes the same name (A4.2).
+export const accountName = z
   .string()
   .refine((name) => name.trim() !== "")
   .max(signUpNameMaxLength);
@@ -32,7 +33,7 @@ const signUpName = z
 // refusals are reported. A sign-up carries no image: Better Auth would store
 // the client's URL in the user, and no third-party image is shown (RNF-SEG-12).
 const signUpRequest = z.object({
-  name: signUpName,
+  name: accountName,
   image: z.never().optional(),
   ...signUpConsentFields.shape,
 });

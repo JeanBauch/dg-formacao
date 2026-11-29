@@ -7,3 +7,17 @@ export function rolesOf(role: string | null | undefined) {
     .map((one) => one.trim())
     .filter((one) => one !== "");
 }
+
+// The staff roles (Papel, GLOSSARY.md), in the order the role field lists
+// them.
+export const staffRoles = ["instructor", "admin"] as const;
+
+type StaffRole = (typeof staffRoles)[number];
+
+// The role field of a staff account with these roles: each once, in the order
+// above, comma-separated with no space. The admin plugin splits the field at
+// the commas without trimming, so a space would hide the second role from its
+// permission check (U4).
+export function staffRoleField(roles: readonly StaffRole[]) {
+  return staffRoles.filter((role) => roles.includes(role)).join(",");
+}

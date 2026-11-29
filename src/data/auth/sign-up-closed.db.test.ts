@@ -1,10 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { inviteStaff } from "@/actions/auth/invite-staff";
 import { auth } from "@/data/auth";
 import { testBaseUrl } from "@/test/base-url";
+import { runBootstrap } from "@/test/bootstrap";
+import { cookiesOf } from "@/test/cookies";
 import { connect, testDatabase } from "@/test/db/test-database";
 import { nextTestIp } from "@/test/ip";
 import { fakeMailer, linkOf, resetTokenOf } from "@/test/mailer";
+import { serveRequestWith } from "@/test/request";
 
 // The public sign-up is closed in this file, as in production until DP-02,
 // DP-04 and DP-11 are answered (A1.13). The configuration is read when the code
@@ -15,12 +19,16 @@ vi.hoisted(() => {
 });
 
 // Seam 1: the Better Auth HTTP handler, in the process, over the test database.
-// The code under test connects as the application role; this file reads the
-// rows and cleans up as the migrations role, which owns the tables.
+// The invite's action, behind the staff gate, reads the request through the
+// helper of seam 2, in place of `next/headers`. The code under test connects
+// as the application role; this file reads the rows and cleans up as the
+// migrations role, which owns the tables and may delete audit rows.
+vi.mock("next/headers", () => import("@/test/request"));
+
 const owner = connect(testDatabase.migrationsUrl);
 
 beforeAll(async () => {
-  await owner`truncate app."user", app.verification, app.rate_limit, app.security_events cascade`;
+  await owner`truncate app."user", app.verification, app.rate_limit, app.security_events, app.audit_log cascade`;
 });
 
 afterAll(async () => {
@@ -111,4 +119,43 @@ describe("with the public sign-up closed (A2.20)", () => {
       ).status,
     ).toBe(200);
   });
+
+  // The whole staff's way in, none of it through the sign-up: the bootstrap
+  // makes the first admin, who sets the password by the e-mail's link, signs
+  // in and invites. The command runs with the sign-up closed too.
+  test("the bootstrap still makes the first admin, who sets the password by the e-mail's link, signs in and invites", async () => {
+    const admin = { email: "admin-cadastro-fechado@example.com" };
+    const adminPassword = "senha-da-admin-cadastro-fechado";
+
+    const bootstrapped = await runBootstrap(
+      ["--email", admin.email, "--name", "Admin Fictícia"],
+      { SIGNUP_ENABLED: "false" },
+    );
+    expect(bootstrapped.exitCode).toBe(0);
+    await post("/request-password-reset", {
+      email: admin.email,
+      redirectTo: "/redefinir-senha",
+    });
+    await fakeMailer.settled();
+    const token = await resetTokenOf(linkOf(fakeMailer.sent[0]));
+    await post("/reset-password", { token, newPassword: adminPassword });
+    const signIn = await post("/sign-in/email", {
+      email: admin.email,
+      password: adminPassword,
+    });
+    expect(signIn.status).toBe(200);
+    await fakeMailer.reset();
+    serveRequestWith(cookiesOf(signIn), { ip: nextTestIp() });
+    const invited = holder().email;
+
+    expect(
+      await inviteStaff({
+        name: "Ana Fictícia",
+        email: invited,
+        roles: ["instructor"],
+      }),
+    ).toEqual({ status: "invited" });
+    await fakeMailer.settled();
+    expect(fakeMailer.sent.map(({ to }) => to)).toEqual([invited]);
+  }, 60_000);
 });
