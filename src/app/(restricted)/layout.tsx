@@ -6,7 +6,8 @@ import type { ReactNode } from "react";
 // edge (src/proxy.ts), and each page starts with the staff gate of the data
 // layer, which answers an account with no staff role "not found" (A4.7). So
 // nothing here names the backoffice: the static shell is the same for whoever
-// asks.
+// asks. The route group's name names no one either: the page's payload, which
+// streams into the answer of a refused account too, names its route group.
 //
 // The browser does not read the session here, as the private area's layout
 // does to renew a remembered session: a staff session lasts at most 12 hours,

@@ -12,6 +12,7 @@ import {
 import { auth, verifySession } from "@/data/auth";
 import { testBaseUrl } from "@/test/base-url";
 import { printedDuring } from "@/test/console";
+import { cookiesOf } from "@/test/cookies";
 import { statementsSentDuring } from "@/test/db/statements";
 import { connect, testDatabase } from "@/test/db/test-database";
 import { nextTestIp } from "@/test/ip";
@@ -167,6 +168,27 @@ function readOverHttp(cookie: string) {
   );
 }
 
+// The new sign-in the gate sends a staff session past its 12 hours to: the
+// sign-in over Better Auth's HTTP, with "Lembrar de mim", from the browser
+// that still holds the old session's cookie.
+function signInAgain(
+  { email, password }: { email: string; password: string },
+  cookie: string,
+) {
+  return auth.handler(
+    new Request(`${testBaseUrl}/api/auth/sign-in/email`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: testBaseUrl,
+        "x-forwarded-for": nextTestIp(),
+        cookie,
+      },
+      body: JSON.stringify({ email, password, rememberMe: true }),
+    }),
+  );
+}
+
 // A staff session lasts at most 12 hours, counted from its creation, and the
 // gate reads the account's roles from the database on each read (A4.9,
 // A4.10). Each session here begins at 2026-11-24T13:05:30Z, and its 12 hours
@@ -218,6 +240,25 @@ describe("the session gate and a staff session's 12 hours (A4.9, A4.10)", () => 
       new Date("2026-12-02T13:06:30.000Z"),
     );
     expect(await verifySession()).toBe("reauth");
+  });
+
+  // Whoever kept a copy of the old cookie can no longer use it, nor keep it
+  // alive through the session read over HTTP.
+  test("with 'Lembrar de mim', past its 12 hours, ends with the new sign-in: the old cookie reads no session, and the new one's reads the new session", async () => {
+    const staff = await signedInStaff("admin", { rememberMe: true });
+    vi.setSystemTime(new Date("2026-11-25T02:05:30.000Z"));
+    serveRequestWith(staff.cookie);
+    expect(await verifySession()).toBe("reauth");
+
+    const signIn = await signInAgain(staff, staff.cookie);
+
+    expect(signIn.status).toBe(200);
+    serveRequestWith(staff.cookie);
+    expect(await verifySession()).toBeNull();
+    expect(await (await readOverHttp(staff.cookie)).json()).toBeNull();
+    serveRequestWith(cookiesOf(signIn));
+    expect(await verifySession()).toMatchObject({ userId: staff.userId });
+    expect(await sessionRowOf(staff.userId)).toHaveLength(1);
   });
 
   // The 12 hours are the staff's: a holder's session lasts its own time.

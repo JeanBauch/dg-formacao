@@ -9,15 +9,16 @@ import { expect, test } from "./support/test";
 // the page an unknown address shows (A4.7). The staff's own way in, with its
 // new sign-in past 12 hours, is seen end to end by #24.
 
-// The navigation's own answer is the sign-in page: the edge redirected it
-// before any page rendered.
-test("a visitor who asks for the backoffice is taken to the sign-in at the edge, which keeps the path (A4.7)", async ({
-  page,
+// The edge's own answer, which the browser has not followed yet: the proxy
+// checks the cookie before any page starts its answer, so its redirect is a
+// real one, with its status.
+test("a visitor who asks for the backoffice gets the edge's redirect to the sign-in, which keeps the path (A4.7)", async ({
+  request,
 }) => {
-  const response = await page.goto("/backoffice");
+  const response = await request.get("/backoffice", { maxRedirects: 0 });
 
-  expect(response?.url()).toBe(`${baseUrl}/entrar?retorno=/backoffice`);
-  await expect(page).toHaveURL(`${baseUrl}/entrar?retorno=/backoffice`);
+  expect(response.status()).toBe(307);
+  expect(response.headers().location).toBe("/entrar?retorno=/backoffice");
 });
 
 // What a page shows once loaded: its title, its headings, and the robots meta
@@ -34,6 +35,18 @@ async function shownBy(page: Page) {
       ),
   };
 }
+
+// The words of the backoffice: its title (Backoffice, GLOSSARY.md), the staff
+// roles as the code and the screens name them (Papel), and the staff itself
+// (Conta de equipe).
+const backofficeWords = [
+  "Backoffice",
+  "admin",
+  "Admin",
+  "instructor",
+  "Instrutor",
+  "equipe",
+];
 
 test.describe("signed in as a holder", () => {
   test.use({ storageState: holderState });
@@ -54,5 +67,25 @@ test.describe("signed in as a holder", () => {
     expect(backoffice.headings).toEqual(unknownAddress.headings);
     expect(backoffice.robots).toContain("noindex");
     await expect(page.getByText("Backoffice")).toHaveCount(0);
+  });
+
+  // The answer as the server sends it, before any script runs: the static
+  // shell the response starts with, then the page's payload streamed in it
+  // (RSC). The status stays the shell's 200, as the gate refuses after the
+  // answer has started. The path the holder typed comes back in the payload,
+  // as the segments of the route: that is the address asked for, not the
+  // backoffice's.
+  test("a holder's answer for the backoffice, as the server sends it, is 200 with noindex and holds no word of the backoffice nor a link into it (A4.7)", async ({
+    page,
+  }) => {
+    const response = await page.request.get("/backoffice", {
+      maxRedirects: 0,
+    });
+    const body = await response.text();
+
+    expect(response.status()).toBe(200);
+    expect(body).toContain('<meta name="robots" content="noindex');
+    for (const word of backofficeWords) expect(body).not.toContain(word);
+    expect(body).not.toMatch(/href\W+\/backoffice/);
   });
 });

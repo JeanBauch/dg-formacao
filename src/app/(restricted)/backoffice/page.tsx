@@ -21,12 +21,12 @@ export default function BackofficePage() {
 
 // The home asks for no capability: every staff role sees it.
 async function BackofficeHome() {
-  const staff = await requireStaff({ route: "/backoffice" });
+  const answer = await requireStaff({ route: "/backoffice" });
   // A cookie the edge let through can still be one of a session that is no
   // longer valid: the page goes to the sign-in (A4.7).
-  if (staff.status === "signed_out") redirect(signInPath("/backoffice"));
-  if (staff.status === "reauth") redirect(reauthSignInPath("/backoffice"));
-  if (staff.status !== "allowed") notFound();
+  if (answer.status === "signed_out") redirect(signInPath("/backoffice"));
+  if (answer.status === "reauth") redirect(reauthSignInPath("/backoffice"));
+  if (answer.status !== "allowed") notFound();
   return (
     <>
       <h1 className="text-2xl font-semibold">{texts.home.title}</h1>

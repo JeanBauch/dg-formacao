@@ -125,6 +125,23 @@ export const afterSignIn = createAuthMiddleware(async (ctx) => {
   }
   const signedIn = refusal === null ? created : null;
 
+  // A sign-in that succeeds ends the session its request's cookie carried,
+  // staff or not: the browser holds the new session's cookie from then on, so
+  // a copy of the old one opens nothing, the staff session past its 12 hours
+  // that sent its person here among them (A4.9). A request without a session's
+  // cookie sends no statement for it (NF-2). A refused sign-in leaves it.
+  try {
+    if (signedIn) {
+      const carried = await ctx.getSignedCookie(
+        ctx.context.authCookies.sessionToken.name,
+        ctx.context.secret,
+      );
+      if (carried) await ctx.context.internalAdapter.deleteSession(carried);
+    }
+  } catch (error) {
+    throw await failure("ending the session its request carried", error);
+  }
+
   // A wrong password counts toward the account's lockout (A2.15), and names
   // the account in the security log when the e-mail has one. A sign-in that
   // succeeds counts the failures from zero again (A2.17). A staff password too

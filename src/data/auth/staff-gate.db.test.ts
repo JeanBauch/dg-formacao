@@ -5,10 +5,12 @@ import {
   beforeEach,
   describe,
   expect,
+  expectTypeOf,
   test,
   vi,
 } from "vitest";
-import { requireStaff } from "@/data/auth";
+import { auth, requireStaff } from "@/data/auth";
+import { testBaseUrl } from "@/test/base-url";
 import { printedDuring } from "@/test/console";
 import { connect, testDatabase } from "@/test/db/test-database";
 import { nextTestIp } from "@/test/ip";
@@ -58,6 +60,23 @@ function refusals() {
     order by first_at, id`;
 }
 
+// The route a refusal names in the security log is a pattern of its closed list
+// (A5.13): a route the list lacks is recorded as "other". So the gate takes
+// only a backoffice route of that list, and a misspelt one fails the
+// typecheck, which checks this file.
+describe("the route the staff gate serves", () => {
+  test("is a backoffice route of the security log's list: a misspelt one or another area's is refused by the typecheck", () => {
+    type GateRequest = Parameters<typeof requireStaff>[0];
+
+    expectTypeOf<{ route: "/backoffice" }>().toExtend<GateRequest>();
+    expectTypeOf<{
+      route: "/backoffice/equipe/convite";
+    }>().toExtend<GateRequest>();
+    expectTypeOf<{ route: "/backofice" }>().not.toExtend<GateRequest>();
+    expectTypeOf<{ route: "/conta" }>().not.toExtend<GateRequest>();
+  });
+});
+
 describe("the staff gate for an account with no staff role (A4.7)", () => {
   test("answers not found, and the security log gains a refusal with the 404, the account, the full IP and the user agent", async () => {
     const holder = await signedInHolder();
@@ -103,6 +122,28 @@ describe("the staff gate for a request without a session (A4.7, A5.5)", () => {
       status: "signed_out",
     });
     expect(await refusals()).toEqual([]);
+  });
+});
+
+// Seam 1: a route of Better Auth's that is off answers 404 over HTTP (A4.17),
+// here the admin plugin's permission check.
+describe("a visitor without a session who gets 404 (A5.5)", () => {
+  test("leaves no row in the security log, of any event", async () => {
+    const response = await auth.handler(
+      new Request(`${testBaseUrl}/api/auth/admin/has-permission`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: testBaseUrl,
+          "x-forwarded-for": nextTestIp(),
+          "user-agent": userAgent,
+        },
+        body: JSON.stringify({ permissions: { user: ["create"] } }),
+      }),
+    );
+
+    expect(response.status).toBe(404);
+    expect(await owner`select event from app.security_events`).toEqual([]);
   });
 });
 

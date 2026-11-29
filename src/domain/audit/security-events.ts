@@ -76,7 +76,10 @@ const routes = [
   "/conta",
   "/backoffice",
   "/backoffice/equipe/convite",
-];
+] as const;
+
+// A route of the list, as code that serves it names it.
+export type SecurityLogRoute = (typeof routes)[number];
 
 // The pattern of the list a route or a received path matches, or "other":
 // never the path itself, which could carry a token or personal data. The app

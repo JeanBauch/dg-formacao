@@ -1,15 +1,28 @@
 import "server-only";
 import { headers } from "next/headers";
 import { recordSecurityEvent } from "@/data/audit";
+import type { SecurityLogRoute } from "@/domain/audit";
 import { type Capability, can, isStaff } from "@/domain/auth";
 import { auth } from "./auth";
 import { loggable } from "./loggable";
 import { requesterOf } from "./requester";
 import { verifySession } from "./session";
 
+// A backoffice route of the security log's list (A5.13), the only routes the
+// staff gate serves. A route the list lacks would be recorded as "other", so
+// a misspelt one fails the typecheck instead.
+type BackofficeRoute = Extract<
+  SecurityLogRoute,
+  "/backoffice" | `/backoffice/${string}`
+>;
+
 // Records a refusal of an authenticated session in the security log (A5.1),
 // with the account, the route and the requester as the request sent itself.
-async function recordRefusal(userId: string, route: string, status: 403 | 404) {
+async function recordRefusal(
+  userId: string,
+  route: BackofficeRoute,
+  status: 403 | 404,
+) {
   try {
     await recordSecurityEvent({
       event: "access_denied",
@@ -46,7 +59,7 @@ export async function requireStaff({
   route,
   capability,
 }: {
-  route: string;
+  route: BackofficeRoute;
   capability?: Capability;
 }) {
   const session = await verifySession();

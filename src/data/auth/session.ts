@@ -1,7 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
 import { cache } from "react";
-import { mustSignInAgain, rolesOf } from "@/domain/auth";
+import { needsReauth, rolesOf } from "@/domain/auth";
 import { auth } from "./auth";
 import { loggable } from "./loggable";
 
@@ -54,6 +54,6 @@ export const verifySession = cache(async () => {
     sessionId: found.session.id,
     sessionCreatedAt: found.session.createdAt,
   };
-  if (mustSignInAgain(session, new Date())) return "reauth" as const;
+  if (needsReauth(session, new Date())) return "reauth" as const;
   return session;
 });

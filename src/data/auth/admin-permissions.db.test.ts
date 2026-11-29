@@ -53,6 +53,44 @@ const adminStatements: [string, string, boolean][] = [
   ["session", "delete", true],
 ];
 
+// A statement as `resource:action`, for each action of each resource.
+function statementKeys(statements: Record<string, readonly string[]>) {
+  return Object.entries(statements)
+    .flatMap(([resource, actions]) =>
+      actions.map((action) => `${resource}:${action}`),
+    )
+    .sort();
+}
+
+// The admin plugin as the app installs it: the access control and the roles
+// its permission check reads.
+function installedAdminPlugin() {
+  const plugin = auth.options.plugins.find(({ id }) => id === "admin");
+  if (plugin?.id !== "admin") throw new Error("The admin plugin is missing");
+  return plugin.options;
+}
+
+// Deny by default (next-architecture): the admin role holds Better Auth's
+// statements but impersonation, so a statement that an upgrade adds or
+// renames would reach the admin with no one deciding it. Then this breaks.
+describe("the admin plugin's statements, pinned to Better Auth 1.7.15", () => {
+  test("are exactly those of the list, and the admin role holds exactly those the list grants it", () => {
+    const { ac, roles } = installedAdminPlugin();
+
+    expect(statementKeys(ac.statements)).toEqual(
+      adminStatements
+        .map(([resource, action]) => `${resource}:${action}`)
+        .sort(),
+    );
+    expect(statementKeys(roles.admin.statements)).toEqual(
+      adminStatements
+        .filter(([, , granted]) => granted)
+        .map(([resource, action]) => `${resource}:${action}`)
+        .sort(),
+    );
+  });
+});
+
 describe("the admin plugin's permission check, with its HTTP route disabled (A4.18, U11)", () => {
   test("answers 404 over HTTP, even to an admin's session", async () => {
     const { cookie } = await signedInStaff("admin");

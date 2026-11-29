@@ -284,6 +284,28 @@ describe("a sign-out (A2.8)", () => {
   });
 });
 
+// A sign-in that succeeds ends the session its request's cookie carried, staff
+// or not: from then on the browser holds the new session's cookie, and a copy
+// of the old one reads no session (A4.9).
+describe("a sign-in from a browser that holds a session's cookie (A4.9)", () => {
+  test("ends that session when it succeeds, and the old cookie reads no session", async () => {
+    const { email } = await signedInHolder();
+    const first = await post("/sign-in/email", { email, password });
+    const oldCookie = cookiesOf(first);
+
+    const response = await post(
+      "/sign-in/email",
+      { email, password },
+      { cookie: oldCookie },
+    );
+
+    expect(response.status).toBe(200);
+    expect(await sessionsWithToken(await sessionToken(first))).toBe(0);
+    expect(await (await get("/get-session", oldCookie)).json()).toBeNull();
+    expect(await sessionsWithToken(await sessionToken(response))).toBe(1);
+  });
+});
+
 describe("the session of a sign-in (A5.4)", () => {
   test("keeps no IP, and the rate limit still counts the sign-in by the client's IP", async () => {
     const { email } = await signedInHolder();
@@ -635,6 +657,30 @@ describe("the work of a sign-in (NF-2)", () => {
     // the account had failed sign-ins to clear this time.
     expect(first).toHaveLength(11);
     expect(later).toEqual(first);
+  });
+
+  // Ending the session the request's cookie carried (A4.9) is two statements,
+  // as Better Auth deletes a session: it reads the session by its token, then
+  // deletes it. A sign-in from a browser with no session's cookie sends none
+  // of them.
+  test("from a browser that holds a session's cookie, sends two statements more: that session read by its token, then deleted", async () => {
+    const { email, cookie } = await signedInHolder();
+    const { statements: withoutCookie } = await statementsSentDuring(() =>
+      post("/sign-in/email", { email, password }),
+    );
+
+    const { statements: withCookie } = await statementsSentDuring(() =>
+      post("/sign-in/email", { email, password }, { cookie }),
+    );
+
+    expect(withoutCookie).toHaveLength(11);
+    expect(withCookie).toHaveLength(13);
+    expect(
+      withCookie.filter((statement) => !withoutCookie.includes(statement)),
+    ).toEqual([
+      expect.stringMatching(/^select .* from "app"\."session" where .*"token"/),
+      expect.stringMatching(/^delete from "app"\."session" where .*"token"/),
+    ]);
   });
 });
 

@@ -15,7 +15,7 @@ export {
 } from "./return-path";
 export { rolesOf } from "./roles";
 export { isSignInLocked, lockStartedBy } from "./sign-in-lockout";
-export { mustSignInAgain } from "./staff-session";
+export { needsReauth } from "./staff-session";
 export type { LockMinutes } from "./sign-in-lockout";
 export {
   consentDocuments,
