@@ -18,6 +18,7 @@ const stagingEnv = {
   MAILER_ADAPTER: "resend",
   RESEND_API_KEY: "fake-resend-api-key",
   MAILER_FROM: "DG Formação <nao-responda@dg-formacao.test>",
+  BETTER_AUTH_URL: "https://dg-formacao.test",
 };
 
 describe("a valid configuration", () => {
@@ -170,6 +171,84 @@ describe("the Resend adapter's configuration", () => {
         .MAILER_ADAPTER,
     ).toBe("file");
   });
+});
+
+// Better Auth starts the links of its e-mails with this address. A link the
+// server asks for outside a request, the invite's, has no other origin.
+describe("the base URL of Better Auth (A2.7)", () => {
+  test.each(["staging", "production"])(
+    "%s without it, absent or empty, is refused by that name",
+    (appEnv) => {
+      const absent: Record<string, string | undefined> = {
+        ...stagingEnv,
+        APP_ENV: appEnv,
+      };
+      delete absent.BETTER_AUTH_URL;
+
+      for (const source of [absent, { ...absent, BETTER_AUTH_URL: "" }]) {
+        expect(messageOf(source)).toContain("BETTER_AUTH_URL");
+      }
+    },
+  );
+
+  test.each(["staging", "production"])(
+    "%s with one that is not https is refused by that name, with no value printed",
+    (appEnv) => {
+      const message = messageOf({
+        ...stagingEnv,
+        APP_ENV: appEnv,
+        BETTER_AUTH_URL: "http://plataforma.example.test",
+      });
+
+      expect(message).toContain("BETTER_AUTH_URL");
+      expect(message).not.toContain("plataforma");
+    },
+  );
+
+  // Better Auth adds its base path to the address it is given, unless that
+  // address has a path of its own.
+  test.each([
+    ["is not a URL", "plataforma.example.test"],
+    ["has another scheme", "ftp://plataforma.example.test"],
+    ["has a path", "https://plataforma.example.test/app"],
+    ["has a query", "https://plataforma.example.test/?origem=1"],
+  ])(
+    "one that %s is refused by that name in every environment, with no value printed",
+    (_, value) => {
+      for (const source of [
+        { ...localEnv, BETTER_AUTH_URL: value },
+        { ...stagingEnv, BETTER_AUTH_URL: value },
+      ]) {
+        const message = messageOf(source);
+
+        expect(message).toContain("BETTER_AUTH_URL");
+        expect(message).not.toContain("plataforma");
+      }
+    },
+  );
+
+  test.each(["https://dg-formacao.test", "https://dg-formacao.test/"])(
+    "a hosted environment reads %s",
+    (value) => {
+      expect(
+        parseEnv({ ...stagingEnv, BETTER_AUTH_URL: value }).BETTER_AUTH_URL,
+      ).toBe(value);
+    },
+  );
+
+  test.each(["local", "ci"])(
+    "%s runs without it, absent or empty, or with an http one",
+    (appEnv) => {
+      const source = { ...localEnv, APP_ENV: appEnv };
+
+      expect(parseEnv(source).APP_ENV).toBe(appEnv);
+      expect(parseEnv({ ...source, BETTER_AUTH_URL: "" }).APP_ENV).toBe(appEnv);
+      expect(
+        parseEnv({ ...source, BETTER_AUTH_URL: "http://localhost:3100" })
+          .BETTER_AUTH_URL,
+      ).toBe("http://localhost:3100");
+    },
+  );
 });
 
 describe("the public sign-up switch (A1.13)", () => {

@@ -1,5 +1,15 @@
-import { afterAll, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  afterAll,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  test,
+  vi,
+} from "vitest";
 import { auth } from "@/data/auth";
+import { bootstrapFirstAdmin } from "@/data/auth/staff-invite";
+import { staffInvite } from "@/domain/auth";
 import { testBaseUrl } from "@/test/base-url";
 import { runBootstrap } from "@/test/bootstrap";
 import { connect, testDatabase } from "@/test/db/test-database";
@@ -152,6 +162,64 @@ describe("the bootstrap of the first admin, on a database without an admin (A4.2
   });
 });
 
+// The bootstrap writes only the admin's invite as the domain validates it,
+// whose e-mail is in lower case (A4.21): the person as the arguments name
+// them, or the invite of another role, fails the typecheck, which checks this
+// file.
+describe("what the bootstrap writes", () => {
+  test("is the admin's invite alone: the bare person or another role's invite is refused by the typecheck", () => {
+    type Written = Parameters<typeof bootstrapFirstAdmin>[0];
+    type Person = { name: string; email: string };
+
+    expectTypeOf<Person & { roleField: "admin" }>().toExtend<Written>();
+    expectTypeOf<Person>().not.toExtend<Written>();
+    expectTypeOf<
+      Person & { roleField: "instructor" }
+    >().not.toExtend<Written>();
+    expectTypeOf<
+      Person & { roleField: "instructor,admin" }
+    >().not.toExtend<Written>();
+  });
+});
+
+// The first admin's invite, validated as the command validates its arguments.
+function firstAdminInvite(person: { name: string; email: string }) {
+  const invite = staffInvite({ ...person, roles: ["admin"] });
+  if (invite?.roleField !== "admin") {
+    throw new Error("The fictitious person makes no admin's invite");
+  }
+  return invite;
+}
+
+// Two technicians who run the bootstrap at the same time, each with an e-mail
+// of their own, so the unique e-mail keeps nothing apart. The calls run here,
+// in one process whose database client keeps several connections, so both
+// transactions are open at once, as two runs of the command would be.
+describe("two bootstraps at once, on a database without an admin (A4.21)", () => {
+  test("leave one admin with one audit row, and the other is refused, writing nothing", async () => {
+    const results = await Promise.all([
+      bootstrapFirstAdmin(firstAdminInvite(firstAdmin)),
+      bootstrapFirstAdmin(
+        firstAdminInvite({
+          name: "Outra Admin",
+          email: "outra-admin@example.com",
+        }),
+      ),
+    ]);
+
+    expect(results.map(({ status }) => status).sort()).toEqual([
+      "admin_exists",
+      "bootstrapped",
+    ]);
+    expect(await owner`select role from app."user"`).toEqual([
+      { role: "admin" },
+    ]);
+    expect(await owner`select action from app.audit_log`).toEqual([
+      { action: "admin_bootstrapped" },
+    ]);
+  });
+});
+
 // Every row the bootstrap could write, table by table.
 async function everyRow() {
   return {
@@ -215,6 +283,25 @@ describe("the bootstrap refused (A4.21)", () => {
       expect(await everyRow()).toEqual(before);
     },
   );
+
+  // The technician exports the variables of production, where the Resend
+  // adapter needs its sender too.
+  test("with a configuration the app refuses, names the variable, writes nothing and fails", async () => {
+    const { exitCode, printed } = await runBootstrap(
+      ["--email", firstAdmin.email, "--name", firstAdmin.name],
+      {
+        MAILER_ADAPTER: "resend",
+        RESEND_API_KEY: "chave-ficticia-do-resend",
+        MAILER_FROM: "",
+      },
+    );
+
+    expect(exitCode).toBe(1);
+    expect(printed).toContain("MAILER_FROM");
+    expect(printed).not.toContain("chave-ficticia-do-resend");
+    expect(printed).not.toContain(firstAdmin.email);
+    expect(await everyRow()).toMatchObject({ users: [], audit: [] });
+  });
 
   test.each([
     ["no e-mail", ["--name", firstAdmin.name]],

@@ -7,11 +7,12 @@ import {
   beforeEach,
   describe,
   expect,
+  expectTypeOf,
   test,
   vi,
 } from "vitest";
 import { inviteStaff } from "@/actions/auth/invite-staff";
-import { auth } from "@/data/auth";
+import { auth, recordStaffInvite } from "@/data/auth";
 import { testBaseUrl } from "@/test/base-url";
 import { printedDuring } from "@/test/console";
 import { connect, testDatabase } from "@/test/db/test-database";
@@ -212,8 +213,8 @@ describe("an invite by an admin with a recent sign-in (A4.2)", () => {
   });
 });
 
-// Every row of an account, table by table, to compare before and after.
-async function accountRows(userId: string) {
+// Every row of a user, table by table, to compare before and after.
+async function userRows(userId: string) {
   return {
     user: await owner`select * from app."user" where id = ${userId}`,
     account: await owner`select * from app.account where user_id = ${userId}`,
@@ -231,7 +232,7 @@ describe("an invite of an e-mail that already has an account (A4.3)", () => {
     "written %s, is refused: no account changes, no audit row is written and no e-mail goes",
     async (_, written) => {
       const holder = await signedInHolder();
-      const before = await accountRows(holder.userId);
+      const before = await userRows(holder.userId);
       await servingAnAdmin();
 
       expect(
@@ -242,7 +243,7 @@ describe("an invite of an e-mail that already has an account (A4.3)", () => {
         }),
       ).toEqual({ status: "email_taken" });
 
-      expect(await accountRows(holder.userId)).toEqual(before);
+      expect(await userRows(holder.userId)).toEqual(before);
       expect(
         await owner`
           select id from app."user" where lower(email) = ${holder.email}`,
@@ -359,6 +360,28 @@ describe("an invite whose request is invalid", () => {
       expect(fakeMailer.sent).toEqual([]);
     },
   );
+});
+
+// The invite write takes the invite the domain validated, whose role field is
+// one that the staff roles make: one role, or both in the order the field
+// lists them (U4). Any other field fails the typecheck, which checks this file.
+describe("what the invite write writes", () => {
+  test("has a role field of staff roles: another account's field, a blank one or a raw string is refused by the typecheck", () => {
+    type Written = Parameters<typeof recordStaffInvite>[0];
+    type Person = { name: string; email: string };
+
+    expectTypeOf<Person & { roleField: "instructor" }>().toExtend<Written>();
+    expectTypeOf<Person & { roleField: "admin" }>().toExtend<Written>();
+    expectTypeOf<
+      Person & { roleField: "instructor,admin" }
+    >().toExtend<Written>();
+    expectTypeOf<Person & { roleField: "user" }>().not.toExtend<Written>();
+    expectTypeOf<Person & { roleField: "" }>().not.toExtend<Written>();
+    expectTypeOf<
+      Person & { roleField: "admin,instructor" }
+    >().not.toExtend<Written>();
+    expectTypeOf<Person & { roleField: string }>().not.toExtend<Written>();
+  });
 });
 
 describe("an invite whose write fails in the database (A4.5)", () => {

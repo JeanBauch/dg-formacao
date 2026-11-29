@@ -1,7 +1,7 @@
 // The bootstrap of the first admin (A4.20, A4.21): the technician creates the
 // first account of the staff, with the admin role, on their own machine.
 //
-//   pnpm db:bootstrap-admin --email <e-mail> --name <nome>
+//   pnpm db:bootstrap-admin --email <e-mail> --name <name>
 //
 // It reads the same variables as the app, and connects with the application
 // role's credential. The pnpm script loads them from .env.local when that
@@ -22,9 +22,13 @@ import { registerSourceHooks } from "./source-hooks.mts";
 
 registerSourceHooks({ "server-only": "@/test/empty" });
 
-// The app's own modules load from here on, through the hooks.
+// The app's own modules load from here on, through the hooks. The
+// configuration loads first, outside the `try` below: an invalid one stops
+// the command here, and its message, which names each invalid variable and
+// never a value, reaches the technician whole.
+await import("@/env");
 const { loggable } = await import("@/data/auth/loggable");
-const { staffInvite } = await import("@/domain/auth");
+const { signUpNameMaxLength, staffInvite } = await import("@/domain/auth");
 
 // A refusal of the command, whose message is safe to print: it names what
 // was refused and never a value.
@@ -32,10 +36,10 @@ class BootstrapRefusal extends Error {
   name = "BootstrapRefusal";
 }
 
-// The person the arguments name, validated as an invite of the admin role is.
-// A malformed command line is refused without its values, which hold the
-// e-mail.
-function firstAdminOf(args: string[]) {
+// The admin's invite of the person the arguments name, as the domain
+// validates an invite with the admin role alone. A malformed command line is
+// refused without its values, which hold the e-mail.
+function firstAdminInviteOf(args: string[]) {
   let values: { email?: string; name?: string };
   try {
     ({ values } = parseArgs({
@@ -46,21 +50,23 @@ function firstAdminOf(args: string[]) {
     values = {};
   }
   const invite = staffInvite({ ...values, roles: ["admin"] });
-  if (invite === null) {
+  // Null for invalid arguments. The check of the role field also tells the
+  // typecheck that this is the admin's invite.
+  if (invite?.roleField !== "admin") {
     throw new BootstrapRefusal(
-      "give --email with a valid e-mail and --name with a name of up to 100 characters.",
+      `give --email with a valid e-mail and --name with a name of up to ${signUpNameMaxLength} characters.`,
     );
   }
-  return { name: invite.name, email: invite.email };
+  return invite;
 }
 
 // The bootstrap itself. The modules that connect to the database load only
 // here, once the arguments are valid.
-async function bootstrap(person: { name: string; email: string }) {
+async function bootstrap(invite: ReturnType<typeof firstAdminInviteOf>) {
   const { bootstrapFirstAdmin } = await import("@/data/auth/staff-invite");
   const { db } = await import("@/data/db/client");
   try {
-    const result = await bootstrapFirstAdmin(person);
+    const result = await bootstrapFirstAdmin(invite);
     if (result.status === "admin_exists") {
       throw new BootstrapRefusal("an admin already exists.");
     }
@@ -73,7 +79,7 @@ async function bootstrap(person: { name: string; email: string }) {
 }
 
 try {
-  await bootstrap(firstAdminOf(process.argv.slice(2)));
+  await bootstrap(firstAdminInviteOf(process.argv.slice(2)));
   console.log(
     'Bootstrap done: the first admin\'s account is ready. They set the password through "Esqueci minha senha".',
   );

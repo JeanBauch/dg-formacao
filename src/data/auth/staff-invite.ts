@@ -27,7 +27,7 @@ export async function recordStaffInvite(
   actorUserId: string,
 ) {
   const passwordHash = await unknownPasswordHash();
-  const userId = await inTransaction((tx) =>
+  const userId = await runInviteWrite((tx) =>
     writeInvite(tx, invite, passwordHash, {
       action: "staff_invited",
       actorUserId,
@@ -38,26 +38,34 @@ export async function recordStaffInvite(
     : ({ status: "written", userId } as const);
 }
 
-// The bootstrap of the first admin (A4.20, A4.21): the invite write, with the
-// admin role, for the first account of the staff. With no admin to invite
-// it, its audit row names the new account itself as the actor. It runs only
-// as the Node command of the technician (scripts/db-bootstrap-admin.mts) and
-// has no HTTP route, so the module's public interface leaves it out. It
-// refuses, writing nothing, once an admin exists, so no later call makes
-// another, and when the e-mail already has an account.
-export async function bootstrapFirstAdmin(person: {
-  name: string;
-  email: string;
-}) {
+// The bootstrap of the first admin (A4.20, A4.21): the invite write of the
+// admin's invite, the domain's with the admin role alone, for the first
+// account of the staff. With no admin to invite it, its audit row names the
+// new account itself as the actor. It runs only as the Node command of the
+// technician (scripts/db-bootstrap-admin.mts) and has no HTTP route, so the
+// module's public interface leaves it out. It refuses, writing nothing, once
+// an admin exists, so no later call makes another, and when the e-mail
+// already has an account.
+//
+// Two bootstraps at once with different e-mails would each read that no
+// admin exists before the other writes, and no row exists yet to lock. So the
+// transaction first takes a lock of its own, which a second bootstrap waits
+// for: its read then comes after the first one's commit, in Postgres's
+// default isolation, read committed, and sees that admin. The lock is the
+// transaction's, which the transaction pooler keeps on one connection, and
+// it ends with the commit or the rollback.
+export async function bootstrapFirstAdmin(
+  invite: Extract<StaffInvite, { roleField: "admin" }>,
+) {
   const passwordHash = await unknownPasswordHash();
-  return inTransaction(async (tx) => {
-    if (await anAdminExists(tx)) return { status: "admin_exists" } as const;
-    const userId = await writeInvite(
-      tx,
-      { ...person, roleField: "admin" },
-      passwordHash,
-      { action: "admin_bootstrapped" },
+  return runInviteWrite(async (tx) => {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended('first-admin-bootstrap', 0))`,
     );
+    if (await anAdminExists(tx)) return { status: "admin_exists" } as const;
+    const userId = await writeInvite(tx, invite, passwordHash, {
+      action: "admin_bootstrapped",
+    });
     return userId === null
       ? ({ status: "email_taken" } as const)
       : ({ status: "bootstrapped", userId } as const);
@@ -76,7 +84,7 @@ function unknownPasswordHash() {
 // and code reach the log, and the error thrown has no cause: the failed
 // query's values hold the name, the e-mail and the hash, and Next.js prints a
 // thrown error with its causes (RNF-OBS-01).
-async function inTransaction<T>(write: (tx: Transaction) => Promise<T>) {
+async function runInviteWrite<T>(write: (tx: Transaction) => Promise<T>) {
   try {
     return await db.transaction(write);
   } catch (error) {

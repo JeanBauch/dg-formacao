@@ -9,12 +9,13 @@ import {
   vi,
 } from "vitest";
 import { auth } from "@/data/auth";
+import type { StaffRole } from "@/domain/auth";
 import { testBaseUrl } from "@/test/base-url";
 import { connect, testDatabase } from "@/test/db/test-database";
 import { closedGate, type Gate, removeGate } from "@/test/db/write-gate";
 import { nextTestIp } from "@/test/ip";
 import { signUp } from "@/test/sign-up";
-import { type StaffRole, staffUser } from "@/test/staff";
+import { staffUser } from "@/test/staff";
 
 // Seam 1: the Better Auth HTTP handler, in the process, over the test database,
 // signing in the staff users of the tests' staff helper, one per staff role.

@@ -77,6 +77,7 @@ const hostedWithResend = {
   MAILER_ADAPTER: "resend",
   RESEND_API_KEY: "fake-resend-api-key",
   MAILER_FROM: "nao-responda@dg-formacao.test",
+  BETTER_AUTH_URL: "https://dg-formacao.test",
   VERCEL: "",
 };
 

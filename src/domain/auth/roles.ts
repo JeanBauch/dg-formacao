@@ -12,12 +12,22 @@ export function rolesOf(role: string | null | undefined) {
 // them.
 export const staffRoles = ["instructor", "admin"] as const;
 
-type StaffRole = (typeof staffRoles)[number];
+export type StaffRole = (typeof staffRoles)[number];
 
-// The role field of a staff account with these roles: each once, in the order
-// above, comma-separated with no space. The admin plugin splits the field at
-// the commas without trimming, so a space would hide the second role from its
-// permission check (U4).
-export function staffRoleField(roles: readonly StaffRole[]) {
-  return staffRoles.filter((role) => roles.includes(role)).join(",");
+// The role fields `staffRoleField` makes: one staff role, or both in the order
+// above.
+export type StaffRoleField = "instructor" | "admin" | "instructor,admin";
+
+// The role field of a staff account with these roles, at least one: each
+// once, in the order above, comma-separated with no space. The admin plugin
+// splits the field at the commas without trimming, so a space would hide the
+// second role from its permission check (U4).
+export function staffRoleField(
+  roles: readonly [StaffRole, ...StaffRole[]],
+): StaffRoleField {
+  // With at least one role, the roles kept, in the order above, are one of
+  // the fields of that type.
+  return staffRoles
+    .filter((role) => roles.includes(role))
+    .join(",") as StaffRoleField;
 }
