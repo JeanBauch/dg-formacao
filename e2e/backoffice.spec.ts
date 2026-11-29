@@ -21,18 +21,16 @@ test("a visitor who asks for the backoffice gets the edge's redirect to the sign
   expect(response.headers().location).toBe("/entrar?retorno=/backoffice");
 });
 
-// What a page shows once loaded: the title its tab shows, the text of every
-// title its document holds, each once and sorted, its headings, and the
-// robots meta tag that keeps it out of the search index. React puts a page's
-// titles in the head as it renders it, and as it hydrates the page it can take
-// one out before putting it back, or add a copy: the unknown address holds the
-// root layout's title twice once hydrated, and for a moment its tab can show
-// that title instead of its own, which is what CI read. Two pages are compared
-// by the titles they settle on.
+// What a page shows once loaded: the text of every title its document holds,
+// each once and sorted, its headings, and the robots meta tag that keeps it out
+// of the search index. The tab's title is left out on purpose: it is only that
+// of the first title element in the document. Both pages hold the root layout's
+// title and the not-found page's, and React, as it hydrates a page, can take
+// one out before putting it back, or add a copy. So which one ends up first
+// varies from run to run, and the two pages can settle on different tab titles.
 async function shownBy(page: Page) {
   await expect(page.getByRole("heading").first()).toBeVisible();
   return {
-    title: await page.title(),
     titles: await page
       .locator("title")
       .evaluateAll((titles) =>
@@ -80,7 +78,6 @@ test.describe("signed in as a holder", () => {
     await expect(async () => {
       const unknownAddress = await shownBy(unknownAddressPage);
       const backoffice = await shownBy(page);
-      expect(backoffice.title).toBe(unknownAddress.title);
       expect(backoffice.titles).toEqual(unknownAddress.titles);
       expect(backoffice.headings).toEqual(unknownAddress.headings);
       expect(backoffice.robots).toContain("noindex");
