@@ -16,7 +16,8 @@ Rules for public, indexable pages in Next.js 16.4. Private areas get `noindex` a
 
 ## Status codes
 
-- Call `notFound()` before any `<Suspense>` or `loading.tsx` starts streaming. After streaming starts, the status stays 200 (a soft 404).
+- Call `notFound()` before any `<Suspense>` or `loading.tsx` starts streaming. After streaming starts, the status stays 200 (a soft 404), and Next adds `noindex` to the not-found page.
+- A not-found that depends on the request (session, ownership) always comes after the shell under Cache Components, so it is a soft 404. Test it as `next-architecture` says under Verify.
 - Renamed public URLs use `permanentRedirect()` (308) or `redirects` with `permanent: true`.
 - A filter combination with no results returns a 404.
 
