@@ -62,6 +62,8 @@ describe("the environment inventory (A1.7)", () => {
       VERCEL: (value) => value === "",
       DATABASE_URL: (value) =>
         ["localhost", "127.0.0.1"].includes(new URL(value).hostname),
+      BETTER_AUTH_URL: (value) =>
+        value === "" || new URL(value).hostname === "localhost",
     };
     for (const [name, value] of Object.entries(inventory)) {
       expect(

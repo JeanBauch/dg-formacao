@@ -1,12 +1,9 @@
 import { randomUUID } from "node:crypto";
+import type { StaffRole } from "@/domain/auth";
 import { testBaseUrl } from "./base-url";
 import { cookiesOf } from "./cookies";
 import { nextTestIp } from "./ip";
 import { signUp } from "./sign-up";
-
-// The staff roles (Papel, GLOSSARY.md), as the admin plugin keeps them in the
-// user's role field.
-export type StaffRole = "instructor" | "admin";
 
 // The role field of a staff user: one staff role, or both, comma-separated in
 // either order, as the admin plugin keeps several roles (A4.8).

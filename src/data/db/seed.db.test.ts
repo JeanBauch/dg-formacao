@@ -250,6 +250,7 @@ describe("the seed of the holder (A1.8)", () => {
         MAILER_ADAPTER: "resend",
         RESEND_API_KEY: "fake-resend-api-key",
         MAILER_FROM: "nao-responda@dg-formacao.test",
+        BETTER_AUTH_URL: "https://dg-formacao.test",
       }),
     ).rejects.toThrow("The seed runs only with APP_ENV local or ci");
 

@@ -29,6 +29,13 @@ const envSchema = z
           .transform(Number)
           .pipe(z.number().min(1).max(2000)),
       ),
+    // The app's origin, with which Better Auth, which reads this variable
+    // itself, starts the links of its e-mails. A link the server asks for
+    // outside a request, the invite's, has no other origin. Required, in https,
+    // in the hosted environments (A2.7; see the check below). Local and ci may
+    // leave it out, and Better Auth then takes the origin of each request to
+    // its HTTP handler.
+    BETTER_AUTH_URL: z.string().optional(),
     // Vercel defines it at build and run time; it only exists to refuse local and ci.
     VERCEL: z.string().optional(),
   })
@@ -81,7 +88,39 @@ const envSchema = z
         }
       }
     }
+
+    const baseUrlIssue = issueOfBaseUrl(env.BETTER_AUTH_URL, hosted);
+    if (baseUrlIssue) {
+      ctx.issues.push({
+        code: "custom",
+        path: ["BETTER_AUTH_URL"],
+        message: baseUrlIssue,
+        input: env.BETTER_AUTH_URL,
+      });
+    }
   });
+
+// What is wrong with Better Auth's base URL, or null. Empty counts as absent,
+// as Better Auth reads it. Better Auth adds its base path to the address unless
+// the address has a path of its own, so only an origin is accepted: a path, a
+// query or a fragment would break every link.
+function issueOfBaseUrl(value: string | undefined, hosted: boolean) {
+  if (!value) {
+    return hosted ? "is required when APP_ENV is staging or production" : null;
+  }
+  const url = URL.canParse(value) ? new URL(value) : null;
+  const isOrigin =
+    url !== null &&
+    ["http:", "https:"].includes(url.protocol) &&
+    [url.origin, `${url.origin}/`].includes(value);
+  if (!isOrigin) {
+    return "must be the app's origin alone, http or https, with no path";
+  }
+  if (hosted && url.protocol !== "https:") {
+    return "must be https when APP_ENV is staging or production";
+  }
+  return null;
+}
 
 // The names the inventory (.env.example) must list.
 export const envVariableNames = Object.keys(envSchema.shape);
