@@ -118,8 +118,8 @@ describe("the bootstrap of the first admin, on a database without an admin (A4.2
   });
 
   // Seam 1 from here: the person goes the path of A4.16 over Better Auth's
-  // HTTP handler, with a password of 12 characters or more (A4.19). The
-  // acceptance on the password screen comes with #21 and #24.
+  // HTTP handler, with the acceptance (A4.15) and a password of 12 characters
+  // or more (A4.19).
   test("leaves an admin who sets the password through 'Esqueci minha senha' and signs in as staff", async () => {
     await bootstrap();
 
@@ -131,8 +131,14 @@ describe("the bootstrap of the first admin, on a database without an admin (A4.2
     const [message] = fakeMailer.sent;
     const token = await resetTokenOf(linkOf(message));
     expect(
-      (await post("/reset-password", { token, newPassword: adminPassword }))
-        .status,
+      (
+        await post("/reset-password", {
+          token,
+          newPassword: adminPassword,
+          adultDeclaration: true,
+          acceptance: true,
+        })
+      ).status,
     ).toBe(200);
     const signIn = await post("/sign-in/email", {
       email: firstAdmin.email,

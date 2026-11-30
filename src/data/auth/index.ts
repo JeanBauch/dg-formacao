@@ -2,6 +2,7 @@
 export { currentUser } from "./current-user";
 export { auth } from "./auth";
 export { sendInviteLink } from "./invite-link";
+export { passwordResetLink } from "./reset-link";
 export { verifySession } from "./session";
 export { requireStaff } from "./staff";
 export { recordStaffInvite } from "./staff-invite";

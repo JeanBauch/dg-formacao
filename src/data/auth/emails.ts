@@ -1,4 +1,5 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { BetterAuthPlugin } from "better-auth";
 import {
   APIError,
@@ -25,7 +26,10 @@ type LinkEmailData = { user: { email: string }; url: string };
 // goes to the log as an error, with the failure's name and code only, as its
 // message could carry the recipient (RNF-OBS-01). The server's adapter holds
 // the work in after() until it ends, so the request can finish first.
-function startSending(kind: "verification" | "password reset", email: Email) {
+function startSending(
+  kind: "verification" | "password reset" | "invite",
+  email: Email,
+) {
   void (async () => {
     try {
       await mailer.send(email);
@@ -74,9 +78,30 @@ export const signUpConfirmation = {
   },
 } satisfies BetterAuthPlugin;
 
+// The calls of Better Auth that an invite's send makes. Better Auth hands the
+// e-mail callback only the account, the link and the request, so the invite's
+// send runs its call inside this context, which the callback reads.
+const inviteSends = new AsyncLocalStorage<true>();
+
+// Runs an invite's send: the password reset link Better Auth makes inside it
+// goes out in the invite's e-mail (A4.16).
+export function asInviteSend<T>(send: () => Promise<T>) {
+  return inviteSends.run(true, send);
+}
+
 // Better Auth's `emailAndPassword.sendResetPassword`, with the same content
-// rule as the confirmation.
+// rule as the confirmation. The invite's link is a password reset's (A4.16),
+// and its e-mail also says the way once the link expires: "Esqueci minha
+// senha", with the invited e-mail, which the person never typed.
 export async function sendPasswordResetEmail({ user, url }: LinkEmailData) {
+  if (inviteSends.getStore()) {
+    startSending("invite", {
+      to: user.email,
+      subject: "Convite para a equipe",
+      text: `Você recebeu um convite para a equipe. Abra o link para definir a sua senha. O link vale por ${passwordResetLinkLifetime.text}.\n\n${url}\n\nSe o link vencer, peça um novo em "Esqueci minha senha", com o e-mail ${user.email}.\n`,
+    });
+    return;
+  }
   startSending("password reset", {
     to: user.email,
     subject: "Redefina a sua senha",

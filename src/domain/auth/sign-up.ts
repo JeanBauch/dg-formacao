@@ -58,6 +58,22 @@ export function signUpRefusal(request: unknown): SignUpRefusal | null {
   return code === "too_big" ? "nameTooLong" : "nameRequired";
 }
 
+export type AcceptanceRefusal = Extract<
+  SignUpRefusal,
+  "adultDeclarationRequired" | "acceptanceRequired"
+>;
+
+// Why a request is refused for the sign-up's two checkboxes alone, the first
+// one missing, or null when it gives both. The definition of a password by a
+// reset's link asks them of an account that has not given them yet (A4.15).
+export function acceptanceRefusal(request: unknown): AcceptanceRefusal | null {
+  const result = signUpConsentFields.safeParse(request);
+  if (result.success) return null;
+  return result.error.issues[0].path[0] === "acceptance"
+    ? "acceptanceRequired"
+    : "adultDeclarationRequired";
+}
+
 // The consents a sign-up request records, one per document, each in its
 // current version. Throws when the request lacks the adult declaration or the
 // acceptance, so no consent is ever recorded that was not given.

@@ -5,7 +5,12 @@ import { connect, testDatabase } from "./test-database";
 const gateLock = 1717;
 
 // The tables a gate can hold a write to: each has a user_id column.
-const gatedTables = ["session", "account", "sign_in_failures"] as const;
+const gatedTables = [
+  "session",
+  "account",
+  "sign_in_failures",
+  "consents",
+] as const;
 
 // A gate on one kind of write to one user's rows of a table, for a test that
 // makes requests cross in a chosen order, or meet at the same time: while the
