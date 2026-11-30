@@ -10,11 +10,20 @@ import {
   test,
   vi,
 } from "vitest";
-import { auth } from "@/data/auth";
+import { auth, recordStaffInvite } from "@/data/auth";
+import { bootstrapFirstAdmin } from "@/data/auth/staff-invite";
+import { staffInvite } from "@/domain/auth";
 import { testBaseUrl } from "@/test/base-url";
 import { connect, testDatabase } from "@/test/db/test-database";
 import { nextTestIp } from "@/test/ip";
-import { seedHolder } from "@/test/seed-accounts";
+import { staffUser } from "@/test/staff";
+import {
+  seedAdmin,
+  seedHolder,
+  seedInstructor,
+  seedInstructorAdmin,
+  seedStaff,
+} from "@/test/seed-accounts";
 
 const seedScript = resolve(import.meta.dirname, "../../../scripts/db-seed.mts");
 
@@ -24,15 +33,15 @@ vi.setConfig({ testTimeout: 60_000 });
 // A1.8, seen from outside: the seed runs as a Node script, as `pnpm db:seed`
 // does, against the test database as the application role, and these tests
 // read what it left there as the migrations role, which owns the tables. The
-// holder's sign-in goes through the Better Auth HTTP handler (seam 1).
+// accounts' sign-ins go through the Better Auth HTTP handler (seam 1).
 const owner = connect(testDatabase.migrationsUrl);
 
 beforeAll(async () => {
-  await owner`truncate app."user", app.verification, app.rate_limit, app.security_events cascade`;
+  await owner`truncate app."user", app.verification, app.rate_limit, app.security_events, app.audit_log cascade`;
 });
 
 beforeEach(async () => {
-  await owner`truncate app."user", app.verification, app.rate_limit, app.security_events cascade`;
+  await owner`truncate app."user", app.verification, app.rate_limit, app.security_events, app.audit_log cascade`;
 });
 
 afterAll(async () => {
@@ -80,7 +89,22 @@ async function runSeed(environment: Record<string, string> = {}) {
   }
 }
 
-// Every row of the holder's, counted table by table.
+// A sign-in through the real route, from an IP of the test's own.
+function signIn({ email, password }: { email: string; password: string }) {
+  return auth.handler(
+    new Request(`${testBaseUrl}/api/auth/sign-in/email`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: testBaseUrl,
+        "x-forwarded-for": nextTestIp(),
+      },
+      body: JSON.stringify({ email, password }),
+    }),
+  );
+}
+
+// Every row of the accounts', counted table by table.
 async function storedRows() {
   const [counts] = await owner<
     {
@@ -89,6 +113,7 @@ async function storedRows() {
       holderProfiles: number;
       profiles: number;
       consents: number;
+      auditEntries: number;
     }[]
   >`
     select
@@ -97,7 +122,8 @@ async function storedRows() {
       (select count(*)::int from app.profiles where is_primary)
         as "holderProfiles",
       (select count(*)::int from app.profiles) as profiles,
-      (select count(*)::int from app.consents) as consents`;
+      (select count(*)::int from app.consents) as consents,
+      (select count(*)::int from app.audit_log) as "auditEntries"`;
   return counts;
 }
 
@@ -106,7 +132,7 @@ function holderRow() {
     select email_verified from app."user" where email = ${seedHolder.email}`;
 }
 
-describe("the seed of the holder (A1.8)", () => {
+describe("the seed (A1.8)", () => {
   test("creates a holder with the e-mail confirmed, their profile and their consents", async () => {
     await runSeed();
 
@@ -133,20 +159,7 @@ describe("the seed of the holder (A1.8)", () => {
   test("leaves a holder who signs in with the seed's password, through the real route", async () => {
     await runSeed();
 
-    const response = await auth.handler(
-      new Request(`${testBaseUrl}/api/auth/sign-in/email`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          origin: testBaseUrl,
-          "x-forwarded-for": nextTestIp(),
-        },
-        body: JSON.stringify({
-          email: seedHolder.email,
-          password: seedHolder.password,
-        }),
-      }),
-    );
+    const response = await signIn(seedHolder);
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
@@ -154,7 +167,7 @@ describe("the seed of the holder (A1.8)", () => {
     });
   });
 
-  test("gives the holder an e-mail of a domain reserved for tests", async () => {
+  test("gives every account an e-mail of a domain reserved for tests", async () => {
     await runSeed();
 
     // RFC 2606, kept by RFC 6761: example.com, example.net and example.org,
@@ -164,8 +177,8 @@ describe("the seed of the holder (A1.8)", () => {
     const emails = (
       await owner<{ email: string }[]>`select email from app."user"`
     ).map(({ email }) => email);
-    expect(emails).toHaveLength(1);
-    expect(emails[0]).toMatch(reserved);
+    expect(emails).toHaveLength(4);
+    for (const email of emails) expect(email).toMatch(reserved);
   });
 
   test("run twice, duplicates nothing", async () => {
@@ -174,12 +187,15 @@ describe("the seed of the holder (A1.8)", () => {
 
     await runSeed();
 
+    // The four accounts, each with one login identity, one profile and the
+    // three consents, and one audit entry for each of the staff's invites.
     expect(afterTheFirst).toEqual({
-      users: 1,
-      accounts: 1,
-      holderProfiles: 1,
-      profiles: 1,
-      consents: 3,
+      users: 4,
+      accounts: 4,
+      holderProfiles: 4,
+      profiles: 4,
+      consents: 12,
+      auditEntries: 3,
     });
     expect(await storedRows()).toEqual(afterTheFirst);
     expect(await holderRow()).toEqual([{ email_verified: true }]);
@@ -210,35 +226,55 @@ describe("the seed of the holder (A1.8)", () => {
     await runSeed();
 
     expect(await holderRow()).toEqual([{ email_verified: true }]);
-    expect((await storedRows()).users).toBe(1);
+    expect(
+      await owner`
+        select id from app."user" where email = ${seedHolder.email}`,
+    ).toHaveLength(1);
   });
 
-  test("counts its requests under the holder's own IP, for the rate limit", async () => {
+  test("counts each account's requests under that account's own IP, for the rate limit", async () => {
     await runSeed();
 
     // A key is the IP and the route: `${ip}|${route}`.
     const ips = (
       await owner<{ key: string }[]>`select key from app.rate_limit`
     ).map(({ key }) => key.slice(0, key.indexOf("|")));
-    expect(new Set(ips)).toEqual(new Set([seedHolder.ip]));
+    expect(new Set(ips)).toEqual(
+      new Set([seedHolder, ...seedStaff].map(({ ip }) => ip)),
+    );
+    // The security log names the account of each staff's reset, and keeps the
+    // IP its requests came from: the account's own, in every row.
+    for (const account of seedStaff) {
+      expect(
+        await owner`
+          select distinct host(s.ip) as ip from app.security_events s
+          join app."user" u on u.id = s.user_id
+          where u.email = ${account.email}`,
+      ).toEqual([{ ip: account.ip }]);
+    }
   });
 
-  test("gives the holder a simulated IP that no test is ever given", () => {
-    // RFC 5737: 192.0.2.0/24, 198.51.100.0/24 and 203.0.113.0/24.
-    expect(seedHolder.ip).toMatch(
-      /^(192\.0\.2|198\.51\.100|203\.0\.113)\.\d+$/,
-    );
+  test("gives each account a simulated IP of its own, which no test is ever given", () => {
+    const ips = [seedHolder, ...seedStaff].map(({ ip }) => ip);
+
+    expect(new Set(ips).size).toBe(4);
     // At least one full cycle of the tests' IP helper over its three ranges,
     // whatever its cap per range: a /24 holds 256 addresses.
     const issued = Array.from({ length: 3 * 256 }, () => nextTestIp());
-    expect(issued).not.toContain(seedHolder.ip);
+    for (const ip of ips) {
+      // RFC 5737: 192.0.2.0/24, 198.51.100.0/24 and 203.0.113.0/24.
+      expect(ip).toMatch(/^(192\.0\.2|198\.51\.100|203\.0\.113)\.\d+$/);
+      expect(issued).not.toContain(ip);
+    }
   });
 
   test("prints no e-mail, password or link", async () => {
     const printed = await runSeed();
 
-    expect(printed).not.toContain(seedHolder.email);
-    expect(printed).not.toContain(seedHolder.password);
+    for (const { email, password } of [seedHolder, ...seedStaff]) {
+      expect(printed).not.toContain(email);
+      expect(printed).not.toContain(password);
+    }
     expect(printed).not.toContain("token=");
   });
 
@@ -255,6 +291,27 @@ describe("the seed of the holder (A1.8)", () => {
     ).rejects.toThrow("The seed runs only with APP_ENV local or ci");
 
     expect((await storedRows()).users).toBe(0);
+  });
+
+  // The one refused address here that does reach the test database, so a
+  // refusal that came late would leave rows: this machine under a name the
+  // guard does not take.
+  test("refuses this machine under another name before it writes any account, the holder's or the staff's", async () => {
+    const run = runSeed({
+      DATABASE_URL: testDatabase.appUrl.replace("@localhost:", "@LOCALHOST:"),
+    });
+
+    await expect(run).rejects.toThrow(
+      "The seed runs only against a database on this machine",
+    );
+    expect(await storedRows()).toEqual({
+      users: 0,
+      accounts: 0,
+      holderProfiles: 0,
+      profiles: 0,
+      consents: 0,
+      auditEntries: 0,
+    });
   });
 
   test("refuses, with APP_ENV ci too, a database off this machine, without naming it, and writes nothing", async () => {
@@ -275,6 +332,188 @@ describe("the seed of the holder (A1.8)", () => {
       holderProfiles: 0,
       profiles: 0,
       consents: 0,
+      auditEntries: 0,
     });
+  });
+});
+
+// The id of the account with this e-mail.
+async function idOf(email: string) {
+  const [found] = await owner<{ id: string }[]>`
+    select id from app."user" where email = ${email}`;
+  return found.id;
+}
+
+// The invite of one of the seed's staff, as the domain validates it.
+function inviteOf(account: (typeof seedStaff)[number]) {
+  const invite = staffInvite(account);
+  if (invite === null) throw new Error("The seed's invite is invalid");
+  return invite;
+}
+
+describe("the seed of the staff (A1.8)", () => {
+  test("run twice, leaves the finished staff as they were: no other reset is asked, and no password is set again", async () => {
+    async function leftByTheSeed() {
+      return {
+        passwords: await owner`
+          select user_id, password from app.account order by user_id`,
+        events: await owner`
+          select event, user_id, count from app.security_events
+          order by event, user_id`,
+      };
+    }
+    await runSeed();
+    const afterTheFirst = await leftByTheSeed();
+
+    await runSeed();
+
+    expect(afterTheFirst.passwords).toHaveLength(4);
+    expect(await leftByTheSeed()).toEqual(afterTheFirst);
+  });
+
+  test("on a database that already has an admin of its own, creates the staff too: that admin invites the seed's, which invites the others", async () => {
+    const own = await staffUser("admin");
+
+    await runSeed();
+
+    for (const account of seedStaff) {
+      expect((await signIn(account)).status).toBe(200);
+    }
+    expect(
+      await owner`
+        select actor_user_id, action, entity_id from app.audit_log
+        order by diff->'after'->>'role'`,
+    ).toEqual(
+      [
+        [own.userId, await idOf(seedAdmin.email)],
+        [await idOf(seedAdmin.email), await idOf(seedInstructor.email)],
+        [await idOf(seedAdmin.email), await idOf(seedInstructorAdmin.email)],
+      ].map(([actor, invited]) => ({
+        actor_user_id: actor,
+        action: "staff_invited",
+        entity_id: invited,
+      })),
+    );
+  });
+
+  test("finishes the staff an earlier run left invited and not finished, and invites only the one still missing", async () => {
+    // The writes of a run that stopped before finishing any invite.
+    const admin = inviteOf(seedAdmin);
+    if (admin.roleField !== "admin") throw new Error("Not the admin's invite");
+    await bootstrapFirstAdmin(admin);
+    await recordStaffInvite(
+      inviteOf(seedInstructor),
+      await idOf(seedAdmin.email),
+    );
+
+    await runSeed();
+
+    for (const account of seedStaff) {
+      expect((await signIn(account)).status).toBe(200);
+    }
+    expect(await storedRows()).toMatchObject({
+      users: 4,
+      consents: 12,
+      auditEntries: 3,
+    });
+  });
+
+  test("creates each staff account through the invite write alone: one audit entry for each, the first admin's and then that admin's invites, and no link sent but the one each account asks for", async () => {
+    await runSeed();
+
+    const adminId = await idOf(seedAdmin.email);
+    const instructorId = await idOf(seedInstructor.email);
+    const bothId = await idOf(seedInstructorAdmin.email);
+    expect(
+      await owner`
+        select actor_user_id, action, entity_id, diff from app.audit_log
+        order by diff->'after'->>'role'`,
+    ).toEqual([
+      {
+        actor_user_id: adminId,
+        action: "admin_bootstrapped",
+        entity_id: adminId,
+        diff: { before: null, after: { role: "admin" } },
+      },
+      {
+        actor_user_id: adminId,
+        action: "staff_invited",
+        entity_id: instructorId,
+        diff: { before: null, after: { role: "instructor" } },
+      },
+      {
+        actor_user_id: adminId,
+        action: "staff_invited",
+        entity_id: bothId,
+        diff: { before: null, after: { role: "instructor,admin" } },
+      },
+    ]);
+    // The invite's send would ask Better Auth for a link of its own, which the
+    // security log would count as one more request, with no IP.
+    expect(
+      await owner`
+        select user_id, host(ip) as ip, count from app.security_events
+        where event = 'password_reset_requested'
+        order by ip`,
+    ).toEqual(
+      [
+        { user_id: instructorId, ip: seedInstructor.ip },
+        { user_id: adminId, ip: seedAdmin.ip },
+        { user_id: bothId, ip: seedInstructorAdmin.ip },
+      ].map((row) => ({ ...row, count: 1 })),
+    );
+  });
+
+  test("finishes each invite with the acceptance and a password that signs in through the real route, with the account's roles", async () => {
+    await runSeed();
+
+    for (const { account, role } of [
+      { account: seedAdmin, role: "admin" },
+      { account: seedInstructor, role: "instructor" },
+      { account: seedInstructorAdmin, role: "instructor,admin" },
+    ]) {
+      const response = await signIn(account);
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        user: { email: account.email, role, emailVerified: true },
+      });
+      expect(
+        await owner`
+          select c.document from app.consents c
+          join app."user" u on u.id = c.user_id
+          where u.email = ${account.email}
+          order by c.document::text`,
+      ).toEqual([
+        { document: "adult_declaration" },
+        { document: "privacy_policy" },
+        { document: "terms_of_use" },
+      ]);
+    }
+  });
+
+  test("creates an instructor, an admin and an account with both roles, each with the holder's profile", async () => {
+    await runSeed();
+
+    expect(
+      await owner`
+        select u.email, u.name, u.role, p.name as profile, p.kind, p.is_primary
+        from app."user" u join app.profiles p on p.user_id = u.id
+        where u.role <> 'user'
+        order by u.role`,
+    ).toEqual(
+      [
+        { account: seedAdmin, role: "admin" },
+        { account: seedInstructor, role: "instructor" },
+        { account: seedInstructorAdmin, role: "instructor,admin" },
+      ].map(({ account, role }) => ({
+        email: account.email,
+        name: account.name,
+        role,
+        profile: account.name,
+        kind: "standard",
+        is_primary: true,
+      })),
+    );
   });
 });

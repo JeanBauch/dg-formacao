@@ -12,12 +12,12 @@ import { loggable, printLog } from "./loggable";
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 // The invite write (A4.2), the one place that creates a staff account: the
-// invite's action and the bootstrap of the first admin call it (the seed's
-// staff accounts come with #22). It does not go through Better Auth, whose
-// hooks it skips, the creation's included: in one Drizzle transaction it writes the
-// account with its role, a password login identity, the holder's profile and
-// the audit row, so a staff account never exists without its audit row. It
-// sends nothing: the invite's link is a step apart (`sendInviteLink`).
+// invite's action, the bootstrap of the first admin and the seed call it. It
+// does not go through Better Auth, whose hooks it skips, the creation's
+// included: in one Drizzle transaction it writes the account with its role, a
+// password login identity, the holder's profile and the audit row, so a staff
+// account never exists without its audit row. It sends nothing: the invite's
+// link is a step apart (`sendInviteLink`).
 //
 // An e-mail that already has an account is refused, and that account stays
 // as it was (A4.3). The unique e-mail decides it, so two invites of one
@@ -41,8 +41,9 @@ export async function recordStaffInvite(
 // The bootstrap of the first admin (A4.20, A4.21): the invite write of the
 // admin's invite, the domain's with the admin role alone, for the first
 // account of the staff. With no admin to invite it, its audit row names the
-// new account itself as the actor. It runs only as the Node command of the
-// technician (scripts/db-bootstrap-admin.mts) and has no HTTP route, so the
+// new account itself as the actor. It runs only from Node scripts, the
+// command of the technician (scripts/db-bootstrap-admin.mts) and the seed of a
+// local or CI database (scripts/db-seed.mts), and has no HTTP route, so the
 // module's public interface leaves it out. It refuses, writing nothing, once
 // an admin exists, so no later call makes another, and when the e-mail
 // already has an account.
