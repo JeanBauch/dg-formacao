@@ -18,7 +18,7 @@ The decisions behind these rules are in ADR-007 and ADR-009 (`docs/adr/`), and t
 - `src/data/db/client.ts` is the only client: `postgres(env.DATABASE_URL, { prepare: false })` passed to `drizzle({ client, schema })`.
   - `DATABASE_URL` is Supabase's transaction pooler, which rejects prepared statements. That is why `prepare: false` is set.
 - `DATABASE_URL_DIRECT` is the session pooler (IPv4, port 5432), for drizzle-kit and backups only. App code imports `env.DATABASE_URL` alone.
-- The client is the only module-level state in `src/data`.
+- The client is the only module-level state in `src/data`. An `AsyncLocalStorage` that only carries a mark inside one call, keeping nothing between requests, does not count as state, such as the invite's mark in `src/data/auth/emails.ts` (skill `auth-identity`, CONFIG.md, E-mail).
 
 ## Columns
 
@@ -42,7 +42,12 @@ The decisions behind these rules are in ADR-007 and ADR-009 (`docs/adr/`), and t
   - A thrown error rolls back; `tx.rollback()` aborts on purpose.
   - E-mail, storage and HTTP calls happen after the commit, inside `after()` when the response should not wait for them.
 - **Idempotent by constraint:** enrollment and lesson completion upsert on their unique keys with `onConflictDoNothing({ target: [...] })` or `onConflictDoUpdate`. A double click or a retry then changes nothing (RNF-DAD-02).
-- **Read-then-write:** when a write depends on a read, such as course completion recalculated from lesson progress (RN-03), read with `.for('update')` inside the same transaction.
+- **Read-then-write:** a write that depends on a read runs with that read in one transaction. What keeps the read true until the commit depends on what it reads:
+  - **Rows that exist,** such as course completion recalculated from lesson progress (RN-03): read them with `.for('update')`.
+  - **That a row does not exist yet:** a row lock holds nothing, so two transactions both read none and both write. The transaction first takes an advisory lock of its own, `pg_advisory_xact_lock(hashtextextended(<key>, 0))`, and then reads, in a later statement: in read committed, Postgres's default, that read sees what the previous holder of the lock committed. The `xact` lock stays on one connection of the transaction pooler and ends with the commit or the rollback. The key names what must take turns, an operation, or an operation for one account or one day:
+    - `first-admin-bootstrap`: every bootstrap of the first admin (A4.21). Test: `src/data/auth/first-admin.db.test.ts`, "two bootstraps at once, on a database without an admin (A4.21)".
+    - `acceptance:<userId>`: the password definitions of one account, which record the acceptance. Test: `src/data/auth/password-definition.db.test.ts`, "sent twice at once > with the acceptance, records it once, and sets the password once".
+    - `security-log-daily-cap:<day>`: the security log's overflow rows of a day that had none at the first read (A5.14), in `src/data/audit/security-events.ts`.
 - **Deletion:** courses, modules and lessons are archived (`archived_at`); personal data is deleted for real (RN-15).
 
 ## Schema changes
