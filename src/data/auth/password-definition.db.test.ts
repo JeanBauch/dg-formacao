@@ -11,15 +11,20 @@ import {
 } from "vitest";
 import {
   auth,
-  passwordResetLink,
   recordStaffInvite,
+  resetLinkRequirements,
   sendInviteLink,
 } from "@/data/auth";
 import { staffInvite } from "@/domain/auth";
 import { testBaseUrl } from "@/test/base-url";
 import { printedDuring } from "@/test/console";
 import { connect, testDatabase } from "@/test/db/test-database";
-import { closedGate, type Gate, removeGate } from "@/test/db/write-gate";
+import {
+  closedGate,
+  type Gate,
+  removeGate,
+  waitingOnAdvisoryLocks,
+} from "@/test/db/write-gate";
 import { nextTestIp } from "@/test/ip";
 import { fakeMailer, linkOf, openLink, resetTokenOf } from "@/test/mailer";
 import { signedInHolder } from "@/test/request";
@@ -38,6 +43,10 @@ let admin: { userId: string };
 
 beforeAll(async () => {
   await owner`truncate app."user", app.verification, app.rate_limit, app.security_events, app.audit_log cascade`;
+  // A consent of a document other than the sign-up's, as the guardian
+  // declaration will be in R3 (PROFILES.md): the test database, made again on
+  // every run, gains that document now.
+  await owner`alter type app.consent_document add value if not exists 'guardian_declaration'`;
   admin = await staffUser("admin");
 });
 
@@ -88,6 +97,17 @@ async function invited(roles: string[] = ["instructor"]) {
   return { email, userId: written.userId, message, link: linkOf(message) };
 }
 
+// An invited person whose account holds one consent row, of a document other
+// than the sign-up's: a guardian declaration, written outside the sign-up and
+// the definition of a password.
+async function invitedWithAnotherConsent() {
+  const person = await invited();
+  await owner`
+    insert into app.consents (id, user_id, document, version)
+    values (${randomUUID()}, ${person.userId}, 'guardian_declaration', 'versao-ficticia')`;
+  return person;
+}
+
 // The link "Esqueci minha senha" sends this e-mail: the last message to it.
 async function forgottenPasswordLink(email: string) {
   await post("/request-password-reset", {
@@ -100,24 +120,18 @@ async function forgottenPasswordLink(email: string) {
   return linkOf(message);
 }
 
-// Resolves once this many statements wait on an advisory lock in the
-// database: at a test's gate, or on a lock of the code under test.
-async function blockedInTheDatabase(statements: number) {
-  for (let check = 0; check < 300; check += 1) {
-    const [{ waiting }] = await owner<{ waiting: number }[]>`
-      select count(*)::int as waiting from pg_locks
-      where locktype = 'advisory' and not granted`;
-    if (waiting >= statements) return;
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  throw new Error(`Fewer than ${statements} statements wait in the database`);
-}
-
-// The consents of this account, by document.
+// The consents of this user, by document.
 function consentsOf(userId: string) {
   return owner<{ document: string; version: string }[]>`
     select document, version from app.consents
     where user_id = ${userId} order by document::text`;
+}
+
+// When each consent of this user was given.
+async function consentTimesOf(userId: string) {
+  const rows = await owner<{ accepted_at: Date }[]>`
+    select accepted_at from app.consents where user_id = ${userId}`;
+  return rows.map(({ accepted_at }) => accepted_at.getTime());
 }
 
 // The three consent rows of a sign-up (A2.1), in the provisional versions of
@@ -129,9 +143,10 @@ const theSignUpsConsents = [
 ];
 
 describe("an invited person who opens the invite's link (A4.14, A4.15)", () => {
-  test("gives the acceptance, sets a password of 12 characters and signs in as staff, and the account gains the sign-up's three consent rows", async () => {
+  test("gives the acceptance, sets a password of 12 characters and signs in as staff, and the account gains the sign-up's three consent rows, with their version and time", async () => {
     const person = await invited(["instructor"]);
     const token = await resetTokenOf(person.link);
+    const sent = Date.now();
 
     const defined = await post("/reset-password", {
       token,
@@ -146,6 +161,11 @@ describe("an invited person who opens the invite's link (A4.14, A4.15)", () => {
       user: { email: person.email, role: "instructor", emailVerified: true },
     });
     expect(await consentsOf(person.userId)).toEqual(theSignUpsConsents);
+    // The time of the definition, give or take the clocks of the host and the
+    // database container.
+    for (const acceptedAt of await consentTimesOf(person.userId)) {
+      expect(Math.abs(acceptedAt - sent)).toBeLessThan(10_000);
+    }
   });
 
   // The order of the refusals is the sign-up's (A2.3): the adult declaration,
@@ -245,12 +265,18 @@ describe("an invited person who opens the invite's link (A4.14, A4.15)", () => {
       const first = post("/reset-password", definition);
       await gate.reached();
       const second = post("/reset-password", definition);
-      await blockedInTheDatabase(2);
+      // The first at the gate, the second on the acceptance's lock.
+      await waitingOnAdvisoryLocks(owner, 2);
       await gate.open();
       const answers = await Promise.all([first, second]);
+      const refused = answers.find(({ status }) => status !== 200);
 
+      // Both pass the acceptance, and Better Auth's route consumes the link
+      // once: the other request finds it gone.
       expect(answers.map(({ status }) => status).sort()).toEqual([200, 400]);
+      expect(await refused?.json()).toMatchObject({ code: "INVALID_TOKEN" });
       expect(await consentsOf(person.userId)).toEqual(theSignUpsConsents);
+      expect((await signIn(person.email, twelveCharacters)).status).toBe(200);
     });
   });
 
@@ -343,7 +369,7 @@ describe("the invite's e-mail (A4.16)", () => {
         await forgottenPasswordLink(person.email),
       );
 
-      expect(await passwordResetLink(token)).toEqual({
+      expect(await resetLinkRequirements(token)).toEqual({
         acceptanceRequired: true,
         passwordMinLength: 12,
       });
@@ -466,6 +492,40 @@ describe("an account that has already given the acceptance (A4.15)", () => {
   });
 });
 
+// The acceptance is the sign-up's three documents (A2.1): a consent row of
+// another document is not it.
+describe("an account whose only consent row is of another document than the sign-up's (A4.15)", () => {
+  test("still gives the acceptance: the definition without the checkboxes is refused, and with them the account gains the sign-up's three rows", async () => {
+    const person = await invitedWithAnotherConsent();
+    const token = await resetTokenOf(person.link);
+
+    const refused = await post("/reset-password", {
+      token,
+      newPassword: twelveCharacters,
+    });
+
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({
+      code: "ADULT_DECLARATION_REQUIRED",
+    });
+
+    const defined = await post("/reset-password", {
+      token,
+      newPassword: twelveCharacters,
+      ...accepted,
+    });
+
+    expect(defined.status).toBe(200);
+    expect(await consentsOf(person.userId)).toEqual([
+      { document: "adult_declaration", version: "2026-11-provisoria" },
+      { document: "guardian_declaration", version: "versao-ficticia" },
+      { document: "privacy_policy", version: "2026-11-provisoria" },
+      { document: "terms_of_use", version: "2026-11-provisoria" },
+    ]);
+    expect((await signIn(person.email, twelveCharacters)).status).toBe(200);
+  });
+});
+
 // Seam 2: what the "Redefinir senha" screen reads of the link it is opened
 // with, by the token Better Auth sends it there, to show the acceptance and the
 // shortest password the definition takes (A4.15, A4.19).
@@ -473,7 +533,9 @@ describe("what a reset's link asks of the person who opens it", () => {
   test("of an invited person: the acceptance, and a password of 12 characters", async () => {
     const person = await invited(["admin"]);
 
-    expect(await passwordResetLink(await resetTokenOf(person.link))).toEqual({
+    expect(
+      await resetLinkRequirements(await resetTokenOf(person.link)),
+    ).toEqual({
       acceptanceRequired: true,
       passwordMinLength: 12,
     });
@@ -483,8 +545,19 @@ describe("what a reset's link asks of the person who opens it", () => {
     const staff = await staffUser("instructor");
     const link = await forgottenPasswordLink(staff.email);
 
-    expect(await passwordResetLink(await resetTokenOf(link))).toEqual({
+    expect(await resetLinkRequirements(await resetTokenOf(link))).toEqual({
       acceptanceRequired: false,
+      passwordMinLength: 12,
+    });
+  });
+
+  test("of an account whose only consent row is of another document than the sign-up's: the acceptance", async () => {
+    const person = await invitedWithAnotherConsent();
+
+    expect(
+      await resetLinkRequirements(await resetTokenOf(person.link)),
+    ).toEqual({
+      acceptanceRequired: true,
       passwordMinLength: 12,
     });
   });
@@ -493,7 +566,7 @@ describe("what a reset's link asks of the person who opens it", () => {
     const holder = await signedInHolder();
     const link = await forgottenPasswordLink(holder.email);
 
-    expect(await passwordResetLink(await resetTokenOf(link))).toEqual({
+    expect(await resetLinkRequirements(await resetTokenOf(link))).toEqual({
       acceptanceRequired: false,
       passwordMinLength: 8,
     });
@@ -508,8 +581,8 @@ describe("what a reset's link asks of the person who opens it", () => {
       ...accepted,
     });
 
-    expect(await passwordResetLink(token)).toBeNull();
-    expect(await passwordResetLink("token-que-nenhum-link-tem")).toBeNull();
+    expect(await resetLinkRequirements(token)).toBeNull();
+    expect(await resetLinkRequirements("token-que-nenhum-link-tem")).toBeNull();
   });
 
   describe("with the clock moved", () => {
@@ -530,7 +603,7 @@ describe("what a reset's link asks of the person who opens it", () => {
 
       vi.setSystemTime(instant.getTime() + 31 * 60 * 1000);
 
-      expect(await passwordResetLink(token)).toBeNull();
+      expect(await resetLinkRequirements(token)).toBeNull();
     });
   });
 });

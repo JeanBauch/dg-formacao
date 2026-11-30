@@ -1,12 +1,7 @@
 import "server-only";
-import {
-  holderPasswordMinLength,
-  isStaff,
-  rolesOf,
-  staffPasswordMinLength,
-} from "@/domain/auth";
+import { passwordMinLengthFor, rolesOf } from "@/domain/auth";
 import { auth } from "./auth";
-import { linkAccount } from "./password-definition";
+import { linkUser } from "./password-definition";
 
 // What the "Redefinir senha" screen asks of the person who opens a password
 // reset's link, the invite's included, by the token Better Auth sends the
@@ -15,13 +10,11 @@ import { linkAccount } from "./password-definition";
 // account (A4.19) and 8 for a holder (RF-AUT-01). Null when the link is not
 // valid: expired, used, or no link at all. The token is the person's proof,
 // as it is for the definition itself, so no session is read.
-export async function passwordResetLink(token: string) {
-  const account = await linkAccount(await auth.$context, token);
-  if (account === null) return null;
+export async function resetLinkRequirements(token: string) {
+  const linked = await linkUser(await auth.$context, token);
+  if (linked === null) return null;
   return {
-    acceptanceRequired: !account.accepted,
-    passwordMinLength: isStaff(rolesOf(account.role))
-      ? staffPasswordMinLength
-      : holderPasswordMinLength,
+    acceptanceRequired: !linked.accepted,
+    passwordMinLength: passwordMinLengthFor(rolesOf(linked.role)),
   };
 }

@@ -1,6 +1,7 @@
 // The public interface of the auth module's domain.
 export {
   holderPasswordMinLength,
+  passwordMinLengthFor,
   passwordStrength,
   staffPasswordMinLength,
 } from "./password-strength";
@@ -24,6 +25,7 @@ export {
   acceptanceRefusal,
   consentDocuments,
   signUpConsents,
+  signUpDocuments,
   signUpNameMaxLength,
   signUpRefusal,
 } from "./sign-up";

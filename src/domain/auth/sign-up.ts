@@ -1,13 +1,19 @@
 import { z } from "zod";
 import { consentDocumentVersions } from "@/domain/config/provisional";
 
-// The documents a consent row records in the R0. The guardian declaration
-// joins in R3 as a fourth value, without a contract migration.
-export const consentDocuments = [
+// The documents of the acceptance a sign-up records (A2.1), one consent row
+// each: the Terms of Use, the Privacy Policy and the adult declaration. The
+// definition of a password by a reset's link asks and records the same ones
+// (A4.15), so a consent row of any other document is not the acceptance.
+export const signUpDocuments = [
   "terms_of_use",
   "privacy_policy",
   "adult_declaration",
 ] as const;
+
+// The documents a consent row records in the R0: the sign-up's. The guardian
+// declaration joins in R3 as a fourth value, without a contract migration.
+export const consentDocuments = [...signUpDocuments] as const;
 
 export type ConsentDocument = (typeof consentDocuments)[number];
 
@@ -79,7 +85,7 @@ export function acceptanceRefusal(request: unknown): AcceptanceRefusal | null {
 // acceptance, so no consent is ever recorded that was not given.
 export function signUpConsents(request: unknown) {
   signUpConsentFields.parse(request);
-  return consentDocuments.map((document) => ({
+  return signUpDocuments.map((document) => ({
     document,
     version: consentDocumentVersions[document],
   }));

@@ -1,7 +1,7 @@
 import "server-only";
 import type { AuthContext, BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { eq, sql } from "drizzle-orm";
+import { and, type AnyColumn, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/data/db/client";
 import { consents, user } from "@/data/db/schema";
@@ -9,9 +9,10 @@ import {
   type AcceptanceRefusal,
   acceptanceRefusal,
   isStaff,
+  passwordMinLengthFor,
   rolesOf,
   signUpConsents,
-  staffPasswordMinLength,
+  signUpDocuments,
 } from "@/domain/auth";
 
 // Better Auth's route that completes a password reset: it sets the new
@@ -47,12 +48,22 @@ const refusals: Record<AcceptanceRefusal, { code: string; message: string }> = {
   },
 };
 
-// The account of a password reset's link, with its role field and whether it
-// has given the acceptance, or null when the link opens no account. The link
-// is read as Better Auth's completion reads it: by its token, and valid only
-// before it expires. A link already used no longer exists. The hook below and
-// the screen's read (`passwordResetLink`) share this one reading.
-export async function linkAccount(
+// A consent row of this user's acceptance: of one of the sign-up's documents
+// (A2.1). A row of any other document, such as the guardian declaration, does
+// not count.
+function acceptanceRowOf(userId: AnyColumn | string) {
+  return and(
+    eq(consents.userId, userId),
+    inArray(consents.document, [...signUpDocuments]),
+  );
+}
+
+// The user of a password reset's link, with its role field and whether it has
+// given the acceptance, or null when the link opens no user. The link is read
+// as Better Auth's completion reads it: by its token, and valid only before it
+// expires. A link already used no longer exists. The hook below and the
+// screen's read (`resetLinkRequirements`) share this one reading.
+export async function linkUser(
   { internalAdapter }: Pick<AuthContext, "internalAdapter">,
   token: string,
 ) {
@@ -67,7 +78,7 @@ export async function linkAccount(
       accepted: sql<boolean>`count(${consents.id}) > 0`,
     })
     .from(user)
-    .leftJoin(consents, eq(consents.userId, user.id))
+    .leftJoin(consents, acceptanceRowOf(user.id))
     .where(eq(user.id, link.value))
     .groupBy(user.id);
   return found ?? null;
@@ -93,7 +104,7 @@ async function recordAcceptance(
     const [already] = await tx
       .select({ id: consents.id })
       .from(consents)
-      .where(eq(consents.userId, userId))
+      .where(acceptanceRowOf(userId))
       .limit(1);
     if (already) return;
     await tx
@@ -109,9 +120,9 @@ async function recordAcceptance(
 // recorded (A4.15).
 //
 // A staff account's password has 12 characters or more (A4.19). A shorter one
-// is refused before Better Auth reads the link, so the password stays and the
-// link stays valid until it expires. The staff sign-in's check stays as the
-// second barrier (A4.11).
+// is refused before Better Auth's route runs, so the route never consumes the
+// link: the password stays, and the link stays valid until it expires. The
+// staff sign-in's check stays as the second barrier (A4.11).
 export const passwordDefinition = {
   id: "password-definition",
   hooks: {
@@ -123,22 +134,22 @@ export const passwordDefinition = {
           if (!sent.success) return;
           const token = tokenOf(sent.data, ctx.query);
           if (!token) return;
-          const account = await linkAccount(ctx.context, token);
-          if (account === null) return;
-          if (!account.accepted) {
+          const linked = await linkUser(ctx.context, token);
+          if (linked === null) return;
+          if (!linked.accepted) {
             const refusal = acceptanceRefusal(ctx.body);
             if (refusal) throw APIError.from("BAD_REQUEST", refusals[refusal]);
-            await recordAcceptance(account.userId, signUpConsents(ctx.body));
+            await recordAcceptance(linked.userId, signUpConsents(ctx.body));
           }
-          if (
-            isStaff(rolesOf(account.role)) &&
-            sent.data.newPassword.length < staffPasswordMinLength
-          )
-            // A code of its own: Better Auth's PASSWORD_TOO_SHORT is the
-            // holder's 8 characters, which the screens name by that code.
+          const roles = rolesOf(linked.role);
+          const minLength = passwordMinLengthFor(roles);
+          // A staff account's only, with a code of its own: a holder's shorter
+          // password is Better Auth's to refuse, with PASSWORD_TOO_SHORT, which
+          // the screens name as the holder's 8 characters.
+          if (isStaff(roles) && sent.data.newPassword.length < minLength)
             throw APIError.from("BAD_REQUEST", {
               code: "PASSWORD_TOO_SHORT_FOR_STAFF",
-              message: `Use uma senha de pelo menos ${staffPasswordMinLength} caracteres.`,
+              message: `Use uma senha de pelo menos ${minLength} caracteres.`,
             });
         }),
       },
