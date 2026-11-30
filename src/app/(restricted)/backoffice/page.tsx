@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { requireStaff } from "@/data/auth";
-import { reauthSignInPath, signInPath } from "@/domain/auth";
+import { expiredSessionSignInPath, reauthSignInPath } from "@/domain/auth";
 import { SignOutButton } from "@/ui/auth/sign-out-button";
 import { texts } from "@/ui/backoffice/texts";
 
@@ -23,8 +23,10 @@ export default function BackofficePage() {
 async function BackofficeHome() {
   const answer = await requireStaff({ route: "/backoffice" });
   // A cookie the edge let through can still be one of a session that is no
-  // longer valid: the page goes to the sign-in (A4.7).
-  if (answer.status === "signed_out") redirect(signInPath("/backoffice"));
+  // longer valid: the page goes to the sign-in (A4.7), which says the session
+  // expired.
+  if (answer.status === "signed_out")
+    redirect(expiredSessionSignInPath("/backoffice"));
   if (answer.status === "reauth") redirect(reauthSignInPath("/backoffice"));
   if (answer.status !== "allowed") notFound();
   return (

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { linkOf } from "../src/test/mailer";
 import { baseUrl } from "./support/environment";
 import { fillSignUpForm, formReady, type SignUpForm } from "./support/forms";
 import { holdRequests } from "./support/hold";
@@ -147,4 +148,10 @@ test("a holder who signs up through the form lands on their user's page, and ask
   release();
   await expect(status).toHaveText(resent);
   await expect.poll(() => messagesTo(holder.email)).toHaveLength(3);
+  // The sign-up's link and each one asked for since lead to "Confirmar
+  // e-mail", which shows a confirmation or why there is none (A3.2).
+  const destinations = (await messagesTo(holder.email)).map((message) =>
+    new URL(linkOf(message)).searchParams.get("callbackURL"),
+  );
+  expect(destinations).toEqual(Array(3).fill("/confirmar-email?confirmado=1"));
 });

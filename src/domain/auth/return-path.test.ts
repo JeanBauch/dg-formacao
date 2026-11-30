@@ -1,5 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { reauthSignInPath, returnPath, signInPath } from "@/domain/auth";
+import {
+  expiredSessionSignInPath,
+  reauthSignInPath,
+  returnPath,
+  signInPath,
+} from "@/domain/auth";
 
 // Seam 3: the sign-in a private page leads to keeps the path it was asked for,
 // in `retorno` (A2.9).
@@ -21,6 +26,17 @@ describe("the staff's new sign-in, which keeps the requested path (A4.9, A4.10)"
     ["/conta?aba=dados", "/entrar?reauth=1&retorno=/conta%3Faba%3Ddados"],
   ])("for %s is %s", (requested, expected) => {
     expect(reauthSignInPath(requested)).toBe(expected);
+  });
+});
+
+// Seam 3: a private page whose session is no longer valid leads to the sign-in
+// marked as such, so the page can say why it asks to sign in again.
+describe("the sign-in after a session that expired, which keeps the requested path", () => {
+  test.each([
+    ["/conta", "/entrar?expirada=1&retorno=/conta"],
+    ["/conta?aba=dados", "/entrar?expirada=1&retorno=/conta%3Faba%3Ddados"],
+  ])("for %s is %s", (requested, expected) => {
+    expect(expiredSessionSignInPath(requested)).toBe(expected);
   });
 });
 

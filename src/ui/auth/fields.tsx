@@ -15,11 +15,16 @@ const checkboxClass = "focus-visible:outline-2 focus-visible:outline-offset-2";
 const errorClass = "text-sm text-red-700 dark:text-red-400";
 
 // The ids a field is described by, or none.
-function describedBy(...ids: (string | false)[]) {
+function describedBy(...ids: (string | false | undefined)[]) {
   return ids.filter(Boolean).join(" ") || undefined;
 }
 
-type TextFieldProps = {
+// The id of an error shown elsewhere that is about this field among others, as
+// a refused sign-in's, which names none of them: the field is then marked and
+// described as with an error of its own.
+type RefusedBy = { refusedBy?: string };
+
+type TextFieldProps = RefusedBy & {
   label: string;
   name: string;
   type?: "text" | "email";
@@ -33,6 +38,7 @@ export function TextField({
   type = "text",
   autoComplete,
   error,
+  refusedBy,
 }: TextFieldProps) {
   const id = useId();
   const errorId = `${id}-error`;
@@ -45,8 +51,8 @@ export function TextField({
         type={type}
         required
         autoComplete={autoComplete}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(!!error && errorId)}
+        aria-invalid={error || refusedBy ? true : undefined}
+        aria-describedby={describedBy(!!error && errorId, refusedBy)}
         className={inputClass}
       />
       {error && (
@@ -58,7 +64,7 @@ export function TextField({
   );
 }
 
-type PasswordFieldProps = {
+type PasswordFieldProps = RefusedBy & {
   label: string;
   autoComplete: "current-password" | "new-password";
   error?: string | null;
@@ -74,6 +80,7 @@ export function PasswordField({
   error,
   hint,
   onInput,
+  refusedBy,
 }: PasswordFieldProps) {
   const id = useId();
   const [shown, setShown] = useState(false);
@@ -88,10 +95,11 @@ export function PasswordField({
         type={shown ? "text" : "password"}
         required
         autoComplete={autoComplete}
-        aria-invalid={error ? true : undefined}
+        aria-invalid={error || refusedBy ? true : undefined}
         aria-describedby={describedBy(
           hint !== undefined && hintId,
           !!error && errorId,
+          refusedBy,
         )}
         onChange={(event) => onInput?.(event.target.value)}
         className={inputClass}
@@ -183,10 +191,17 @@ export function SubmitButton({
   );
 }
 
-// A message about the whole form, read out as soon as it appears.
-export function FormError({ message }: { message: string | null }) {
+// A message about the whole form, read out as soon as it appears. Its `id` lets
+// the fields it is about point at it.
+export function FormError({
+  message,
+  id,
+}: {
+  message: string | null;
+  id?: string;
+}) {
   return message ? (
-    <p role="alert" className={errorClass}>
+    <p id={id} role="alert" className={errorClass}>
       {message}
     </p>
   ) : null;

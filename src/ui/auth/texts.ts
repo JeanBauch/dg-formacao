@@ -15,8 +15,9 @@ const serverFailure =
 const connectionFailure =
   "Não foi possível concluir agora. Confira a sua conexão e tente de novo.";
 
-// The texts of the sign-up, the sign-in and the user's page, in pt-BR, kept
-// apart from the markup (RNF-UX-01, 03 and 04).
+// The texts of the sign-up, the sign-in, the user's page and the screens of a
+// forgotten password and of the e-mail's confirmation, in pt-BR, kept apart
+// from the markup (RNF-UX-01, 03 and 04).
 export const texts = {
   signIn: {
     title: "Entrar",
@@ -25,8 +26,51 @@ export const texts = {
     rememberMe: "Lembrar de mim",
     submit: "Entrar",
     submitting: "Entrando…",
+    forgotPasswordLink: "Esqueci minha senha",
+    sessionExpired: "A sua sessão expirou. Entre de novo para continuar.",
     signUpPrompt: "Ainda não tem conta?",
     signUpLink: "Criar conta",
+  },
+  forgotPassword: {
+    title: "Esqueci minha senha",
+    instructions:
+      "Informe o e-mail da sua conta para receber um link e definir uma senha nova.",
+    email: "E-mail",
+    submit: "Enviar link",
+    submitting: "Enviando…",
+    // The same for an e-mail with or without an account (A3.5).
+    sent: "Se houver uma conta com este e-mail, enviamos um link para definir uma senha nova. O link vale por 30 minutos.",
+    signInLink: "Voltar para Entrar",
+  },
+  resetPassword: {
+    title: "Redefinir senha",
+    loading: "Carregando o formulário…",
+    email: "E-mail da conta",
+    password: "Senha nova",
+    submit: "Salvar a senha e entrar",
+    submitting: "Salvando…",
+    deadLink:
+      "Este link venceu ou já foi usado. Peça um link novo para definir a senha.",
+    forgotPasswordLink: "Esqueci minha senha",
+    // Followed by why the sign-in was refused.
+    signInRefused:
+      "A sua senha nova já vale, mas não foi possível entrar agora.",
+    signInLink: "Entrar",
+  },
+  confirmEmail: {
+    title: "Confirmar e-mail",
+    loading: "Carregando…",
+    confirmed: "O seu e-mail está confirmado.",
+    userPageLink: "Ir para a sua conta",
+    deadLink:
+      "Este link de confirmação venceu ou já foi usado. Se o seu e-mail já está confirmado, não precisa fazer mais nada. Se não, peça outro link.",
+    prompt: "Peça um link para confirmar o seu e-mail.",
+    email: "E-mail",
+    submit: "Enviar outro link de confirmação",
+    submitting: "Enviando…",
+    // True for every e-mail, as Better Auth answers every one alike without a
+    // session.
+    sent: "Se este e-mail tiver uma conta à espera de confirmação, enviamos um novo link. Confira a sua caixa de entrada.",
   },
   signUp: {
     title: "Criar conta",
@@ -79,13 +123,18 @@ export const texts = {
   },
 } as const;
 
+const invalidEmail = "Informe um e-mail válido, como nome@exemplo.com.";
+
 // What each refusal the screens can meet says, by the code the server answers
 // with. Better Auth's own codes come with an English text, which the screens
 // never show (ASSUMPTION 8 of #11).
 const refusals: Record<string, string> = {
   INVALID_EMAIL_OR_PASSWORD:
     "E-mail ou senha incorretos. Confira os dois e tente de novo.",
-  INVALID_EMAIL: "Informe um e-mail válido, como nome@exemplo.com.",
+  INVALID_EMAIL: invalidEmail,
+  // A body Better Auth's router refuses before its route runs. On the forms
+  // that only ask for an e-mail, that is the e-mail's.
+  VALIDATION_ERROR: invalidEmail,
   PASSWORD_TOO_SHORT: `Use uma senha de pelo menos ${holderPasswordMinLength} caracteres.`,
   PASSWORD_TOO_LONG: "Use uma senha de até 128 caracteres.",
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL:
@@ -97,9 +146,12 @@ const refusals: Record<string, string> = {
   ACCEPTANCE_REQUIRED:
     "Aceite os Termos de Uso e a Política de Privacidade para criar a conta.",
   EMAIL_ALREADY_VERIFIED: "O seu e-mail já está confirmado.",
+  // A request for another confirmation link, with a session of another e-mail.
+  EMAIL_MISMATCH:
+    "Este não é o e-mail da conta em que você entrou. Confira o e-mail digitado.",
   // A sign-in to a locked account (A2.16), and one of a staff user whose
-  // right password is too short (A4.11). The link to reset or set the
-  // password comes with those screens (#23, #21).
+  // right password is too short (A4.11). The sign-in page links to "Esqueci
+  // minha senha", where either one resets or sets the password.
   ACCOUNT_LOCKED:
     "Muitas tentativas; tente de novo em alguns minutos ou redefina a senha.",
   STAFF_PASSWORD_TOO_SHORT: `Defina uma senha nova, com pelo menos ${staffPasswordMinLength} caracteres, em "Esqueci minha senha".`,

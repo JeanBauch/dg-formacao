@@ -44,7 +44,8 @@ function holder() {
   };
 }
 
-function signUp(form: ReturnType<typeof holder>) {
+// `callbackURL` is the page of the app the confirmation's link leads to.
+function signUp(form: ReturnType<typeof holder> & { callbackURL?: string }) {
   return auth.handler(
     new Request(`${testBaseUrl}/api/auth/sign-up/email`, {
       method: "POST",
@@ -198,6 +199,41 @@ describe("a sign-up that does not end well (A3.1)", () => {
       expect(await response.json()).toMatchObject({ code: "SIGN_UP_FAILED" });
       expect(fakeMailer.sent).toEqual([]);
     });
+  });
+});
+
+// The "Confirmar e-mail" screen shows its error for a link that has expired or
+// was already used, which the link tells it by an `error` parameter.
+describe("a confirmation link opened again, within its hour (A3.2)", () => {
+  const screen = "/confirmar-email?confirmado=1";
+
+  test("sends the holder to the app's page with the error, and the e-mail stays confirmed", async () => {
+    const form = holder();
+    await signUp({ ...form, callbackURL: screen });
+    const link = linkOf(fakeMailer.sent[0]);
+    const first = await openLink(link);
+
+    const again = await openLink(link);
+
+    expect(first.headers.get("location")).toBe(screen);
+    expect(again.status).toBe(302);
+    expect(again.headers.get("location")).toBe(`${screen}&error=INVALID_TOKEN`);
+    expect(await emailVerified(form.email)).toBe(true);
+  });
+
+  test("whose return address was changed to another domain sends nobody there", async () => {
+    await signUp({ ...holder(), callbackURL: screen });
+    const link = new URL(linkOf(fakeMailer.sent[0]));
+    await openLink(link.href);
+    link.searchParams.set(
+      "callbackURL",
+      "https://outro-site.example/confirmar-email",
+    );
+
+    const response = await openLink(link.href);
+
+    expect(response.status).toBe(403);
+    expect(response.headers.get("location")).toBeNull();
   });
 });
 

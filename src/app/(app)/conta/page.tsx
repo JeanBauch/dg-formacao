@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { currentUser } from "@/data/auth";
-import { reauthSignInPath, signInPath } from "@/domain/auth";
+import { expiredSessionSignInPath, reauthSignInPath } from "@/domain/auth";
 import { ResendConfirmation } from "@/ui/auth/resend-confirmation";
 import { SignOutButton } from "@/ui/auth/sign-out-button";
 import { texts } from "@/ui/auth/texts";
@@ -25,11 +25,12 @@ export default function UserPage() {
 }
 
 // A cookie the edge let through can still be one of a session that is no
-// longer valid: the gate gives no user, and the page goes to the sign-in. A
-// staff session more than 12 hours old signs in again first (A4.9).
+// longer valid: the gate gives no user, and the page goes to the sign-in, which
+// says the session expired. A staff session more than 12 hours old signs in
+// again first (A4.9).
 async function CurrentUser() {
   const user = await currentUser();
-  if (user === null) redirect(signInPath("/conta"));
+  if (user === null) redirect(expiredSessionSignInPath("/conta"));
   if (user === "reauth") redirect(reauthSignInPath("/conta"));
   return (
     <>

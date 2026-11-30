@@ -26,6 +26,7 @@ import {
   recordHolderProfileAndConsents,
   refuseIncompleteSignUp,
 } from "./sign-up";
+import { usedConfirmationLink } from "./used-confirmation-link";
 
 // Better Auth (ADR-008), configured as the skill auth-identity describes.
 const betterAuthInstance = betterAuth({
@@ -117,15 +118,16 @@ const betterAuthInstance = betterAuth({
   },
   // The top-level hooks above take one middleware each, so the app's other
   // hooks come in plugins of its own, which take a list: the sign-up's
-  // confirmation, the password reset request's destination and security log,
-  // the acceptance and the staff's 12 characters of a password set by a
-  // reset's link, and the lockout of a sign-in after failures in a row.
-  // nextCookies stays last, as the Better Auth docs require. The admin plugin
-  // knows the staff roles, and its HTTP routes stay off (A4.17): the server
-  // calls it.
+  // confirmation, the refusal of a confirmation link already used, the
+  // password reset request's destination and security log, the acceptance and
+  // the staff's 12 characters of a password set by a reset's link, and the
+  // lockout of a sign-in after failures in a row. nextCookies stays last, as
+  // the Better Auth docs require. The admin plugin knows the staff roles, and
+  // its HTTP routes stay off (A4.17): the server calls it.
   plugins: [
     admin(adminAccess),
     signUpConfirmation,
+    usedConfirmationLink,
     passwordResetRequest,
     passwordDefinition,
     signInLockout,

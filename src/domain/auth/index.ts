@@ -6,10 +6,12 @@ export {
   staffPasswordMinLength,
 } from "./password-strength";
 export type { PasswordStrength } from "./password-strength";
+export { emailConfirmationDestination, passwordResetPagePath } from "./pages";
 export { can, isStaff } from "./permissions";
 export type { Capability } from "./permissions";
 export {
   defaultReturnPath,
+  expiredSessionSignInPath,
   reauthSignInPath,
   returnPath,
   signInPath,

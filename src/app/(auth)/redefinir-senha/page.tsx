@@ -1,0 +1,35 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { DeadResetLink } from "@/ui/auth/dead-reset-link";
+import { ResetPasswordForm } from "@/ui/auth/reset-password-form";
+import { texts } from "@/ui/auth/texts";
+
+export const metadata: Metadata = { title: texts.resetPassword.title };
+
+type SearchParams = PageProps<"/redefinir-senha">["searchParams"];
+
+// "Redefinir senha" (/redefinir-senha), where a password reset's link takes
+// its person: with its token in the address, or with an `error` when Better
+// Auth refuses the link. The title is in the static shell, and the form, or
+// what stands in its place, streams in once the address has been read.
+export default function ResetPasswordPage({
+  searchParams,
+}: PageProps<"/redefinir-senha">) {
+  return (
+    <>
+      <h1 className="text-2xl font-semibold">{texts.resetPassword.title}</h1>
+      <Suspense
+        fallback={<p className="min-h-64">{texts.resetPassword.loading}</p>}
+      >
+        <ResetPassword searchParams={searchParams} />
+      </Suspense>
+    </>
+  );
+}
+
+async function ResetPassword({ searchParams }: { searchParams: SearchParams }) {
+  const { token, error } = await searchParams;
+  if (error !== undefined || typeof token !== "string" || token === "")
+    return <DeadResetLink />;
+  return <ResetPasswordForm key={token} token={token} />;
+}

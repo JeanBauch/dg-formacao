@@ -1,7 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { defaultReturnPath, passwordStrength } from "@/domain/auth";
+import {
+  defaultReturnPath,
+  emailConfirmationDestination,
+  passwordStrength,
+} from "@/domain/auth";
 import { answerOf, authClient } from "./auth-client";
 import { errorMessage, texts } from "./texts";
 import { useAuthForm } from "./use-auth-form";
@@ -36,6 +40,8 @@ async function signUp(form: FormData) {
       name: String(form.get("name") ?? ""),
       email: String(form.get("email") ?? ""),
       password: String(form.get("password") ?? ""),
+      // Where the confirmation's link takes the holder (A3.2).
+      callbackURL: emailConfirmationDestination,
       fetchOptions: {
         body: {
           adultDeclaration: form.get("adultDeclaration") === "on",
