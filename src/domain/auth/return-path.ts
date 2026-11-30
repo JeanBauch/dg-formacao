@@ -15,20 +15,32 @@ const encodedSeparator = /%2f|%5c/i;
 // path that leaves it is not a path of the app.
 const ownOrigin = "https://retorno.invalid";
 
-// The sign-in page, keeping in `retorno` the path a private page was asked by
-// (A2.9). A slash needs no encoding in a query, so it stays as it is, and the
+// The sign-in page, with `retorno` and, before it, a mark of why it is asked,
+// if any. A slash needs no encoding in a query, so it stays as it is, and the
 // address reads as /entrar?retorno=/conta.
+function signInPathWith(requested: string, mark: Record<string, string>) {
+  const query = new URLSearchParams({ ...mark, retorno: requested });
+  return `/entrar?${query.toString().replaceAll("%2F", "/")}`;
+}
+
+// The sign-in page, keeping in `retorno` the path a private page was asked by
+// (A2.9).
 export function signInPath(requested: string) {
-  const query = new URLSearchParams({ retorno: requested }).toString();
-  return `/entrar?${query.replaceAll("%2F", "/")}`;
+  return signInPathWith(requested, {});
 }
 
 // The sign-in a staff session past its 12 hours goes to, from a page or from
 // the interface of an action that answered `reauth` (A4.9, A4.10): the same
 // sign-in, marked as a new one, which keeps the path to return to.
 export function reauthSignInPath(requested: string) {
-  const query = new URLSearchParams({ reauth: "1", retorno: requested });
-  return `/entrar?${query.toString().replaceAll("%2F", "/")}`;
+  return signInPathWith(requested, { reauth: "1" });
+}
+
+// The sign-in a private page leads to when the session of the browser's cookie
+// is no longer valid, as one that expired or was revoked: marked, so the page
+// says the session has expired.
+export function expiredSessionSignInPath(requested: string) {
+  return signInPathWith(requested, { expirada: "1" });
 }
 
 // The path the sign-in returns to, from the one the request asked for (A2.9a):

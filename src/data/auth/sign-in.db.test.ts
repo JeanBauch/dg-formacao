@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 import { auth } from "@/data/auth";
+import { isEmailAddress } from "@/domain/auth";
 import { testBaseUrl } from "@/test/base-url";
 import { printedDuring } from "@/test/console";
 import { cookiesOf } from "@/test/cookies";
@@ -538,6 +539,33 @@ describe("a sign-in with a wrong e-mail or password (A2.10)", () => {
       },
     });
   });
+});
+
+// "Redefinir senha" checks the e-mail before the reset spends the link, as the
+// sign-in that follows would refuse it (A3.11, A2.19). The browser's own check
+// takes every one of these addresses.
+describe("the e-mails the 'Redefinir senha' screen refuses before a reset", () => {
+  const examples = [
+    { email: "titular@example.com", address: true },
+    { email: "Titular.Teste+e2e@sub.example.com.br", address: true },
+    { email: "ninguem@exemplo", address: false },
+    { email: "ninguem@exemplo.c", address: false },
+    { email: "ninguem..teste@example.com", address: false },
+  ];
+
+  test.each(examples)(
+    "are the ones the sign-in refuses as no address: $email",
+    async ({ email, address }) => {
+      const response = await post("/sign-in/email", {
+        email,
+        password: "senha-errada-1",
+      });
+
+      const { code } = (await response.json()) as { code?: string };
+      expect(code === "INVALID_EMAIL").toBe(!address);
+      expect(isEmailAddress(email)).toBe(address);
+    },
+  );
 });
 
 describe("a sign-in with a return address (A2.9a)", () => {

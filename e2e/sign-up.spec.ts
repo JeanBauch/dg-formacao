@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { linkOf } from "../src/test/mailer";
 import { baseUrl } from "./support/environment";
 import { fillSignUpForm, formReady, type SignUpForm } from "./support/forms";
 import { holdRequests } from "./support/hold";
@@ -49,6 +50,27 @@ for (const { missing, form, field, message } of refusals) {
     await expect(page).toHaveURL(`${baseUrl}/cadastro`);
   });
 }
+
+// An address the browser's own check takes and the server refuses, as one
+// missing its top-level domain.
+test("a sign-up with an e-mail the server refuses has its refusal said at the e-mail field (A3.11)", async ({
+  page,
+}) => {
+  await page.goto("/cadastro");
+  const submit = await fillSignUpForm(page, {
+    ...newHolder(),
+    email: "ninguem@exemplo",
+  });
+
+  await submit.click();
+
+  const email = page.getByLabel("E-mail");
+  await expect(email).toHaveAccessibleDescription(
+    "Informe um e-mail válido, como nome@exemplo.com.",
+  );
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+  await expect(page).toHaveURL(`${baseUrl}/cadastro`);
+});
 
 test("the sign-up form shows the password's strength while the person types (A2.4)", async ({
   page,
@@ -147,4 +169,10 @@ test("a holder who signs up through the form lands on their user's page, and ask
   release();
   await expect(status).toHaveText(resent);
   await expect.poll(() => messagesTo(holder.email)).toHaveLength(3);
+  // The sign-up's link and each one asked for since lead to "Confirmar
+  // e-mail", which shows a confirmation or why there is none (A3.2).
+  const destinations = (await messagesTo(holder.email)).map((message) =>
+    new URL(linkOf(message)).searchParams.get("callbackURL"),
+  );
+  expect(destinations).toEqual(Array(3).fill("/confirmar-email?confirmado=1"));
 });

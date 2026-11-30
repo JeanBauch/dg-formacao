@@ -1,11 +1,8 @@
 import "server-only";
+import { passwordResetPagePath } from "@/domain/auth";
 import { auth } from "./auth";
 import { asInviteSend } from "./emails";
 import { loggable } from "./loggable";
-
-// The app's page where the link of a password reset leads, the invite's
-// included: the invite's link is a password reset's (A4.16).
-const passwordPage = "/redefinir-senha";
 
 // The send of an invite, a step apart from its write and after its commit
 // (A4.2): Better Auth itself makes the link that sets the password, a
@@ -20,7 +17,7 @@ export async function sendInviteLink(email: string) {
   try {
     await asInviteSend(() =>
       auth.api.requestPasswordReset({
-        body: { email, redirectTo: passwordPage },
+        body: { email, redirectTo: passwordResetPagePath },
       }),
     );
   } catch (error) {

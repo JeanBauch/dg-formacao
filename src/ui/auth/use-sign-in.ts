@@ -30,12 +30,24 @@ async function signIn(form: FormData) {
   return error;
 }
 
+type SignInField = "email" | "password";
+
+// The fields each refusal of the sign-in is about. A wrong e-mail or password
+// is about both, as the refusal never says which one is wrong (A2.10). A
+// refusal of no field is about the form as a whole.
+const fieldsOfRefusal: Partial<Record<string, SignInField[]>> = {
+  INVALID_EMAIL_OR_PASSWORD: ["email", "password"],
+  INVALID_EMAIL: ["email"],
+};
+
 // The ViewModel of the sign-in form. Once signed in, it stays busy while the
 // browser leaves for the return path.
 export function useSignIn() {
   const form = useAuthForm(signIn);
+  const refused = fieldsOfRefusal[form.error?.code ?? ""] ?? [];
   return {
     error: form.error && errorMessage(form.error),
+    isRefused: (field: SignInField) => refused.includes(field),
     busy: form.busy || form.done,
     canSubmit: form.canSubmit && !form.done,
     submit: form.submit,

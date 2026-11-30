@@ -1,7 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { defaultReturnPath, passwordStrength } from "@/domain/auth";
+import {
+  defaultReturnPath,
+  emailConfirmationDestination,
+  passwordStrength,
+} from "@/domain/auth";
 import { answerOf, authClient } from "./auth-client";
 import { errorMessage, texts } from "./texts";
 import { useAuthForm } from "./use-auth-form";
@@ -15,6 +19,11 @@ const fieldOfRefusal: Partial<Record<string, SignUpField>> = {
   NAME_REQUIRED: "name",
   NAME_TOO_LONG: "name",
   INVALID_EMAIL: "email",
+  // A body Better Auth's router refuses before the route runs. Of what this
+  // form sends, only the e-mail can fail the route's schema: the browser sends
+  // no empty password, and the schema takes any name and any checkbox, which
+  // the before-hook checks.
+  VALIDATION_ERROR: "email",
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "email",
   PASSWORD_TOO_SHORT: "password",
   PASSWORD_TOO_LONG: "password",
@@ -36,6 +45,8 @@ async function signUp(form: FormData) {
       name: String(form.get("name") ?? ""),
       email: String(form.get("email") ?? ""),
       password: String(form.get("password") ?? ""),
+      // Where the confirmation's link takes the holder (A3.2).
+      callbackURL: emailConfirmationDestination,
       fetchOptions: {
         body: {
           adultDeclaration: form.get("adultDeclaration") === "on",
