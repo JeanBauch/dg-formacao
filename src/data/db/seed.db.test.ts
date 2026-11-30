@@ -16,6 +16,7 @@ import { staffInvite } from "@/domain/auth";
 import { testBaseUrl } from "@/test/base-url";
 import { connect, testDatabase } from "@/test/db/test-database";
 import { nextTestIp } from "@/test/ip";
+import { signUp } from "@/test/sign-up";
 import { staffUser } from "@/test/staff";
 import {
   seedAdmin,
@@ -244,13 +245,13 @@ describe("the seed (A1.8)", () => {
     );
     // The security log names the account of each staff's reset, and keeps the
     // IP its requests came from: the account's own, in every row.
-    for (const account of seedStaff) {
+    for (const staff of seedStaff) {
       expect(
         await owner`
           select distinct host(s.ip) as ip from app.security_events s
           join app."user" u on u.id = s.user_id
-          where u.email = ${account.email}`,
-      ).toEqual([{ ip: account.ip }]);
+          where u.email = ${staff.email}`,
+      ).toEqual([{ ip: staff.ip }]);
     }
   });
 
@@ -345,8 +346,8 @@ async function idOf(email: string) {
 }
 
 // The invite of one of the seed's staff, as the domain validates it.
-function inviteOf(account: (typeof seedStaff)[number]) {
-  const invite = staffInvite(account);
+function inviteOf(staff: (typeof seedStaff)[number]) {
+  const invite = staffInvite(staff);
   if (invite === null) throw new Error("The seed's invite is invalid");
   return invite;
 }
@@ -376,8 +377,8 @@ describe("the seed of the staff (A1.8)", () => {
 
     await runSeed();
 
-    for (const account of seedStaff) {
-      expect((await signIn(account)).status).toBe(200);
+    for (const staff of seedStaff) {
+      expect((await signIn(staff)).status).toBe(200);
     }
     expect(
       await owner`
@@ -396,6 +397,23 @@ describe("the seed of the staff (A1.8)", () => {
     );
   });
 
+  test("on a database whose own staff has no admin, makes the seed's admin the first admin: no one without the admin role invites", async () => {
+    await staffUser("instructor");
+
+    await runSeed();
+
+    const adminId = await idOf(seedAdmin.email);
+    expect(
+      await owner`
+        select actor_user_id, action from app.audit_log
+        order by diff->'after'->>'role'`,
+    ).toEqual([
+      { actor_user_id: adminId, action: "admin_bootstrapped" },
+      { actor_user_id: adminId, action: "staff_invited" },
+      { actor_user_id: adminId, action: "staff_invited" },
+    ]);
+  });
+
   test("finishes the staff an earlier run left invited and not finished, and invites only the one still missing", async () => {
     // The writes of a run that stopped before finishing any invite.
     const admin = inviteOf(seedAdmin);
@@ -408,8 +426,8 @@ describe("the seed of the staff (A1.8)", () => {
 
     await runSeed();
 
-    for (const account of seedStaff) {
-      expect((await signIn(account)).status).toBe(200);
+    for (const staff of seedStaff) {
+      expect((await signIn(staff)).status).toBe(200);
     }
     expect(await storedRows()).toMatchObject({
       users: 4,
@@ -467,22 +485,22 @@ describe("the seed of the staff (A1.8)", () => {
   test("finishes each invite with the acceptance and a password that signs in through the real route, with the account's roles", async () => {
     await runSeed();
 
-    for (const { account, role } of [
-      { account: seedAdmin, role: "admin" },
-      { account: seedInstructor, role: "instructor" },
-      { account: seedInstructorAdmin, role: "instructor,admin" },
+    for (const { staff, role } of [
+      { staff: seedAdmin, role: "admin" },
+      { staff: seedInstructor, role: "instructor" },
+      { staff: seedInstructorAdmin, role: "instructor,admin" },
     ]) {
-      const response = await signIn(account);
+      const response = await signIn(staff);
 
       expect(response.status).toBe(200);
       expect(await response.json()).toMatchObject({
-        user: { email: account.email, role, emailVerified: true },
+        user: { email: staff.email, role, emailVerified: true },
       });
       expect(
         await owner`
           select c.document from app.consents c
           join app."user" u on u.id = c.user_id
-          where u.email = ${account.email}
+          where u.email = ${staff.email}
           order by c.document::text`,
       ).toEqual([
         { document: "adult_declaration" },
@@ -491,6 +509,63 @@ describe("the seed of the staff (A1.8)", () => {
       ]);
     }
   });
+
+  // A person who signed up by hand, on the local database, with an e-mail of
+  // the seed's staff: their user has no staff role, or another one. The seed
+  // fails, and changes nothing of that user, before it asks a reset for them,
+  // sets a password or confirms the e-mail; nor does that user invite anyone.
+  test.each([
+    {
+      confirmed: true,
+      role: "user",
+      whose: "instructor's",
+      staff: seedInstructor,
+    },
+    {
+      confirmed: false,
+      role: "user",
+      whose: "instructor's",
+      staff: seedInstructor,
+    },
+    { confirmed: true, role: "user", whose: "admin's", staff: seedAdmin },
+    { confirmed: true, role: "instructor", whose: "admin's", staff: seedAdmin },
+  ])(
+    "fails when a user (e-mail confirmed: $confirmed, role $role) holds the seed $whose e-mail, and changes nothing of that user",
+    async ({ confirmed, role, staff }) => {
+      const ownPassword = "senha-de-quem-se-cadastrou-1";
+      const { userId } = await signUp(staff.email, ownPassword);
+      await owner`
+        update app."user" set email_verified = ${confirmed}, role = ${role}
+        where id = ${userId}`;
+      const userRow = () => owner`
+        select u.role, u.email_verified, a.password from app."user" u
+        join app.account a on a.user_id = u.id
+        where u.id = ${userId}`;
+      const before = await userRow();
+
+      const printed = await runSeed().catch((error: Error) => error.message);
+
+      expect(printed).toContain(
+        "Seed failed: A staff e-mail of the seed already belongs to a user without the roles the seed gives it.",
+      );
+      for (const { email, password } of [seedHolder, ...seedStaff]) {
+        expect(printed).not.toContain(email);
+        expect(printed).not.toContain(password);
+      }
+      expect(printed).not.toContain(ownPassword);
+      expect(printed).not.toContain("token=");
+      expect(await userRow()).toEqual(before);
+      expect(
+        await owner`
+          select event from app.security_events
+          where user_id = ${userId} and event = 'password_reset_requested'`,
+      ).toEqual([]);
+      expect(
+        await owner`
+          select action from app.audit_log where actor_user_id = ${userId}`,
+      ).toEqual([]);
+    },
+  );
 
   test("creates an instructor, an admin and an account with both roles, each with the holder's profile", async () => {
     await runSeed();
@@ -503,14 +578,14 @@ describe("the seed of the staff (A1.8)", () => {
         order by u.role`,
     ).toEqual(
       [
-        { account: seedAdmin, role: "admin" },
-        { account: seedInstructor, role: "instructor" },
-        { account: seedInstructorAdmin, role: "instructor,admin" },
-      ].map(({ account, role }) => ({
-        email: account.email,
-        name: account.name,
+        { staff: seedAdmin, role: "admin" },
+        { staff: seedInstructor, role: "instructor" },
+        { staff: seedInstructorAdmin, role: "instructor,admin" },
+      ].map(({ staff, role }) => ({
+        email: staff.email,
+        name: staff.name,
         role,
-        profile: account.name,
+        profile: staff.name,
         kind: "standard",
         is_primary: true,
       })),

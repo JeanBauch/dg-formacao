@@ -73,7 +73,7 @@ function refuseAHostedDatabase() {
 
 // The seed itself. The modules that can connect to the database load only
 // here, once the guard has let the seed run.
-async function seedTheAccounts() {
+async function seedTheUsers() {
   const { eq, ne } = await import("drizzle-orm");
   // The auth itself, not the module's public interface: that one also loads
   // the session gate, which reads the request headers of Next.js.
@@ -87,13 +87,14 @@ async function seedTheAccounts() {
   const { bootstrapFirstAdmin, recordStaffInvite } =
     await import("@/data/auth/staff-invite");
 
-  async function accountState(email: string) {
+  // The user with this e-mail, when there is one: its roles and whether its
+  // e-mail is confirmed, which is what the seed decides from.
+  async function userWith(email: string) {
     const [found] = await db
-      .select({ emailVerified: user.emailVerified })
+      .select({ role: user.role, emailVerified: user.emailVerified })
       .from(user)
       .where(eq(user.email, email));
-    if (!found) return "absent";
-    return found.emailVerified ? "confirmed" : "unconfirmed";
+    return found;
   }
 
   // A POST to the Better Auth router, as a browser sends it, from the
@@ -172,57 +173,65 @@ async function seedTheAccounts() {
   }
 
   async function seedTheHolder() {
-    const state = await accountState(seedHolder.email);
-    if (state === "confirmed") return;
-    if (state === "absent") await signUpHolder();
-    else await askForAnotherConfirmation();
+    const holder = await userWith(seedHolder.email);
+    if (holder?.emailVerified) return;
+    if (holder) await askForAnotherConfirmation();
+    else await signUpHolder();
     await openEmailedLink(seedHolder, "confirmation");
-    if ((await accountState(seedHolder.email)) !== "confirmed") {
+    if (!(await userWith(seedHolder.email))?.emailVerified) {
       throw new SeedFailure("The holder's e-mail is not confirmed.");
     }
   }
 
-  async function idOf(email: string) {
-    const [found] = await db
-      .select({ id: user.id })
-      .from(user)
-      .where(eq(user.email, email));
-    return found?.id;
+  // Whether a user's role field holds exactly the roles of this staff of the
+  // seed, in whichever order it lists them.
+  function holdsTheRolesOf(
+    staff: (typeof seedStaff)[number],
+    role: string | null,
+  ) {
+    const held = rolesOf(role);
+    return (
+      held.length === staff.roles.length &&
+      staff.roles.every((one) => held.includes(one))
+    );
   }
 
-  // Who invites: the seed's admin, once it exists. Before that, the database
-  // may have an admin of its own, such as one the bootstrap made there, who
-  // then invites the seed's.
+  // Who invites: an admin of the database, the seed's own once it exists.
+  // Before that, the database may have an admin of its own, such as one the
+  // bootstrap made there, who then invites the seed's. A user without the
+  // admin role never invites, whatever its e-mail.
   async function invitingAdminId() {
-    const seedAdminId = await idOf(seedAdmin.email);
-    if (seedAdminId) return seedAdminId;
-    const staff = await db
-      .select({ id: user.id, role: user.role })
-      .from(user)
-      .where(ne(user.role, "user"))
-      .orderBy(user.id);
-    return staff.find(({ role }) => rolesOf(role).includes("admin"))?.id;
+    const admins = (
+      await db
+        .select({ id: user.id, email: user.email, role: user.role })
+        .from(user)
+        .where(ne(user.role, "user"))
+        .orderBy(user.id)
+    ).filter(({ role }) => rolesOf(role).includes("admin"));
+    return (admins.find(({ email }) => email === seedAdmin.email) ?? admins[0])
+      ?.id;
   }
 
-  // The invite write alone, without the send. With no admin to invite it, the
-  // seed's admin is the first of the staff, which the first admin's write
-  // makes.
-  async function writeInvite(member: (typeof seedStaff)[number]) {
-    const invite = staffInvite(member);
+  // The invite write alone, without the send.
+  async function inviteWithoutSending(staff: (typeof seedStaff)[number]) {
+    const invite = staffInvite(staff);
     if (invite === null) {
       throw new SeedFailure("A staff account of the seed is invalid.");
     }
-    const { status } = await inviteWriteOf(invite);
+    const { status } = await inviteOrBootstrap(invite);
     if (status !== "written" && status !== "bootstrapped") {
       throw new SeedFailure(`A staff invite was refused: ${status}.`);
     }
   }
 
-  async function inviteWriteOf(
+  // The write of an invite, by the admin who invites. With no admin to invite
+  // it, the seed's admin is the first of the staff, which the first admin's
+  // write makes.
+  async function inviteOrBootstrap(
     invite: NonNullable<ReturnType<typeof staffInvite>>,
   ) {
-    const actorId = await invitingAdminId();
-    if (actorId) return recordStaffInvite(invite, actorId);
+    const inviterId = await invitingAdminId();
+    if (inviterId) return recordStaffInvite(invite, inviterId);
     if (invite.roleField === "admin") return bootstrapFirstAdmin(invite);
     throw new SeedFailure("The seed's admin comes before the other staff.");
   }
@@ -231,35 +240,43 @@ async function seedTheAccounts() {
   // a password reset, open the e-mail's link and, with its token, give the
   // acceptance and set the password. Completing it also confirms the e-mail
   // (A3.13).
-  async function finishInvite(member: (typeof seedStaff)[number]) {
-    await post(member, "/request-password-reset", {
-      email: member.email,
+  async function finishInvite(staff: (typeof seedStaff)[number]) {
+    await post(staff, "/request-password-reset", {
+      email: staff.email,
       redirectTo: "/redefinir-senha",
     });
-    const page = await openEmailedLink(member, "password reset");
-    await post(member, "/reset-password", {
+    const page = await openEmailedLink(staff, "password reset");
+    await post(staff, "/reset-password", {
       token: page.searchParams.get("token"),
-      newPassword: member.password,
+      newPassword: staff.password,
       adultDeclaration: true,
       acceptance: true,
     });
   }
 
-  // A staff account an earlier run left invited and not finished is only
-  // finished: its e-mail is confirmed once the password is set.
-  async function seedStaffAccount(member: (typeof seedStaff)[number]) {
-    const state = await accountState(member.email);
-    if (state === "confirmed") return;
-    if (state === "absent") await writeInvite(member);
-    await finishInvite(member);
-    if ((await accountState(member.email)) !== "confirmed") {
+  // A staff user an earlier run left invited and not finished is only
+  // finished: its e-mail is confirmed once the password is set. A user that
+  // holds the e-mail without that staff's roles, such as one who signed up by
+  // hand, is not the seed's: the seed fails before it changes anything of
+  // that user.
+  async function seedTheStaffUser(staff: (typeof seedStaff)[number]) {
+    const found = await userWith(staff.email);
+    if (found && !holdsTheRolesOf(staff, found.role)) {
+      throw new SeedFailure(
+        "A staff e-mail of the seed already belongs to a user without the roles the seed gives it.",
+      );
+    }
+    if (found?.emailVerified) return;
+    if (!found) await inviteWithoutSending(staff);
+    await finishInvite(staff);
+    if (!(await userWith(staff.email))?.emailVerified) {
       throw new SeedFailure("A staff account's invite is not finished.");
     }
   }
 
   try {
     await seedTheHolder();
-    for (const member of seedStaff) await seedStaffAccount(member);
+    for (const staff of seedStaff) await seedTheStaffUser(staff);
   } finally {
     await db.$client.end();
   }
@@ -267,7 +284,7 @@ async function seedTheAccounts() {
 
 try {
   refuseAHostedDatabase();
-  await seedTheAccounts();
+  await seedTheUsers();
   console.log("Seed done: the holder and the staff accounts are ready.");
 } catch (error) {
   console.error(
