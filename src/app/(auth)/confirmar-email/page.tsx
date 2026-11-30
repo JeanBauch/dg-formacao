@@ -6,14 +6,21 @@ import { texts } from "@/ui/auth/texts";
 
 export const metadata: Metadata = { title: texts.confirmEmail.title };
 
-type SearchParams = PageProps<"/confirmar-email">["searchParams"];
+// Written out, not taken from Next's generated `PageProps`: the lint runs on a
+// checkout where that type does not exist yet.
+type SearchParams = Promise<{
+  confirmado?: string | string[];
+  error?: string | string[];
+}>;
 
 // "Confirmar e-mail" (/confirmar-email), where a confirmation link takes its
 // person. The title is in the static shell, and what the address says streams
 // in once read.
 export default function ConfirmEmailPage({
   searchParams,
-}: PageProps<"/confirmar-email">) {
+}: {
+  searchParams: SearchParams;
+}) {
   return (
     <>
       <h1 className="text-2xl font-semibold">{texts.confirmEmail.title}</h1>

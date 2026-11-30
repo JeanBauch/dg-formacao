@@ -6,7 +6,12 @@ import { texts } from "@/ui/auth/texts";
 
 export const metadata: Metadata = { title: texts.resetPassword.title };
 
-type SearchParams = PageProps<"/redefinir-senha">["searchParams"];
+// Written out, not taken from Next's generated `PageProps`: the lint runs on a
+// checkout where that type does not exist yet.
+type SearchParams = Promise<{
+  token?: string | string[];
+  error?: string | string[];
+}>;
 
 // "Redefinir senha" (/redefinir-senha), where a password reset's link takes
 // its person: with its token in the address, or with an `error` when Better
@@ -14,7 +19,9 @@ type SearchParams = PageProps<"/redefinir-senha">["searchParams"];
 // what stands in its place, streams in once the address has been read.
 export default function ResetPasswordPage({
   searchParams,
-}: PageProps<"/redefinir-senha">) {
+}: {
+  searchParams: SearchParams;
+}) {
   return (
     <>
       <h1 className="text-2xl font-semibold">{texts.resetPassword.title}</h1>
