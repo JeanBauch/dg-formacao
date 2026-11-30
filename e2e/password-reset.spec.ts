@@ -41,16 +41,17 @@ async function askForTheLinkOnTheScreen(page: Page) {
 }
 
 // Opens the link and sets the new password on "Redefinir senha", with the
-// account's e-mail, which the screen signs in with.
+// account's e-mail, which the screen signs in with, or with the e-mail given.
 async function setThePasswordOnTheScreen(
   page: Page,
   link: string,
   password: string,
+  { email = seedHolder.email } = {},
 ) {
   await page.goto(link);
   await expect(page).toHaveURL(/\/redefinir-senha\?token=[^&]+$/);
   const submit = await formReady(page, "Salvar a senha e entrar");
-  await page.getByLabel("E-mail da conta").fill(seedHolder.email);
+  await page.getByLabel("E-mail da conta").fill(email);
   await page.getByLabel("Senha nova", { exact: true }).fill(password);
   await submit.click();
 }
@@ -89,6 +90,32 @@ test('a reset link already used leads to the screen that points to "Esqueci minh
   );
   await page.getByRole("link", { name: "Esqueci minha senha" }).click();
   await expect(page).toHaveURL(`${baseUrl}/esqueci-a-senha`);
+});
+
+// An address the browser's own check takes and the server's sign-in refuses,
+// as one missing its top-level domain. Refused only by the sign-in after the
+// reset, it would leave the password set, the link spent and the screen
+// unable to sign in.
+test('on "Redefinir senha", an e-mail the sign-in would refuse is said at the e-mail field before the link is spent, and the same link then sets the password and signs in (A3.11, A2.19)', async ({
+  page,
+}) => {
+  await page.goto("/esqueci-a-senha");
+  const link = await askForTheLinkOnTheScreen(page);
+  await setThePasswordOnTheScreen(page, link, aNewPassword(), {
+    email: "ninguem@exemplo",
+  });
+
+  const email = page.getByLabel("E-mail da conta");
+  await expect(email).toHaveAccessibleDescription(
+    "Informe um e-mail válido, como nome@exemplo.com.",
+  );
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+
+  await email.fill(seedHolder.email);
+  await page.getByRole("button", { name: "Salvar a senha e entrar" }).click();
+
+  await expect(page).toHaveURL(`${baseUrl}/conta`);
+  await expect(page.getByText(seedHolder.email)).toBeVisible();
 });
 
 // An attacker with no browser, who tries to sign in as the holder from an IP of

@@ -51,6 +51,27 @@ for (const { missing, form, field, message } of refusals) {
   });
 }
 
+// An address the browser's own check takes and the server refuses, as one
+// missing its top-level domain.
+test("a sign-up with an e-mail the server refuses has its refusal said at the e-mail field (A3.11)", async ({
+  page,
+}) => {
+  await page.goto("/cadastro");
+  const submit = await fillSignUpForm(page, {
+    ...newHolder(),
+    email: "ninguem@exemplo",
+  });
+
+  await submit.click();
+
+  const email = page.getByLabel("E-mail");
+  await expect(email).toHaveAccessibleDescription(
+    "Informe um e-mail válido, como nome@exemplo.com.",
+  );
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+  await expect(page).toHaveURL(`${baseUrl}/cadastro`);
+});
+
 test("the sign-up form shows the password's strength while the person types (A2.4)", async ({
   page,
 }) => {

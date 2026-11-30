@@ -6,6 +6,7 @@ export {
   staffPasswordMinLength,
 } from "./password-strength";
 export type { PasswordStrength } from "./password-strength";
+export { isEmailAddress } from "./email-address";
 export { emailConfirmationDestination, passwordResetPagePath } from "./pages";
 export { can, isStaff } from "./permissions";
 export type { Capability } from "./permissions";

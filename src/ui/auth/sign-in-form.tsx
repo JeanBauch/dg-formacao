@@ -25,12 +25,12 @@ export function SignInForm() {
         name="email"
         type="email"
         autoComplete="email"
-        refusedBy={isRefused("email") ? errorId : undefined}
+        refusalMessageId={isRefused("email") ? errorId : undefined}
       />
       <PasswordField
         label={texts.signIn.password}
         autoComplete="current-password"
-        refusedBy={isRefused("password") ? errorId : undefined}
+        refusalMessageId={isRefused("password") ? errorId : undefined}
       />
       <CheckboxField label={texts.signIn.rememberMe} name="rememberMe" />
       <FormError id={errorId} message={error} />

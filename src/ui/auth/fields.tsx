@@ -19,12 +19,12 @@ function describedBy(...ids: (string | false | undefined)[]) {
   return ids.filter(Boolean).join(" ") || undefined;
 }
 
-// The id of an error shown elsewhere that is about this field among others, as
-// a refused sign-in's, which names none of them: the field is then marked and
-// described as with an error of its own.
-type RefusedBy = { refusedBy?: string };
+// The id of the element that shows a refusal's message elsewhere, about this
+// field among others, as a refused sign-in's, which names none of them: the
+// field is then marked and described as with an error of its own.
+type RefusalMessageId = { refusalMessageId?: string };
 
-type TextFieldProps = RefusedBy & {
+type TextFieldProps = RefusalMessageId & {
   label: string;
   name: string;
   type?: "text" | "email";
@@ -38,7 +38,7 @@ export function TextField({
   type = "text",
   autoComplete,
   error,
-  refusedBy,
+  refusalMessageId,
 }: TextFieldProps) {
   const id = useId();
   const errorId = `${id}-error`;
@@ -51,8 +51,8 @@ export function TextField({
         type={type}
         required
         autoComplete={autoComplete}
-        aria-invalid={error || refusedBy ? true : undefined}
-        aria-describedby={describedBy(!!error && errorId, refusedBy)}
+        aria-invalid={error || refusalMessageId ? true : undefined}
+        aria-describedby={describedBy(!!error && errorId, refusalMessageId)}
         className={inputClass}
       />
       {error && (
@@ -64,7 +64,7 @@ export function TextField({
   );
 }
 
-type PasswordFieldProps = RefusedBy & {
+type PasswordFieldProps = RefusalMessageId & {
   label: string;
   autoComplete: "current-password" | "new-password";
   error?: string | null;
@@ -80,7 +80,7 @@ export function PasswordField({
   error,
   hint,
   onInput,
-  refusedBy,
+  refusalMessageId,
 }: PasswordFieldProps) {
   const id = useId();
   const [shown, setShown] = useState(false);
@@ -95,11 +95,11 @@ export function PasswordField({
         type={shown ? "text" : "password"}
         required
         autoComplete={autoComplete}
-        aria-invalid={error || refusedBy ? true : undefined}
+        aria-invalid={error || refusalMessageId ? true : undefined}
         aria-describedby={describedBy(
           hint !== undefined && hintId,
           !!error && errorId,
-          refusedBy,
+          refusalMessageId,
         )}
         onChange={(event) => onInput?.(event.target.value)}
         className={inputClass}
