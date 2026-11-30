@@ -121,8 +121,9 @@ describe("with the public sign-up closed (A2.20)", () => {
   });
 
   // The whole staff's way in, none of it through the sign-up: the bootstrap
-  // makes the first admin, who sets the password by the e-mail's link, signs
-  // in and invites. The command runs with the sign-up closed too.
+  // makes the first admin, who gives the acceptance and sets the password by
+  // the e-mail's link (A4.15), signs in and invites. The command runs with the
+  // sign-up closed too.
   test("the bootstrap still makes the first admin, who sets the password by the e-mail's link, signs in and invites", async () => {
     const admin = { email: "admin-cadastro-fechado@example.com" };
     const adminPassword = "senha-da-admin-cadastro-fechado";
@@ -138,7 +139,12 @@ describe("with the public sign-up closed (A2.20)", () => {
     });
     await fakeMailer.settled();
     const token = await resetTokenOf(linkOf(fakeMailer.sent[0]));
-    await post("/reset-password", { token, newPassword: adminPassword });
+    await post("/reset-password", {
+      token,
+      newPassword: adminPassword,
+      adultDeclaration: true,
+      acceptance: true,
+    });
     const signIn = await post("/sign-in/email", {
       email: admin.email,
       password: adminPassword,

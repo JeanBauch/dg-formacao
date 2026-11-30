@@ -167,7 +167,8 @@ describe("an invite by an admin with a recent sign-in (A4.2)", () => {
 
   // The link is a password reset's (A4.16), whose page is the app's
   // /redefinir-senha. The new password here has the 12 characters of a staff
-  // account (A4.19).
+  // account (A4.19), and comes with the acceptance, which the invite did not
+  // record (A4.15).
   test("sends the invited person, and only them, the link that sets the password, with which they sign in", async () => {
     await servingAnAdmin();
     const email = invitedEmail();
@@ -181,8 +182,14 @@ describe("an invite by an admin with a recent sign-in (A4.2)", () => {
     expect(destination.pathname).toBe("/redefinir-senha");
     const token = destination.searchParams.get("token") ?? "";
     expect(
-      (await post("/reset-password", { token, newPassword: staffNewPassword }))
-        .status,
+      (
+        await post("/reset-password", {
+          token,
+          newPassword: staffNewPassword,
+          adultDeclaration: true,
+          acceptance: true,
+        })
+      ).status,
     ).toBe(200);
     const signIn = await post("/sign-in/email", {
       email,

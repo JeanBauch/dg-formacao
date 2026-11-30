@@ -1,6 +1,7 @@
 // The public interface of the auth module's domain.
 export {
   holderPasswordMinLength,
+  passwordMinLengthFor,
   passwordStrength,
   staffPasswordMinLength,
 } from "./password-strength";
@@ -21,9 +22,15 @@ export { isSignInLocked, lockStartedBy } from "./sign-in-lockout";
 export { needsReauth } from "./staff-session";
 export type { LockMinutes } from "./sign-in-lockout";
 export {
+  acceptanceRefusal,
   consentDocuments,
   signUpConsents,
+  signUpDocuments,
   signUpNameMaxLength,
   signUpRefusal,
 } from "./sign-up";
-export type { ConsentDocument, SignUpRefusal } from "./sign-up";
+export type {
+  AcceptanceRefusal,
+  ConsentDocument,
+  SignUpRefusal,
+} from "./sign-up";

@@ -18,6 +18,7 @@ import {
 } from "./emails";
 import { authBasePath, disabledPaths, servedOverHttp } from "./http";
 import { printAuthLog } from "./loggable";
+import { passwordDefinition } from "./password-definition";
 import { afterPasswordReset, passwordResetRequest } from "./password-reset";
 import { afterSignIn } from "./sign-in";
 import { signInLockout } from "./sign-in-lockout";
@@ -117,13 +118,16 @@ const betterAuthInstance = betterAuth({
   // The top-level hooks above take one middleware each, so the app's other
   // hooks come in plugins of its own, which take a list: the sign-up's
   // confirmation, the password reset request's destination and security log,
-  // and the lockout of a sign-in after failures in a row. nextCookies stays
-  // last, as the Better Auth docs require. The admin plugin knows the staff
-  // roles, and its HTTP routes stay off (A4.17): the server calls it.
+  // the acceptance and the staff's 12 characters of a password set by a
+  // reset's link, and the lockout of a sign-in after failures in a row.
+  // nextCookies stays last, as the Better Auth docs require. The admin plugin
+  // knows the staff roles, and its HTTP routes stay off (A4.17): the server
+  // calls it.
   plugins: [
     admin(adminAccess),
     signUpConfirmation,
     passwordResetRequest,
+    passwordDefinition,
     signInLockout,
     nextCookies(),
   ],
