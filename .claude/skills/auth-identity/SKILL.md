@@ -24,7 +24,14 @@ Identity comes from three helpers in `src/data/auth/`:
 - `requireActiveProfile()` returns `{ profileId, kind, scope }` for the current session, or redirects to "Quem está assistindo?" (RF-PRF-03).
 - `requireStaff({ route, capability? })` is the staff gate: it answers with the allowed session or with why not (STAFF.md).
 
-Every `src/data` function, Server Action and Route Handler that serves private data starts with one of these. **Deny by default:** a missing session, profile or capability, or a `"reauth"`, ends the call before any query runs. `"reauth"` is not `null`, so a caller that checks only for `null` lets it through.
+Every `src/data` function, Server Action and Route Handler that serves private data starts with one of these, save the one read below. **Deny by default:** a missing session, profile or capability, or a `"reauth"`, ends the call before any query runs. `"reauth"` is not `null`, so a caller that checks only for `null` lets it through.
+
+**The exception: a read by a password reset link's token.** `resetLinkRequirements(token)` (`src/data/auth/reset-link.ts`) tells the "Redefinir senha" screen (#24) whether to ask the acceptance and what the shortest password is. Whoever opens the link usually has no session, so the token is the proof, as in Better Auth's own reset routes. A read may skip the session only when both hold:
+
+- it is made by the token of a valid password reset link, neither expired nor used;
+- it answers only about what whoever has the link can already do with it: set that account's password.
+
+For an invalid link it answers `null`. Test: `src/data/auth/password-definition.db.test.ts`, "what a reset's link asks of the person who opens it".
 
 ## Auth flows go over HTTP
 
