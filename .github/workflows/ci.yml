@@ -58,5 +58,5 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       # Against that build's production server. Before the first test, the E2E's
       # database gets part 1 of the roles script, the migrations from scratch,
-      # part 2 and the seed's holder (e2e/database.setup.ts).
+      # part 2 and the seed's accounts (e2e/database.setup.ts).
       - run: pnpm test:e2e

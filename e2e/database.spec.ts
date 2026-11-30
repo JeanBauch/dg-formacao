@@ -4,8 +4,8 @@ import { seedHolder } from "../src/test/seed-accounts";
 import { baseUrl } from "./support/environment";
 
 // Seam 5: before the E2E, its database gets part 1 of the roles script, the
-// migrations from scratch, part 2 and the seed's holder, and the server connects
-// to it as the application role, as the database tests do.
+// migrations from scratch, part 2 and the seed's accounts, and the server
+// connects to it as the application role, as the database tests do.
 test("the seed's holder signs in on the server, which connects to its database as the application role", async ({
   request,
 }) => {

@@ -64,8 +64,9 @@ test("a wrong e-mail or password is refused with a message that names neither, a
 
 // The server's answers to a sign-in of a locked account (A2.16) and of a staff
 // user whose right password has fewer than 12 characters (A4.11), which seam 1
-// proves, stand in here for the server: the seed has no staff user, and
-// locking the seed's holder would lock it for the other tests.
+// proves, stand in here for the server: every staff user of the seed has a
+// password of 12 characters or more, and locking one of the seed's users would
+// lock it for the other tests.
 const refusedSignIns = [
   {
     refused: "a locked account",
