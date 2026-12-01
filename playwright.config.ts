@@ -18,8 +18,10 @@ function newSecret() {
   return randomBytes(32).toString("base64");
 }
 
-// The tests that set the seed's holder's password or lock its account.
-const passwordResetTests = "password-reset.spec.ts";
+// The tests that run after every other: those that set the seed's holder's
+// password or lock its account, and those that end a session of a seed staff
+// account with a new sign-in.
+const testsThatRunLast = ["password-reset.spec.ts", "staff-reauth.spec.ts"];
 
 // The first server's secret, which the server with the database out of reach
 // shares: a session cookie the first signed is one the other reads.
@@ -46,18 +48,20 @@ export default defineConfig({
     },
     {
       name: "chromium",
-      testIgnore: passwordResetTests,
+      testIgnore: testsThatRunLast,
       use: { ...devices["Desktop Chrome"] },
       dependencies: ["holder"],
     },
     // A password reset revokes every session of the account, the saved one
     // among them, and a lock stops its sign-in. So the tests that reset the
     // seed's holder's password or lock the account run only once all the others
-    // have finished, and their one file runs one test at a time. A failure
-    // among the others leaves these out of that run, which fails already.
+    // have finished, and each file runs one test at a time. So do the tests
+    // that make a seed staff session old and sign in again, which ends it,
+    // apart from the others that sign the same account in. A failure among the
+    // others leaves these out of that run, which fails already.
     {
       name: "password-reset",
-      testMatch: passwordResetTests,
+      testMatch: testsThatRunLast,
       fullyParallel: false,
       use: { ...devices["Desktop Chrome"] },
       dependencies: ["chromium"],

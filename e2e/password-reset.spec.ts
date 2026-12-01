@@ -42,6 +42,8 @@ async function askForTheLinkOnTheScreen(page: Page) {
 
 // Opens the link and sets the new password on "Redefinir senha", with the
 // account's e-mail, which the screen signs in with, or with the e-mail given.
+// The holder gave the acceptance on signing up, so the screen does not ask it
+// again, and it says the holder's 8 characters (A4.15, A4.19).
 async function setThePasswordOnTheScreen(
   page: Page,
   link: string,
@@ -51,8 +53,16 @@ async function setThePasswordOnTheScreen(
   await page.goto(link);
   await expect(page).toHaveURL(/\/redefinir-senha\?token=[^&]+$/);
   const submit = await formReady(page, "Salvar a senha e entrar");
+  await expect(page.getByRole("checkbox", { name: /18 anos/ })).toHaveCount(0);
+  await expect(
+    page.getByRole("checkbox", { name: /Termos de Uso/ }),
+  ).toHaveCount(0);
+  const newPassword = page.getByLabel("Senha nova", { exact: true });
+  await expect(newPassword).toHaveAccessibleDescription(
+    "A senha nova precisa ter pelo menos 8 caracteres.",
+  );
   await page.getByLabel("E-mail da conta").fill(email);
-  await page.getByLabel("Senha nova", { exact: true }).fill(password);
+  await newPassword.fill(password);
   await submit.click();
 }
 

@@ -6,8 +6,9 @@ import { expect, test } from "./support/test";
 // Seam 5, against the production server: the backoffice's home (/backoffice),
 // for whoever is not staff. A visitor with no session cookie is taken to the
 // sign-in at the edge, and the seed's holder, signed in once by the setup, gets
-// the page an unknown address shows (A4.7). The staff's own way in, with its
-// new sign-in past 12 hours, is seen end to end by #24.
+// the page an unknown address shows (A4.7). The staff's own way in is in
+// staff-invite.spec.ts, and its new sign-in past 12 hours in
+// staff-reauth.spec.ts.
 
 // The edge's own answer, which the browser has not followed yet: the proxy
 // checks the cookie before any page starts its answer, so its redirect is a
@@ -61,29 +62,33 @@ test.describe("signed in as a holder", () => {
   test.use({ storageState: holderState });
 
   // The backoffice must not seem to exist to an account with no staff role:
-  // its address shows what an address the app does not have shows. The two
-  // pages stay open side by side, and the comparison is retried until both
-  // have settled: a title the backoffice held and the unknown address did not,
-  // a staff one for instance, keeps them apart, and the test fails.
-  test("a holder who opens the backoffice gets the page an unknown address shows (A4.7)", async ({
-    context,
-    page,
-  }) => {
-    const unknownAddressPage = await context.newPage();
-    await unknownAddressPage.goto("/pagina-que-nao-existe");
+  // the address of its home, or of its invite screen, shows what an address
+  // the app does not have shows. The two pages stay open side by side, and the
+  // comparison is retried until both have settled: a title the backoffice held
+  // and the unknown address did not, a staff one for instance, keeps them
+  // apart, and the test fails.
+  for (const path of ["/backoffice", "/backoffice/equipe/convite"]) {
+    test(`a holder who opens ${path} gets the page an unknown address shows (A4.7)`, async ({
+      context,
+      page,
+    }) => {
+      const unknownAddressPage = await context.newPage();
+      await unknownAddressPage.goto("/pagina-que-nao-existe");
 
-    await page.goto("/backoffice");
+      await page.goto(path);
 
-    await expect(page).toHaveURL(`${baseUrl}/backoffice`);
-    await expect(async () => {
-      const unknownAddress = await shownBy(unknownAddressPage);
-      const backoffice = await shownBy(page);
-      expect(backoffice.titles).toEqual(unknownAddress.titles);
-      expect(backoffice.headings).toEqual(unknownAddress.headings);
-      expect(backoffice.robots).toContain("noindex");
-    }).toPass();
-    await expect(page.getByText("Backoffice")).toHaveCount(0);
-  });
+      await expect(page).toHaveURL(`${baseUrl}${path}`);
+      await expect(async () => {
+        const unknownAddress = await shownBy(unknownAddressPage);
+        const backoffice = await shownBy(page);
+        expect(backoffice.titles).toEqual(unknownAddress.titles);
+        expect(backoffice.headings).toEqual(unknownAddress.headings);
+        expect(backoffice.robots).toContain("noindex");
+      }).toPass();
+      await expect(page.getByText("Backoffice")).toHaveCount(0);
+      await expect(page.getByText("Convidar")).toHaveCount(0);
+    });
+  }
 
   // The answer as the server sends it, before any script runs: the static
   // shell the response starts with, then the page's payload streamed in it
