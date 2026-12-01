@@ -1,7 +1,9 @@
 // The public interface of the auth module.
+export { deleteAccountsWithoutProfile } from "./accounts-without-profile";
 export { currentUser } from "./current-user";
 export { auth } from "./auth";
 export { sendInviteLink } from "./invite-link";
+export { deleteExpiredRateLimitRows } from "./rate-limit-cleanup";
 export { resetLinkRequirements } from "./reset-link";
 export { verifySession } from "./session";
 export { requireStaff } from "./staff";
