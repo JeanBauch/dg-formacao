@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { v7 as uuidv7 } from "uuid";
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
-import { auth, deleteAccountsWithoutProfile } from "@/data/auth";
+import { auth, deleteUsersWithoutHolderProfile } from "@/data/auth";
 import { passwordResetPagePath } from "@/domain/auth";
 import { testBaseUrl } from "@/test/base-url";
 import { connect, testDatabase } from "@/test/db/test-database";
@@ -107,7 +107,7 @@ describe("the cleanup of the accounts without the holder's profile (A2.14)", () 
     });
     const otherBefore = await rowsOf(other.userId);
 
-    const deleted = await deleteAccountsWithoutProfile();
+    const deleted = await deleteUsersWithoutHolderProfile();
 
     expect(deleted).toBe(1);
     expect(await rowsOf(stopped.userId)).toEqual({
@@ -128,7 +128,7 @@ describe("the cleanup of the accounts without the holder's profile (A2.14)", () 
     await withoutProfileSince(recent.userId, "23 hours 59 minutes");
     const before = await rowsOf(recent.userId);
 
-    const deleted = await deleteAccountsWithoutProfile();
+    const deleted = await deleteUsersWithoutHolderProfile();
 
     expect(deleted).toBe(0);
     expect(await rowsOf(recent.userId)).toEqual(before);
@@ -142,7 +142,7 @@ describe("the cleanup of the accounts without the holder's profile (A2.14)", () 
       await withoutProfileSince(userId, "24 hours 1 minute");
       const before = await rowsOf(userId);
 
-      const deleted = await deleteAccountsWithoutProfile();
+      const deleted = await deleteUsersWithoutHolderProfile();
 
       expect(deleted).toBe(0);
       expect(await rowsOf(userId)).toEqual(before);
@@ -159,7 +159,7 @@ describe("the cleanup of the accounts without the holder's profile (A2.14)", () 
       values (${userId}, 'Conta Fictícia', ${`${userId}@example.com`}, null,
         now() - interval '24 hours 1 minute')`;
 
-    const deleted = await deleteAccountsWithoutProfile();
+    const deleted = await deleteUsersWithoutHolderProfile();
 
     expect(deleted).toBe(1);
     expect(await rowsOf(userId)).toMatchObject({ user: 0 });
@@ -177,7 +177,7 @@ describe("the cleanup of the accounts without the holder's profile (A2.14)", () 
       "password_reset_requested",
     ]);
 
-    await deleteAccountsWithoutProfile();
+    await deleteUsersWithoutHolderProfile();
 
     expect(await rowsOf(stopped.userId)).toMatchObject({ user: 0 });
     expect(
@@ -196,10 +196,10 @@ describe("the cleanup of the accounts without the holder's profile (A2.14)", () 
     await withoutProfileSince(recent.userId, "23 hours 59 minutes");
     const staff = await staffUser("admin");
     await withoutProfileSince(staff.userId, "24 hours 1 minute");
-    await deleteAccountsWithoutProfile();
+    await deleteUsersWithoutHolderProfile();
     const before = await everyRow();
 
-    const deleted = await deleteAccountsWithoutProfile();
+    const deleted = await deleteUsersWithoutHolderProfile();
 
     expect(deleted).toBe(0);
     expect(await everyRow()).toEqual(before);
@@ -231,7 +231,7 @@ describe("the cleanup of the accounts without the holder's profile (A2.14)", () 
       });
       await Promise.race([profileInserted, profileWrite]);
 
-      const cleanup = deleteAccountsWithoutProfile();
+      const cleanup = deleteUsersWithoutHolderProfile();
       await waitingOnRowLocks(owner, 1);
       commit();
       await profileWrite;

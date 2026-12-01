@@ -3,19 +3,20 @@ import { and, eq, inArray, like, lt, notExists, sql } from "drizzle-orm";
 import { db } from "@/data/db/client";
 import { profiles, user, verification } from "@/data/db/schema";
 import { staffRoles } from "@/domain/auth";
+import { resetLinkIdentifierPrefix } from "./password-definition";
 
 // How long an account may go without the holder's profile, as a Postgres
 // interval on the database's clock: its sign-up writes the profile right after
 // the account's commit, and a process that dies between the two leaves it
 // without one (A2.14).
-const accountWithoutProfileGrace = "24 hours";
+const userWithoutHolderProfileGrace = "24 hours";
 
 // An account its sign-up left behind: created before the grace, without the
 // holder's profile, and with no staff role, read as `rolesOf` reads the role
 // field (split at the commas, each part trimmed). A staff account is born by
 // invite, and an account with no role at all has no staff role.
 const abandonedSignUp = and(
-  lt(user.createdAt, sql`now() - ${accountWithoutProfileGrace}::interval`),
+  lt(user.createdAt, sql`now() - ${userWithoutHolderProfileGrace}::interval`),
   notExists(
     db
       .select({ one: sql`1` })
@@ -48,7 +49,7 @@ const abandonedSignUp = and(
 // and then deletes them in a later statement, which, in Postgres's default
 // isolation, read committed, sees what that insert committed, and checks every
 // condition again.
-export async function deleteAccountsWithoutProfile() {
+export async function deleteUsersWithoutHolderProfile() {
   return db.transaction(async (tx) => {
     const locked = await tx
       .select({ id: user.id })
@@ -69,7 +70,7 @@ export async function deleteAccountsWithoutProfile() {
       .returning({ id: user.id });
     await tx.delete(verification).where(
       and(
-        like(verification.identifier, "reset-password:%"),
+        like(verification.identifier, `${resetLinkIdentifierPrefix}%`),
         inArray(
           verification.value,
           deleted.map(({ id }) => id),
