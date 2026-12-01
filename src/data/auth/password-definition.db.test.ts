@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { inspect } from "node:util";
 import {
   afterAll,
   afterEach,
@@ -604,6 +605,39 @@ describe("what a reset's link asks of the person who opens it", () => {
       vi.setSystemTime(instant.getTime() + 31 * 60 * 1000);
 
       expect(await resetLinkRequirements(token)).toBeNull();
+    });
+  });
+
+  describe("when the database fails the link's read", () => {
+    // An invited person's valid link, and then the application role loses the
+    // right to read the links while each test runs, so the database refuses the
+    // read the screen makes.
+    let token: string;
+
+    beforeEach(async () => {
+      token = await resetTokenOf((await invited()).link);
+      await owner`revoke select on app.verification from dg_app`;
+    });
+
+    afterEach(async () => {
+      await owner`grant select on app.verification to dg_app`;
+    });
+
+    // Next.js prints a thrown error with its causes, and the failed query's
+    // error holds its values, the link's identifier with the token among them.
+    test("throws an error with no cause, and neither it nor the log carries the link's token (RNF-OBS-01)", async () => {
+      const { result: thrown, printed } = await printedDuring(() =>
+        resetLinkRequirements(token).then(
+          () => undefined,
+          (error: unknown) => error,
+        ),
+      );
+
+      expect(thrown).toBeInstanceOf(Error);
+      expect((thrown as Error).cause).toBeUndefined();
+      expect(inspect(thrown, { depth: null })).not.toContain(token);
+      expect(printed).toMatch(/Reading the reset link failed: \w+ \(42501\)/);
+      expect(printed).not.toContain(token);
     });
   });
 });

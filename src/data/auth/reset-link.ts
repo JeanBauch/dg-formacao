@@ -1,6 +1,7 @@
 import "server-only";
 import { passwordMinLengthFor, rolesOf } from "@/domain/auth";
 import { auth } from "./auth";
+import { loggable } from "./loggable";
 import { linkUser } from "./password-definition";
 
 // What the "Redefinir senha" screen asks of the person who opens a password
@@ -10,8 +11,20 @@ import { linkUser } from "./password-definition";
 // account (A4.19) and 8 for a holder (RF-AUT-01). Null when the link is not
 // valid: expired, used, or no link at all. The token is the person's proof,
 // as it is for the definition itself, so no session is read.
+//
+// When the database fails the read, the failed query's error holds its values,
+// the link's identifier with the token among them, and Next.js prints a thrown
+// error with its causes. So only the failure's name and code reach the log,
+// and the error thrown has no cause (RNF-OBS-01).
 export async function resetLinkRequirements(token: string) {
-  const linked = await linkUser(await auth.$context, token);
+  const context = await auth.$context;
+  let linked: Awaited<ReturnType<typeof linkUser>>;
+  try {
+    linked = await linkUser(context, token);
+  } catch (error) {
+    context.logger.error(`Reading the reset link failed: ${loggable(error)}`);
+    throw new Error("Reading the reset link failed");
+  }
   if (linked === null) return null;
   return {
     acceptanceRequired: !linked.accepted,

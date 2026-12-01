@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { linkOf } from "../src/test/mailer";
 import { seedHolder } from "../src/test/seed-accounts";
 import { baseUrl } from "./support/environment";
 import { formReady, signInThroughTheForm } from "./support/forms";
 import { holderState } from "./support/holder-state";
+import { messagesTo } from "./support/mailbox";
 import {
   expectLabelsAndVisibleFocus,
   thirdPartyRequestsOf,
@@ -110,9 +112,43 @@ test('"Redefinir senha" opened without a token shows the same screen as a dead l
   await expectTheDeadLinkScreen(page);
 });
 
+// "Redefinir senha" shows its form only for a link that still sets a password,
+// so these tests use real ones: a holder of the test's own signs up over HTTP,
+// from the test's browser, and asks for a link, which the file mailbox
+// receives. The holder gave the acceptance on signing up, so the screen asks
+// only the e-mail and the new password. Answers the link, which leads to the
+// screen with its token.
+async function aHolderResetLink(page: Page) {
+  const email = `titular-${randomUUID()}@example.com`;
+  const signUp = await page.request.post("/api/auth/sign-up/email", {
+    headers: { origin: baseUrl },
+    data: {
+      name: "Titular de Teste",
+      email,
+      password: "senha-de-teste-1",
+      adultDeclaration: true,
+      acceptance: true,
+    },
+  });
+  expect(signUp.status()).toBe(200);
+  const request = await page.request.post("/api/auth/request-password-reset", {
+    headers: { origin: baseUrl },
+    data: { email, redirectTo: "/redefinir-senha" },
+  });
+  expect(request.status()).toBe(200);
+  // The sign-up's confirmation goes to the same e-mail.
+  const resets = async () =>
+    (await messagesTo(email)).filter(
+      ({ subject }) => subject === "Redefina a sua senha",
+    );
+  await expect.poll(resets).toHaveLength(1);
+  const [message] = await resets();
+  return linkOf(message);
+}
+
 // "Redefinir senha" as a link takes its person to it, filled in and sent.
-async function sendAReset(page: Page, token: string, password: string) {
-  await page.goto(`/redefinir-senha?token=${token}`);
+async function sendAReset(page: Page, link: string, password: string) {
+  await page.goto(link);
   const submit = await formReady(page, "Salvar a senha e entrar");
   await page.getByLabel("E-mail da conta").fill(unknownEmail());
   await page.getByLabel("Senha nova", { exact: true }).fill(password);
@@ -122,21 +158,35 @@ async function sendAReset(page: Page, token: string, password: string) {
 test("a link that stops working while the screen is open leads to the same screen once the form is sent (A3.6)", async ({
   page,
 }) => {
-  await sendAReset(page, "link-que-nao-vale", "senha-de-teste-1");
+  await page.goto(await aHolderResetLink(page));
+  const submit = await formReady(page, "Salvar a senha e entrar");
+  // The link is used elsewhere, as in another tab, while this screen is open.
+  const used = await page.request.post("/api/auth/reset-password", {
+    headers: { origin: baseUrl },
+    data: {
+      token: new URL(page.url()).searchParams.get("token"),
+      newPassword: "senha-de-outra-aba-1",
+    },
+  });
+  expect(used.status()).toBe(200);
+  await page.getByLabel("E-mail da conta").fill(unknownEmail());
+  await page.getByLabel("Senha nova", { exact: true }).fill("senha-de-teste-2");
+
+  await submit.click();
 
   await expectTheDeadLinkScreen(page);
 });
 
-// The server checks the password's length before it reads the link, so a link
-// that is no good still gets the password's own refusal.
+// A holder's link: the screen says the holder's 8 characters, and the server
+// refuses a shorter password for itself.
 test('on "Redefinir senha", a password the server refuses is said at the password field (A3.11)', async ({
   page,
 }) => {
-  await sendAReset(page, "link-que-nao-vale", "curta-1");
+  await sendAReset(page, await aHolderResetLink(page), "curta-1");
 
   const password = page.getByLabel("Senha nova", { exact: true });
   await expect(password).toHaveAccessibleDescription(
-    "Use uma senha de pelo menos 8 caracteres.",
+    "A senha nova precisa ter pelo menos 8 caracteres. Use uma senha de pelo menos 8 caracteres.",
   );
   await expect(password).toHaveAttribute("aria-invalid", "true");
 });
@@ -144,9 +194,10 @@ test('on "Redefinir senha", a password the server refuses is said at the passwor
 test('"Redefinir senha" has labels and a visible focus, and loads nothing from third parties (A3.11)', async ({
   page,
 }) => {
+  const link = await aHolderResetLink(page);
   const thirdParties = thirdPartyRequestsOf(page);
 
-  await page.goto("/redefinir-senha?token=link-que-nao-vale");
+  await page.goto(link);
 
   await formReady(page, "Salvar a senha e entrar");
   await expectLabelsAndVisibleFocus(page);
@@ -156,10 +207,11 @@ test('"Redefinir senha" has labels and a visible focus, and loads nothing from t
 
 // The server's answers to a reset that goes through and to the sign-in right
 // after it, as of an account an attack has locked again, stand in here for the
-// server, so no account's password is set: password-reset.spec.ts sets one.
+// server, so the link's password is not set: password-reset.spec.ts sets one.
 test("a sign-in refused once the new password is set says that the password holds, in the server's words, and leads to the sign-in", async ({
   page,
 }) => {
+  const link = await aHolderResetLink(page);
   await page.route("**/api/auth/reset-password", (route) =>
     route.fulfill({ status: 200, json: { status: true } }),
   );
@@ -168,7 +220,7 @@ test("a sign-in refused once the new password is set says that the password hold
   );
   const signIn = page.waitForRequest("**/api/auth/sign-in/email");
 
-  await sendAReset(page, "link-ficticio", "senha-de-teste-1");
+  await sendAReset(page, link, "senha-de-teste-1");
 
   // A session that ends with the browser, as with "Lembrar de mim" unchecked.
   expect((await signIn).postDataJSON()).toMatchObject({
@@ -354,6 +406,7 @@ test("a sign-in with an e-mail the server refuses has its refusal said at the e-
 });
 
 const sessionExpired = "A sua sessão expirou. Entre de novo para continuar.";
+const signInAgain = "Por segurança, entre de novo para continuar.";
 
 // A cookie the edge lets through, as it is there, of a session the server does
 // not have: as one that expired, or that a password reset revoked. It touches
@@ -378,28 +431,32 @@ for (const path of ["/conta", "/backoffice"]) {
       `${baseUrl}/entrar?expirada=1&retorno=${path}`,
     );
     await expect(page.getByText(sessionExpired)).toBeVisible();
+    await expect(page.getByText(signInAgain)).toHaveCount(0);
     await page.waitForLoadState("networkidle");
     expect(thirdParties).toEqual([]);
   });
 }
 
 // The staff's new sign-in, at the address the spec gives (A4.9), whose way in
-// from a staff page #24 sees.
-test("the sign-in of a session that expired, the staff's included, says so, has labels and a visible focus, and loads nothing from third parties (A3.11)", async ({
+// from a staff page and from the invite staff-reauth.spec.ts sees. Its session
+// may still be valid, as one too old for an invite (A4.4), so it says only why
+// to sign in again.
+test("the staff's new sign-in asks to sign in again for security without saying the session expired, has labels and a visible focus, and loads nothing from third parties (A3.11, A4.9)", async ({
   page,
 }) => {
   const thirdParties = thirdPartyRequestsOf(page);
 
   await page.goto("/entrar?reauth=1&retorno=/backoffice");
 
-  await expect(page.getByText(sessionExpired)).toBeVisible();
+  await expect(page.getByText(signInAgain)).toBeVisible();
+  await expect(page.getByText(sessionExpired)).toHaveCount(0);
   await formReady(page, "Entrar");
   await expectLabelsAndVisibleFocus(page);
   await page.waitForLoadState("networkidle");
   expect(thirdParties).toEqual([]);
 });
 
-test("the sign-in a visitor opens, or is led to without a session, says nothing of an expired one", async ({
+test("the sign-in a visitor opens, or is led to without a session, says nothing of an expired one nor of signing in again", async ({
   page,
 }) => {
   await page.goto("/conta");
@@ -407,4 +464,5 @@ test("the sign-in a visitor opens, or is led to without a session, says nothing 
   await expect(page).toHaveURL(`${baseUrl}/entrar?retorno=/conta`);
   await formReady(page, "Entrar");
   await expect(page.getByText(sessionExpired)).toHaveCount(0);
+  await expect(page.getByText(signInAgain)).toHaveCount(0);
 });

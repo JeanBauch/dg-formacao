@@ -25,8 +25,9 @@ import { signedInStaff } from "@/test/staff";
 // application role. Of Next.js, only `headers()` is swapped, by the helper of
 // seam 2, which hands the cookie of a real session and the client's IP and
 // user agent. The admin of each test has just signed in, so the sign-in is
-// recent (the 10 minutes come with #24). This file reads the rows and cleans
-// up as the migrations role, which owns the tables and may delete audit rows.
+// recent, but where a test says otherwise (A4.4). This file reads the rows and
+// cleans up as the migrations role, which owns the tables and may delete audit
+// rows.
 vi.mock("next/headers", () => import("@/test/request"));
 
 const owner = connect(testDatabase.migrationsUrl);
@@ -334,6 +335,46 @@ describe("an invite by someone who may not invite (A4.6)", () => {
 
     await expectNothingInvited(email);
     expect(await refusals()).toEqual([]);
+  });
+});
+
+// Inviting is a sensitive action: it asks for a sign-in of the last 10
+// minutes, counted from the session's creation (A4.4). The admin of each test
+// signs in at 2026-11-24T13:05:30Z, so the sign-in is recent until 13:15:30Z.
+describe("an invite by an admin whose sign-in is more than 10 minutes old (A4.4)", () => {
+  // Only Date is faked: the database driver keeps its real timers.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-24T13:05:30.000Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Signing in again is no refusal, so the security log gains nothing.
+  test("answers reauth a second past the 10 minutes: nothing is written or sent, and nothing is recorded", async () => {
+    await servingAnAdmin();
+    vi.setSystemTime(new Date("2026-11-24T13:15:31.000Z"));
+    const email = invitedEmail();
+
+    expect(
+      await inviteStaff({ name: "Ana Fictícia", email, roles: ["instructor"] }),
+    ).toEqual({ status: "reauth" });
+
+    await expectNothingInvited(email);
+    expect(await refusals()).toEqual([]);
+  });
+
+  test("still invites at the 10th minute", async () => {
+    await servingAnAdmin();
+    vi.setSystemTime(new Date("2026-11-24T13:15:30.000Z"));
+    const email = invitedEmail();
+
+    expect(
+      await inviteStaff({ name: "Ana Fictícia", email, roles: ["instructor"] }),
+    ).toEqual({ status: "invited" });
+    expect(await userWithEmail(email)).toMatchObject([{ role: "instructor" }]);
   });
 });
 

@@ -3,7 +3,7 @@
 import { startTransition, useState } from "react";
 import { defaultReturnPath, isEmailAddress } from "@/domain/auth";
 import { type AuthError, answerOf, authClient } from "./auth-client";
-import { errorMessage, texts } from "./texts";
+import { passwordDefinitionErrorMessage, texts } from "./texts";
 import { useAuthForm } from "./use-auth-form";
 
 // The sign-in's own refusal of an e-mail it does not take as an address.
@@ -21,6 +21,12 @@ const invalidEmail: AuthError = { code: "INVALID_EMAIL", status: 400 };
 // as on the sign-in page with "Lembrar de mim" unchecked. Once the password is
 // set, `passwordSet` is called, and what is answered from then on is the
 // sign-in's.
+//
+// The reset carries the sign-up's two checkboxes as the form has them: an
+// account that has not given the acceptance gives it with the password, and
+// the server refuses the reset without them (A4.15). They are no fields of the
+// reset, so the client's types do not know them: they go in the request's body
+// through its fetch options, as on the sign-up.
 async function resetAndSignIn(
   token: string,
   form: FormData,
@@ -30,7 +36,16 @@ async function resetAndSignIn(
   const password = String(form.get("password") ?? "");
   if (!isEmailAddress(email)) return invalidEmail;
   const reset = await answerOf(
-    authClient.resetPassword({ newPassword: password, token }),
+    authClient.resetPassword({
+      newPassword: password,
+      token,
+      fetchOptions: {
+        body: {
+          adultDeclaration: form.get("adultDeclaration") === "on",
+          acceptance: form.get("acceptance") === "on",
+        },
+      },
+    }),
   );
   if (reset.error) return reset.error;
   passwordSet();
@@ -46,23 +61,28 @@ async function resetAndSignIn(
   return signIn.error;
 }
 
-type ResetPasswordField = "email" | "password";
+type ResetPasswordField =
+  "email" | "password" | "adultDeclaration" | "acceptance";
 
 // The field each refusal of the form is about: an e-mail the sign-in would
-// refuse, and a new password the reset refuses for itself. A refusal of no
-// field is about the form as a whole.
+// refuse, a new password the reset refuses for itself or for a staff account's
+// 12 characters (A4.19), and each checkbox of the acceptance (A4.15). A
+// refusal of no field is about the form as a whole.
 const fieldOfRefusal: Partial<Record<string, ResetPasswordField>> = {
   INVALID_EMAIL: "email",
   PASSWORD_TOO_SHORT: "password",
   PASSWORD_TOO_LONG: "password",
+  PASSWORD_TOO_SHORT_FOR_STAFF: "password",
+  ADULT_DECLARATION_REQUIRED: "adultDeclaration",
+  ACCEPTANCE_REQUIRED: "acceptance",
 };
 
-// The ViewModel of "Redefinir senha". A refused e-mail or password is said at
-// its field. `step` says what the screen shows: the form; that the link is
-// dead, as one that expired or was used since the screen opened; or that the
-// new password holds but the sign-in with it was refused, with why. The link
-// is spent by then, so the form could only say it is dead. Once signed in, the
-// form stays busy while the browser leaves for the user's page.
+// The ViewModel of "Redefinir senha". Each refusal of a field is said at it.
+// `step` says what the screen shows: the form; that the link is dead, as one
+// that expired or was used since the screen opened; or that the new password
+// holds but the sign-in with it was refused, with why. The link is spent by
+// then, so the form could only say it is dead. Once signed in, the form stays
+// busy while the browser leaves for the user's page.
 export function useResetPassword(token: string) {
   const [isPasswordSet, setPasswordSet] = useState(false);
   const form = useAuthForm((data) =>
@@ -70,7 +90,7 @@ export function useResetPassword(token: string) {
       startTransition(() => setPasswordSet(true)),
     ),
   );
-  const message = form.error && errorMessage(form.error);
+  const message = form.error && passwordDefinitionErrorMessage(form.error);
   const field = fieldOfRefusal[form.error?.code ?? ""];
 
   function step() {
@@ -82,8 +102,7 @@ export function useResetPassword(token: string) {
   return {
     step: step(),
     signInRefusal: `${texts.resetPassword.signInRefused} ${message}`,
-    emailError: field === "email" ? message : null,
-    passwordError: field === "password" ? message : null,
+    errorOf: (name: ResetPasswordField) => (field === name ? message : null),
     formError: field ? null : message,
     busy: form.busy || form.done,
     canSubmit: form.canSubmit && !form.done,

@@ -3,11 +3,11 @@
 import { useId, useState } from "react";
 import { texts } from "./texts";
 
-// The fields of the sign-up, the sign-in and the user's page, functional and
-// with no theme of their own until the design system of R1. Each field has its
-// label, shows the focus, and links its error to itself: the error is the
-// field's description, and the field is marked invalid while it has one (WCAG
-// 2.1 AA).
+// The fields of the sign-up, the sign-in, the user's page and the backoffice's
+// invite, functional and with no theme of their own until the design system
+// of R1. Each field has its label, shows the focus, and links its error to
+// itself: the error is the field's description, and the field is marked
+// invalid while it has one (WCAG 2.1 AA).
 
 const inputClass =
   "rounded border border-current bg-transparent px-2 py-1 focus-visible:outline-2 focus-visible:outline-offset-2";
@@ -130,6 +130,9 @@ export function PasswordField({
 type CheckboxFieldProps = {
   label: string;
   name: string;
+  // What the form sends when it is checked, for checkboxes that share a name;
+  // without it, the browser's "on".
+  value?: string;
   // Required for the form to go on, though only the server refuses it, with
   // its own message.
   required?: boolean;
@@ -139,6 +142,7 @@ type CheckboxFieldProps = {
 export function CheckboxField({
   label,
   name,
+  value,
   required,
   error,
 }: CheckboxFieldProps) {
@@ -150,6 +154,7 @@ export function CheckboxField({
         <input
           id={id}
           name={name}
+          value={value}
           type="checkbox"
           aria-required={required || undefined}
           aria-invalid={error ? true : undefined}

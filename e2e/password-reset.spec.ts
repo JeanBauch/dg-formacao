@@ -1,10 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { Page, PlaywrightWorkerArgs } from "@playwright/test";
-import { linkOf } from "../src/test/mailer";
 import { seedHolder } from "../src/test/seed-accounts";
 import { baseUrl } from "./support/environment";
+import { askForTheLinkOnTheScreen } from "./support/forgotten-password";
 import { formReady, signInThroughTheForm } from "./support/forms";
-import { messagesArrivingTo } from "./support/mailbox";
 import { expect, test } from "./support/test";
 
 // Seam 5, against the production server with the file adapter: the tests that
@@ -15,33 +14,10 @@ import { expect, test } from "./support/test";
 // password, as every run makes the E2E's database anew.
 const aNewPassword = () => `senha-nova-${randomUUID()}`;
 
-// Asks for the holder's reset link on "Esqueci minha senha", as a person does,
-// and answers the link the file mailbox receives.
-async function askForTheLinkOnTheScreen(page: Page) {
-  const arriving = await messagesArrivingTo(seedHolder.email);
-  const submit = await formReady(page, "Enviar link");
-  // By its role: a page reached by a link keeps the one before it in the
-  // document, hidden, with its own e-mail field.
-  await page
-    .getByRole("textbox", { name: "E-mail", exact: true })
-    .fill(seedHolder.email);
-  const answer = page.waitForResponse(
-    `${baseUrl}/api/auth/request-password-reset`,
-  );
-
-  await submit.click();
-
-  expect((await answer).status()).toBe(200);
-  await expect(page.getByRole("status")).toHaveText(
-    /^Se houver uma conta com este e-mail/,
-  );
-  await expect.poll(arriving).toHaveLength(1);
-  const [message] = await arriving();
-  return linkOf(message);
-}
-
 // Opens the link and sets the new password on "Redefinir senha", with the
 // account's e-mail, which the screen signs in with, or with the e-mail given.
+// The holder gave the acceptance on signing up, so the screen does not ask it
+// again, and it says the holder's 8 characters (A4.15, A4.19).
 async function setThePasswordOnTheScreen(
   page: Page,
   link: string,
@@ -51,8 +27,16 @@ async function setThePasswordOnTheScreen(
   await page.goto(link);
   await expect(page).toHaveURL(/\/redefinir-senha\?token=[^&]+$/);
   const submit = await formReady(page, "Salvar a senha e entrar");
+  await expect(page.getByRole("checkbox", { name: /18 anos/ })).toHaveCount(0);
+  await expect(
+    page.getByRole("checkbox", { name: /Termos de Uso/ }),
+  ).toHaveCount(0);
+  const newPassword = page.getByLabel("Senha nova", { exact: true });
+  await expect(newPassword).toHaveAccessibleDescription(
+    "A senha nova precisa ter pelo menos 8 caracteres.",
+  );
   await page.getByLabel("E-mail da conta").fill(email);
-  await page.getByLabel("Senha nova", { exact: true }).fill(password);
+  await newPassword.fill(password);
   await submit.click();
 }
 
@@ -64,7 +48,7 @@ test("a holder who asks for a reset on the screen gets the link in the file mail
   page,
 }) => {
   await page.goto("/esqueci-a-senha");
-  const link = await askForTheLinkOnTheScreen(page);
+  const link = await askForTheLinkOnTheScreen(page, seedHolder.email);
 
   await setThePasswordOnTheScreen(page, link, aNewPassword());
 
@@ -76,7 +60,7 @@ test('a reset link already used leads to the screen that points to "Esqueci minh
   page,
 }) => {
   await page.goto("/esqueci-a-senha");
-  const link = await askForTheLinkOnTheScreen(page);
+  const link = await askForTheLinkOnTheScreen(page, seedHolder.email);
   await setThePasswordOnTheScreen(page, link, aNewPassword());
   await expect(page).toHaveURL(`${baseUrl}/conta`);
 
@@ -100,7 +84,7 @@ test('on "Redefinir senha", an e-mail the sign-in would refuse is said at the e-
   page,
 }) => {
   await page.goto("/esqueci-a-senha");
-  const link = await askForTheLinkOnTheScreen(page);
+  const link = await askForTheLinkOnTheScreen(page, seedHolder.email);
   await setThePasswordOnTheScreen(page, link, aNewPassword(), {
     email: "ninguem@exemplo",
   });
@@ -175,7 +159,7 @@ test("a holder whose account is locked resets the password on the screen and is 
   // Well within the minute of that first lock, so the sign-in below gets in
   // only because the reset counted the failures from zero.
   await page.getByRole("link", { name: "Esqueci minha senha" }).click();
-  const link = await askForTheLinkOnTheScreen(page);
+  const link = await askForTheLinkOnTheScreen(page, seedHolder.email);
   const password = aNewPassword();
   await setThePasswordOnTheScreen(page, link, password);
 

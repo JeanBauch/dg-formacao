@@ -34,8 +34,8 @@ export const closedSignUpEnvironment = {
 // A third server of the same build, on the port after that, whose database is
 // out of reach: one the container does not have. It shares the first server's
 // secret, so the seed's holder's cookie gets past its edge and its session
-// gate, which then fails to read the session. Only the private area's error
-// test goes to it.
+// gate, which then fails to read the session. Only the error pages' tests go
+// to it.
 export const databaseDownPort = port + 2;
 
 export const databaseDownUrl = `http://localhost:${databaseDownPort}`;
