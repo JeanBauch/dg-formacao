@@ -1,6 +1,6 @@
 "use client";
 
-import { PrivateAreaError } from "@/ui/auth/private-area-error";
+import { PageError } from "@/ui/auth/page-error";
 
 // The backoffice's error page, the private area's own: a backoffice page that
 // fails to render, as when the database drops a connection while the staff
@@ -11,5 +11,5 @@ export default function BackofficeErrorPage({
   error: unknown;
   retry: () => void;
 }) {
-  return <PrivateAreaError retry={retry} />;
+  return <PageError retry={retry} />;
 }

@@ -406,6 +406,7 @@ test("a sign-in with an e-mail the server refuses has its refusal said at the e-
 });
 
 const sessionExpired = "A sua sessão expirou. Entre de novo para continuar.";
+const signInAgain = "Por segurança, entre de novo para continuar.";
 
 // A cookie the edge lets through, as it is there, of a session the server does
 // not have: as one that expired, or that a password reset revoked. It touches
@@ -430,28 +431,32 @@ for (const path of ["/conta", "/backoffice"]) {
       `${baseUrl}/entrar?expirada=1&retorno=${path}`,
     );
     await expect(page.getByText(sessionExpired)).toBeVisible();
+    await expect(page.getByText(signInAgain)).toHaveCount(0);
     await page.waitForLoadState("networkidle");
     expect(thirdParties).toEqual([]);
   });
 }
 
 // The staff's new sign-in, at the address the spec gives (A4.9), whose way in
-// from a staff page staff-reauth.spec.ts sees.
-test("the sign-in of a session that expired, the staff's included, says so, has labels and a visible focus, and loads nothing from third parties (A3.11)", async ({
+// from a staff page and from the invite staff-reauth.spec.ts sees. Its session
+// may still be valid, as one too old for an invite (A4.4), so it says only why
+// to sign in again.
+test("the staff's new sign-in asks to sign in again for security without saying the session expired, has labels and a visible focus, and loads nothing from third parties (A3.11, A4.9)", async ({
   page,
 }) => {
   const thirdParties = thirdPartyRequestsOf(page);
 
   await page.goto("/entrar?reauth=1&retorno=/backoffice");
 
-  await expect(page.getByText(sessionExpired)).toBeVisible();
+  await expect(page.getByText(signInAgain)).toBeVisible();
+  await expect(page.getByText(sessionExpired)).toHaveCount(0);
   await formReady(page, "Entrar");
   await expectLabelsAndVisibleFocus(page);
   await page.waitForLoadState("networkidle");
   expect(thirdParties).toEqual([]);
 });
 
-test("the sign-in a visitor opens, or is led to without a session, says nothing of an expired one", async ({
+test("the sign-in a visitor opens, or is led to without a session, says nothing of an expired one nor of signing in again", async ({
   page,
 }) => {
   await page.goto("/conta");
@@ -459,4 +464,5 @@ test("the sign-in a visitor opens, or is led to without a session, says nothing 
   await expect(page).toHaveURL(`${baseUrl}/entrar?retorno=/conta`);
   await formReady(page, "Entrar");
   await expect(page.getByText(sessionExpired)).toHaveCount(0);
+  await expect(page.getByText(signInAgain)).toHaveCount(0);
 });

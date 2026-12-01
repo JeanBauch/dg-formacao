@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { seedAdmin } from "../../src/test/seed-accounts";
 import { baseUrl } from "./environment";
@@ -6,6 +7,10 @@ import { expect } from "./test";
 
 // The backoffice's invite screen (Convite).
 export const inviteScreen = "/backoffice/equipe/convite";
+
+// The e-mail of a person a test invites, of its own, of a domain reserved for
+// documentation.
+export const invitedEmail = () => `convidada-${randomUUID()}@example.com`;
 
 // A staff account of the seed, the admin unless another is given, signs in
 // through the sign-in page, as a person does, and the sign-in returns to this
@@ -40,7 +45,7 @@ export async function fillTheInvite(
   return submit;
 }
 
-const inviteSent =
+export const inviteSent =
   "Convite enviado. A pessoa recebe um e-mail com o link para definir a senha.";
 
 // Invites this person on the invite screen the browser is on, and waits for the

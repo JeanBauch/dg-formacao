@@ -13,8 +13,8 @@ type SearchParams = Promise<{
   reauth?: string | string[];
 }>;
 
-// The sign-in page (/entrar). It is static but for the notice of an expired
-// session, which streams in once the address has been read: the form reads its
+// The sign-in page (/entrar). It is static but for the notice of why to sign in
+// again, which streams in once the address has been read: the form reads its
 // `retorno` only when it is sent.
 export default function SignInPage({
   searchParams,
@@ -25,7 +25,7 @@ export default function SignInPage({
     <>
       <h1 className="text-2xl font-semibold">{texts.signIn.title}</h1>
       <Suspense>
-        <SessionExpiredNotice searchParams={searchParams} />
+        <SignInAgainNotice searchParams={searchParams} />
       </Suspense>
       <SignInForm />
       <p>
@@ -44,14 +44,17 @@ export default function SignInPage({
 }
 
 // Why the person is asked to sign in again, when a page brought them here for
-// it: a session no longer valid (`expirada`), or a staff one past its 12
-// hours (`reauth`, A4.9).
-async function SessionExpiredNotice({
+// it: a session no longer valid (`expirada`), or the staff's new sign-in
+// (`reauth`), for a staff session past its 12 hours (A4.9) or a sign-in too
+// old for an invite (A4.4). The latter's session may still be valid, so its
+// notice does not say it expired.
+async function SignInAgainNotice({
   searchParams,
 }: {
   searchParams: SearchParams;
 }) {
   const { expirada, reauth } = await searchParams;
-  if (expirada === undefined && reauth === undefined) return null;
-  return <p>{texts.signIn.sessionExpired}</p>;
+  if (expirada !== undefined) return <p>{texts.signIn.sessionExpired}</p>;
+  if (reauth !== undefined) return <p>{texts.signIn.signInAgain}</p>;
+  return null;
 }

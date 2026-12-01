@@ -34,6 +34,9 @@ export const texts = {
     submitting: "Entrando…",
     forgotPasswordLink: "Esqueci minha senha",
     sessionExpired: "A sua sessão expirou. Entre de novo para continuar.",
+    // The staff's new sign-in (`reauth`), whose session may still be valid, as
+    // one too old for an invite (A4.4) but not for the backoffice.
+    signInAgain: "Por segurança, entre de novo para continuar.",
     signUpPrompt: "Ainda não tem conta?",
     signUpLink: "Criar conta",
   },
@@ -125,9 +128,8 @@ export const texts = {
     signOut: "Sair",
     signingOut: "Saindo…",
   },
-  // A private page that failed to render, as when the database drops a
-  // connection.
-  privateAreaError: {
+  // A page that failed to render, as when the database drops a connection.
+  pageError: {
     title: "Não foi possível abrir esta página",
     message: serverFailure,
     retry: "Tentar de novo",

@@ -72,7 +72,7 @@ export default defineConfig({
   // valid configuration. A second server of the same build runs with the
   // public sign-up closed, which proves the sign-up page reads the switch as
   // the running server has it, not as the build had it (A2.20). A third one
-  // has its database out of reach, for the private area's error page.
+  // has its database out of reach, for the error pages.
   webServer: [
     productionServer(port, baseUrl, e2eEnvironment, secret),
     productionServer(

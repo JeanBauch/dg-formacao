@@ -46,17 +46,30 @@ async function shownBy(page: Page) {
   };
 }
 
-// The words of the backoffice: its title (Backoffice, GLOSSARY.md), the staff
-// roles as the code and the screens name them (Papel), and the staff itself
-// (Conta de equipe).
+// The words of the backoffice, in lower case: its title (Backoffice,
+// GLOSSARY.md), the staff roles as the code and the screens name them (Papel),
+// the staff itself (Conta de equipe) and the invite (Convite).
 const backofficeWords = [
-  "Backoffice",
+  "backoffice",
   "admin",
-  "Admin",
   "instructor",
-  "Instrutor",
+  "instrutor",
   "equipe",
+  "convite",
+  "convidar",
 ];
+
+// The backoffice's home, and its invite screen.
+const backofficePaths = ["/backoffice", "/backoffice/equipe/convite"];
+
+// The answer, without the segments of the path asked for: the payload names
+// each one as a string of its own, its quotes escaped in the page.
+function withoutTheSegmentsOf(path: string, body: string) {
+  return path
+    .split("/")
+    .filter(Boolean)
+    .reduce((rest, segment) => rest.replaceAll(`\\"${segment}\\"`, ""), body);
+}
 
 test.describe("signed in as a holder", () => {
   test.use({ storageState: holderState });
@@ -67,7 +80,7 @@ test.describe("signed in as a holder", () => {
   // comparison is retried until both have settled: a title the backoffice held
   // and the unknown address did not, a staff one for instance, keeps them
   // apart, and the test fails.
-  for (const path of ["/backoffice", "/backoffice/equipe/convite"]) {
+  for (const path of backofficePaths) {
     test(`a holder who opens ${path} gets the page an unknown address shows (A4.7)`, async ({
       context,
       page,
@@ -95,18 +108,19 @@ test.describe("signed in as a holder", () => {
   // (RSC). The status stays the shell's 200, as the gate refuses after the
   // answer has started. The path the holder typed comes back in the payload,
   // as the segments of the route: that is the address asked for, not the
-  // backoffice's.
-  test("a holder's answer for the backoffice, as the server sends it, is 200 with noindex and holds no word of the backoffice nor a link into it (A4.7)", async ({
-    page,
-  }) => {
-    const response = await page.request.get("/backoffice", {
-      maxRedirects: 0,
-    });
-    const body = await response.text();
+  // backoffice's, so the words are looked for in the rest.
+  for (const path of backofficePaths) {
+    test(`a holder's answer for ${path}, as the server sends it, is 200 with noindex and holds no word of the backoffice nor a link into it (A4.7)`, async ({
+      page,
+    }) => {
+      const response = await page.request.get(path, { maxRedirects: 0 });
+      const body = await response.text();
+      const rest = withoutTheSegmentsOf(path, body).toLowerCase();
 
-    expect(response.status()).toBe(200);
-    expect(body).toContain('<meta name="robots" content="noindex');
-    for (const word of backofficeWords) expect(body).not.toContain(word);
-    expect(body).not.toMatch(/href\W+\/backoffice/);
-  });
+      expect(response.status()).toBe(200);
+      expect(body).toContain('<meta name="robots" content="noindex');
+      for (const word of backofficeWords) expect(rest).not.toContain(word);
+      expect(body).not.toMatch(/href\W+\/backoffice/);
+    });
+  }
 });

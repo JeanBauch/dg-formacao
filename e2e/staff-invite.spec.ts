@@ -1,19 +1,21 @@
-import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { linkOf } from "../src/test/mailer";
 import { seedInstructor } from "../src/test/seed-accounts";
 import { inE2eDatabase } from "./support/database";
 import { baseUrl } from "./support/environment";
+import { askForTheLinkOnTheScreen } from "./support/forgotten-password";
 import { formReady } from "./support/forms";
-import { messagesArrivingTo, messagesTo } from "./support/mailbox";
+import { messagesTo } from "./support/mailbox";
 import {
   expectLabelsAndVisibleFocus,
   thirdPartyRequestsOf,
 } from "./support/screen";
 import {
   fillTheInvite,
+  invitedEmail,
   inviteOnTheScreen,
   inviteScreen,
+  inviteSent,
   signInAsSeedStaff,
 } from "./support/staff";
 import { expect, test } from "./support/test";
@@ -23,9 +25,7 @@ import { expect, test } from "./support/test";
 // "Redefinir senha" by the invite's link. The seed's admin signs in through the
 // sign-in page in a browser of the test's own, so the sign-in is recent and
 // ends no session: these tests run alongside the others. Each invites a
-// person of its own, with an e-mail of a domain reserved for documentation, and
-// only that person's password is set.
-const invitedEmail = () => `convidada-${randomUUID()}@example.com`;
+// person of its own (`invitedEmail`), and only that person's password is set.
 
 // The invite's link, the one message the invited person has received.
 async function inviteLinkOf(email: string) {
@@ -120,6 +120,45 @@ test("an instructor who opens the invite screen is told that inviting is not the
   ).toHaveCount(0);
 });
 
+// Sent again, the same fields would be refused as an e-mail that has an
+// account (A4.3).
+test("an admin who invites a person is told that the invite went, and the form is cleared for the next one while the message stays", async ({
+  page,
+}) => {
+  await signInAsSeedStaff(page, inviteScreen);
+
+  await inviteOnTheScreen(page, anInstructor(invitedEmail()));
+
+  await expect(page.getByLabel("Nome completo")).toHaveValue("");
+  await expect(page.getByLabel("E-mail")).toHaveValue("");
+  await expect(page.getByLabel("Instrutor", { exact: true })).not.toBeChecked();
+  await expect(page.getByLabel("Admin", { exact: true })).not.toBeChecked();
+  await expect(page.getByRole("status")).toHaveText(inviteSent);
+});
+
+// The invite is a Server Action, which the browser posts to the screen's own
+// address. Its call is cut before it reaches the server, as when the network
+// drops (CODING_STANDARDS.md, Errors).
+test("an invite whose call never reaches the server says so on the form, and the admin can send it again", async ({
+  page,
+}) => {
+  await signInAsSeedStaff(page, inviteScreen);
+  await page.route(`${baseUrl}${inviteScreen}`, (route) =>
+    route.request().method() === "POST"
+      ? route.abort("internetdisconnected")
+      : route.fallback(),
+  );
+  const submit = await fillTheInvite(page, anInstructor(invitedEmail()));
+
+  await submit.click();
+
+  // The form's own alert: Next's route announcer is an alert too.
+  await expect(page.locator("form").getByRole("alert")).toHaveText(
+    "Não foi possível enviar o convite agora. Tente de novo em alguns instantes.",
+  );
+  await expect(submit).toBeEnabled();
+});
+
 test("an invited person who opens the invite's link is asked the sign-up's acceptance: without it nothing is recorded and the password is not set, and with it the password is set and the person is signed in (A4.15)", async ({
   page,
 }) => {
@@ -193,14 +232,16 @@ test("an invited person sees the staff's 12 characters on the invite's link, a s
 
 // No test can wait the 30 minutes of a link (A3.6), so the invite's link is
 // made to expire in the database. Its token is the last segment of its path,
-// and Better Auth keeps it as the identifier of a password reset.
+// and Better Auth keeps it as the identifier of a password reset: one row, or
+// the link is not where this expects it.
 async function expireTheLink(link: string) {
   const token = new URL(link).pathname.split("/").pop();
-  await inE2eDatabase(
+  const expired = await inE2eDatabase(
     (sql) => sql`
       update app.verification set expires_at = now() - interval '1 second'
-      where identifier = ${`reset-password:${token}`}`,
+      where identifier = ${`reset-password:${token}`} returning id`,
   );
+  expect(expired, "the invite's link, by its token").toHaveLength(1);
 }
 
 test('an invite\'s link that has expired leads to the screen that points to "Esqueci minha senha", whose new link asks the acceptance and the 12 characters, sets the password and signs in, with the e-mail verified (A4.16)', async ({
@@ -228,16 +269,9 @@ test('an invite\'s link that has expired leads to the screen that points to "Esq
   );
   await page.getByRole("link", { name: "Esqueci minha senha" }).click();
   await expect(page).toHaveURL(`${baseUrl}/esqueci-a-senha`);
-  const arriving = await messagesArrivingTo(email);
-  const askForTheLink = await formReady(page, "Enviar link");
-  // By its role: a page reached by a link keeps the one before it in the
-  // document, hidden.
-  await page.getByRole("textbox", { name: "E-mail", exact: true }).fill(email);
-  await askForTheLink.click();
-  await expect.poll(arriving).toHaveLength(1);
-  const [message] = await arriving();
+  const newLink = await askForTheLinkOnTheScreen(page, email);
 
-  await page.goto(linkOf(message));
+  await page.goto(newLink);
   const submit = await formReady(page, "Salvar a senha e entrar");
   const screen = resetScreen(page);
   await expect(screen.password).toHaveAccessibleDescription(staffMinimum);

@@ -26,6 +26,8 @@ export default function InvitePage() {
 
 // An instructor sees the backoffice, so the screen says that inviting is not
 // theirs to do; an account with no staff role gets "not found" (section 4).
+// The form is the allowed session's alone: any other answer of the gate gets
+// "not found" (deny by default).
 async function InviteScreen() {
   const answer = await requireStaff({
     route: inviteScreenPath,
@@ -34,15 +36,18 @@ async function InviteScreen() {
   if (answer.status === "signed_out")
     redirect(expiredSessionSignInPath(inviteScreenPath));
   if (answer.status === "reauth") redirect(reauthSignInPath(inviteScreenPath));
-  if (answer.status === "not_found") notFound();
+  if (answer.status === "forbidden")
+    return (
+      <>
+        <h1 className="text-2xl font-semibold">{texts.invite.title}</h1>
+        <p>{texts.invite.forbidden}</p>
+      </>
+    );
+  if (answer.status !== "allowed") notFound();
   return (
     <>
       <h1 className="text-2xl font-semibold">{texts.invite.title}</h1>
-      {answer.status === "forbidden" ? (
-        <p>{texts.invite.forbidden}</p>
-      ) : (
-        <InviteForm />
-      )}
+      <InviteForm />
     </>
   );
 }
