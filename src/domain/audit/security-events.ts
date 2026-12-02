@@ -17,6 +17,11 @@ export const securityEventTypes = [
 
 export type SecurityEventType = (typeof securityEventTypes)[number];
 
+// How long the security log keeps a row, in months from its first occurrence
+// (A5.7, RNF-SEG-15). Provisional (DP-11): the retention waits for the legal
+// answer, and changing it changes only this value.
+export const securityLogRetentionMonths = 6;
+
 // Why a sign-in failed: wrong e-mail or password, or a staff account whose
 // right password is shorter than 12 characters (A4.11).
 export type SignInFailureReason =

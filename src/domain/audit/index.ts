@@ -8,6 +8,7 @@ export {
   routePattern,
   securityEventRow,
   securityEventTypes,
+  securityLogRetentionMonths,
   userAgentMaxLength,
 } from "./security-events";
 export type {

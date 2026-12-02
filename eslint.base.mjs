@@ -47,9 +47,11 @@ function internalImportPattern(other) {
 // A5.6: only the audit module writes the security log (registro de segurança),
 // the only place with the client's IP (RNF-SEG-15). One file of the audit module
 // writes it, and that file also reads it, for the daily cap only (A5.14);
-// nothing else reads it but the purge. The schema defines it and tests read it;
-// the purge's ticket adds the purge's own file to these.
+// nothing else reads it but the purge. The schema defines it, tests read it,
+// and the purge deletes its old rows in a file of its own,
+// src/data/audit/security-events-purge.ts (A5.7).
 const securityEventsWriter = "src/data/audit/security-events.ts";
+const securityEventsPurge = "src/data/audit/security-events-purge.ts";
 const securityEventsMessage =
   "Only the audit module writes the security log, and nothing reads it but its writer, for the daily cap (A5.14), and the purge: record events through the audit module's public interface (A5.6).";
 const securityEventsReads = [
@@ -118,6 +120,7 @@ export function baseConfig({ tsconfig } = {}) {
       files: ["src/**/*.{ts,tsx,mts,js,jsx,mjs}"],
       ignores: [
         securityEventsWriter,
+        securityEventsPurge,
         "src/data/db/schema/**",
         "src/**/*.test.{ts,tsx,mts,js,jsx,mjs}",
         "src/test/**",

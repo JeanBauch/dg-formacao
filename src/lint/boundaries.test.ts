@@ -291,6 +291,14 @@ describe("only the audit module writes the security log, and nothing reads it bu
     expect(messages).toEqual([]);
   });
 
+  test("the purge's file passes", async () => {
+    const messages = await lintExample(
+      "src/data/audit/security-events-purge.ts",
+    );
+
+    expect(messages).toEqual([]);
+  });
+
   // A file of the real code that names the table in SQL. The real code may hold
   // JavaScript files too (allowJs).
   function lintRealFile(path: string) {

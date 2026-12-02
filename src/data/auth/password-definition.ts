@@ -58,6 +58,14 @@ function acceptanceRowOf(userId: AnyColumn | string) {
   );
 }
 
+// How Better Auth names a password reset's link among its verification rows:
+// this prefix, then the link's token; the row's value is the user's id.
+// Better Auth 1.7.15 writes it so in `dist/api/routes/password.mjs`, line 77,
+// and its completion reads it back the same way. The read below and the
+// cleanup of the users without the holder's profile, which deletes the pending
+// links of the users it deletes, both follow this one name.
+export const resetLinkIdentifierPrefix = "reset-password:";
+
 // The user of a password reset's link, with its role field and whether it has
 // given the acceptance, or null when the link opens no user. The link is read
 // as Better Auth's completion reads it: by its token, and valid only before it
@@ -68,7 +76,7 @@ export async function linkUser(
   token: string,
 ) {
   const link = await internalAdapter.findVerificationValue(
-    `reset-password:${token}`,
+    `${resetLinkIdentifierPrefix}${token}`,
   );
   if (!link || link.expiresAt < new Date()) return null;
   const [found] = await db

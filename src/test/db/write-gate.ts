@@ -73,6 +73,28 @@ export async function waitingOnAdvisoryLocks(
   );
 }
 
+// The role the code under test connects as.
+const appRole = new URL(testDatabase.appUrl).username;
+
+// Resolves once this many statements of the code under test wait on a row
+// lock in the test database: a lock on a row that another transaction holds,
+// as when it inserts a row that references it. Such a wait shows in pg_locks,
+// which every role reads whole, as a lock not yet granted on the holder's
+// transaction or on the row itself. Fails after about three seconds.
+export async function waitingOnRowLocks(owner: Sql, statements: number) {
+  for (let check = 0; check < 300; check += 1) {
+    const [{ waiting }] = await owner<{ waiting: number }[]>`
+      select count(*)::int as waiting from pg_locks
+      where locktype in ('transactionid', 'tuple') and not granted
+        and pid in (
+          select pid from pg_stat_activity
+          where datname = current_database() and usename = ${appRole})`;
+    if (waiting >= statements) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error(`Fewer than ${statements} statements wait on a row lock`);
+}
+
 // Opens the gate, if one is still closed, then drops its trigger: the drop
 // would wait for a write still held at the gate.
 export async function removeGate(owner: Sql, gate: Gate | undefined) {
