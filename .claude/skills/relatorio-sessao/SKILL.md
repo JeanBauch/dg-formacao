@@ -28,7 +28,7 @@ Write the closing report of this project session, for the companion session (ses
 - **ASSUMPTION / NEEDS-DECISION:** <um por linha, com o ticket> ou nenhum
 - **Reviews:** <total> findings (fix <n> · accept <n> · reject <n>); bugs de correção: <lista ou nenhum>
 - **Modelo:** Sonnet | Opus | escalada para Opus (<motivo>)
-- **Verificações do R0:** <item "Unverified" da skill → resultado> ou nenhuma
+- **Verificações do R0:** <verificação da seção 10.4 → resultado> ou nenhuma
 - **Atritos do harness:** <hook, skill, playbook ou template que atrapalhou ou faltou, com ponteiro> ou nenhum
 - **Cota:** janela de 5 h <antes → depois> · semana <antes → depois>
 - **Próximo passo sugerido:** <uma linha>

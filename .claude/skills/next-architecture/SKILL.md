@@ -57,7 +57,7 @@ Rules for Next.js 16.4 with Cache Components. Your training data predates this v
 - Public and authenticated areas are separate route groups. A group's name is in the RSC payload of every page under it, a refused answer's too, so it names no role and no restricted area: `(public)`, `(app)`, `(restricted)`, not `(admin)`. Groups organize; they protect nothing.
 - `generateStaticParams` returns at least one param (an empty array fails the build). Reject unknown params with `notFound()`.
 - `proxy.ts` (formerly `middleware.ts`) does optimistic cookie checks and redirects only, with a `matcher` that excludes static assets. It reads no database.
-- `error.tsx` receives `{ error, retry }`; call `retry()` to refetch and re-render.
+- `error.tsx` receives `{ error, retry }`; call `retry()` to refetch and re-render. Every page sits below an `error.tsx` in the app's language, one per route group: a page with none above it gets Next's built-in error page, in English.
 
 ## Authorization
 
@@ -71,6 +71,8 @@ Rules for Next.js 16.4 with Cache Components. Your training data predates this v
 - Data-layer and action tests run as at least three users: owner, another user of the same role, and anonymous.
 - A 404 decided before streaming (from public or cached data, with no `<Suspense>` or `loading.tsx` above the `notFound()`) is asserted on `response.status()`, not only on the rendered text.
 - A not-found decided from the request answers 200. Assert the 200 and what the page shows against an unknown address: the set of the document's `<title>` elements, the headings and `noindex`. Not the tab title: both documents hold the root layout's title and the not-found's, and which comes first, the one the tab shows, varies between runs. Also assert that nothing naming the resource is in the raw response, static shell and RSC payload included. A forbidden decided from the request answers 200 too: assert the 200, the refusal, and that what it guards (a form, the data) is not in the raw response.
+- The RSC payload carries the requested path as the route's segments, each a quoted string. Strip those segments from the raw response before searching it for the resource's words, rather than skipping the words that match a segment: a text that uses them, such as a loading message naming the screen, is still caught.
+- With Cache Components, a client navigation keeps the previous page in the document, hidden by React's `<Activity>` (`node_modules/next/dist/docs/01-app/02-guides/preserving-ui-state.md`). In an E2E after a link click, locate fields by role, which skips hidden elements; `getByLabel` finds both pages' fields.
 
 ## Version traps
 
