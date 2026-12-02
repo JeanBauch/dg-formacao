@@ -1,6 +1,6 @@
-# DG Formação (Plataforma de Cursos Evangélicos) — Requisitos v2.6
+# DG Formação (Plataforma de Cursos Evangélicos) — Requisitos v2.7
 
-Versão 2.6 · 29/11/2026 · Rascunho para validação · Evolui a v2.5 com a ressalva de que, numa página, o “não encontrado” decidido pela sessão ou pela posse responde 200, porque com Cache Components o status fica fixo quando o shell começa a resposta, e com o novo nome do grupo de rotas do backoffice, `(restricted)`: seção 1.8. Os desvios da v2.5 (seção 1.7) e as decisões da v2.4 (descoberta F1 e desenho do sistema F4, ADRs em `docs/adr/`, glossário em `GLOSSARY.md`) continuam valendo. O caminho deste documento é fixo (`docs/requisitos/requisitos.md`); a versão fica aqui no cabeçalho
+Versão 2.7 · 01/12/2026 · Rascunho para validação · Evolui a v2.6 com a ressalva de que, numa página, o “não encontrado” e o “proibido” decididos pela sessão, pelo papel ou pela posse respondem 200, porque com Cache Components o status fica fixo quando o shell começa a resposta, e com o resultado do U12, a limpeza das linhas vencidas do rate limit pelo Better Auth: seção 1.9. Os desvios da v2.6 (seção 1.8, a ressalva do “não encontrado” e o nome do grupo de rotas do backoffice, `(restricted)`), os da v2.5 (seção 1.7) e as decisões da v2.4 (descoberta F1 e desenho do sistema F4, ADRs em `docs/adr/`, glossário em `GLOSSARY.md`) continuam valendo. O caminho deste documento é fixo (`docs/requisitos/requisitos.md`); a versão fica aqui no cabeçalho
 
 ## 1. Controle do documento
 
@@ -104,7 +104,7 @@ A v2.4 registra a descoberta (F1) e o desenho do sistema (F4) feitos no reposit�
 | ADR-005 aceita, com dois ajustes: sem a extensão `unaccent` (a normalização é da aplicação) e `search_text` recalculado quando muda o título ou o nome de um autor | Seção 9.4, RNF-DAD-03, RNF-DAD-04, modelo de dados | Aceito |
 | Papéis e permissões: só Instrutor e Admin são papéis guardados; Visitante e Aluno não; mapa de permissões no código | Seção 4, glossário | Aceito |
 | Conta de equipe não tem perfil infantil: a permissão é da conta, não do perfil | Seção 4, RF-AUT-08, RF-PRF-02 | Aceito |
-| Respostas de recusa: 404 para o que está fora do alcance, 403 para ação negada sobre recurso visível | Seção 4 | Aceito |
+| Respostas de recusa: 404 para o que está fora do alcance, 403 para ação negada sobre recurso visível. Numa página, ambas respondem 200, com a recusa na página (v2.6 e v2.7, seção 1.9) | Seção 4 | Aceito |
 | Ajustes dos refinamentos: RN-02 exige 1 autor (não 1 instrutor); a duração do vídeo fica só em `videos`; a aula aponta para o vídeo por `lessons.video_id` (sai `lesson_videos`) | RN-02, RN-10, modelo de dados | Aceito |
 | IP fora da sessão, com o rate limit mantido: um gancho do Better Auth esvazia o IP da sessão. A opção `disableIpTracking` desligaria também o rate limit | Modelo de dados (`sessions`), seção 9.12.3, 10.4 (verificação 3), skill `auth-identity` (CONFIG.md) | Aceito |
 | Registro de segurança com IP, para investigar incidentes e ataques, retido por 6 meses | Nova RNF-SEG-15, modelo de dados (`security_events`), seções 9.12.3, 9.12.6 e 9.12.8, RPV-11, DP-11, 10.4 (R0) | Aceito; retenção a confirmar pelo jurídico (DP-11) |
@@ -121,7 +121,7 @@ A v2.5 traz para este documento o que a spec R0-A (identidade e dados) decidiu d
 | Consentimentos sem `ip_hash`: o IP fica só no registro de segurança. Três tipos de documento no R0 (Termos de Uso, Política de Privacidade e declaração de maioridade); a declaração do responsável entra na R3 | Modelo de dados (`consents`), RNF-SEG-15, DP-04 | Aceito; o IP volta se o jurídico responder sim à pergunta da DP-04 |
 | Registro de segurança com tipo de evento em enum fechado (oito valores), IP em `inet`, uma linha por minuto (rota, contador, primeiro e último horário, `dedupe_key` com índice único) e user agent de até 256 caracteres | Modelo de dados (`security_events`) | Aceito |
 | Todo evento do registro de segurança é agregado por minuto, com teto diário de linhas novas e transbordo; no pior caso, cerca de 100 MB em 6 meses | RNF-SEG-15 | Aceito |
-| O job diário apaga as linhas vencidas de `rate_limits`; a limpeza automática do Better Auth fica a confirmar | Seções 9.12.3 e 9.12.6 | Aceito; limpeza do Better Auth a confirmar (U12) |
+| O job diário apaga as linhas vencidas de `rate_limits`; a limpeza automática do Better Auth fica a confirmar | Seções 9.12.3 e 9.12.6 | Aceito; limpeza do Better Auth confirmada em parte na v2.7 (U12, seção 1.9) |
 | O diff do audit log guarda inteiros os campos de até 256 caracteres; campo mais longo entra como tamanho e hash SHA-256 | RNF-OBS-10 | Aceito |
 | A redefinição de senha funciona com o e-mail não verificado, e concluí-la marca o e-mail como verificado. A verificação continua obrigatória para criar perfil infantil (R3) | RF-AUT-02 | Aceito |
 | O primeiro admin nasce pelo comando de bootstrap, com a mesma escrita do convite; as demais contas de equipe, só por convite | Seção 4, RF-AUT-08 | Aceito |
@@ -133,8 +133,17 @@ A v2.6 traz para este documento o que a implementação do R0 mostrou diferente 
 
 | Mudança | Requisitos afetados | Status |
 | --- | --- | --- |
-| Numa página, o “não encontrado” decidido pela sessão ou pela posse responde 200, com a página de não encontrado e o `noindex`, porque com Cache Components o status fica fixo quando o shell começa a resposta. Route Handlers e Server Actions seguem a tabela de respostas de recusa. Vale para a A4.7 da spec R0-A, no backoffice aberto por conta sem papel | Seções 4 e 9.12.3 | Aceito |
+| Numa página, o “não encontrado” decidido pela sessão ou pela posse responde 200, com a página de não encontrado e o `noindex`, porque com Cache Components o status fica fixo quando o shell começa a resposta. Route Handlers e Server Actions seguem a tabela de respostas de recusa. Vale para a A4.7 da spec R0-A, no backoffice aberto por conta sem papel. A v2.7 estende a ressalva ao “proibido” (seção 1.9) | Seções 4 e 9.12.3 | Aceito |
 | O grupo de rotas do backoffice se chama `(restricted)`: o nome de um grupo não cita papel nem equipe, porque o conteúdo da página, enviado também a uma conta recusada, traz o nome do grupo | Seções 9.1 e 9.12.1 | Aceito |
+
+### 1.9 Alterações da v2.7
+
+A v2.7 traz para este documento o que o #24 e o #25 mostraram diferente da v2.6. Os IDs continuam sem renumeração.
+
+| Mudança | Requisitos afetados | Status |
+| --- | --- | --- |
+| Numa página, o “não encontrado” e o “proibido” decididos pela sessão, pelo papel ou pela posse respondem 200. O “não encontrado” responde com a página de não encontrado e o `noindex`; o “proibido” responde com a recusa na página, sem o formulário nem os dados que ele guarda. O motivo é o mesmo da v2.6: com Cache Components o status fica fixo quando o shell começa a resposta. Route Handlers e Server Actions seguem a tabela de respostas de recusa. Vale para o instrutor que abre a página do convite (A4.6): a página responde 200 com a recusa, a Server Action do convite continua respondendo “proibido”, e o registro de segurança grava 403 (decisão de 01/12/2026) | Seções 4 e 9.12.3 | Aceito |
+| O Better Auth 1.7.15 apaga as linhas vencidas do `rate_limits`, mas só de passagem: num único `deleteMany`, das linhas mais velhas que a maior janela das suas regras, quando uma requisição renova o próprio contador vencido, em segundo plano e com a falha só no log. Sem esse tráfego nada é apagado, e a limpeza do job diário (A2.21) fica como a garantia | Seções 9.12.3 e 9.12.6 | Confirmado em parte (U12) |
 
 ## 2. Visão, escopo e premissas
 
@@ -225,10 +234,10 @@ Papéis guardados: **Instrutor** e **Admin**, na Conta. Uma conta com ao menos u
 | --- | --- |
 | Sem sessão numa área privada ou em `/media/{id}` | Redireciona para o login (página) ou 401 (rota) |
 | Recurso fora do alcance da conta ou do perfil: curso fora do escopo do catálogo, em rascunho ou arquivado sem matrícula; perfil, matrícula ou arquivo de outra conta; curso de outro instrutor no backoffice; backoffice aberto por conta sem papel | 404 |
-| Recurso visível, mas ação não permitida (por exemplo, o instrutor pedindo para aprovar o próprio curso) | 403 |
+| Recurso visível, mas ação não permitida (por exemplo, o instrutor pedindo para aprovar o próprio curso) | 403; numa página, 200 com a recusa na página (abaixo) |
 | Sessão de equipe com mais de 12 h ou ação sensível sem login recente (seção 9.12.3) | Pede novo login (`reauth`) |
 
-**Numa página, o status é 200** (v2.6). O “não encontrado” decidido pela sessão ou pela posse responde 200, com a página de não encontrado e o `noindex`, porque com Cache Components o status fica fixo quando o shell começa a resposta. Route Handlers e Server Actions seguem a tabela.
+**Numa página, o status é 200** (v2.6 e v2.7). O “não encontrado” e o “proibido” decididos pela sessão, pelo papel ou pela posse respondem 200, porque com Cache Components o status fica fixo quando o shell começa a resposta: o “não encontrado” com a página de não encontrado e o `noindex`; o “proibido” com a recusa na página, sem o formulário nem os dados que ele guarda. Route Handlers e Server Actions seguem a tabela. O registro de segurança grava o status da tabela, 404 ou 403, e não o 200 da página (A4.6).
 
 Numa Server Action, a recusa volta como resultado (`not_found` ou `forbidden`), sem alterar dados; numa rota, como 401, 403 ou 404. As recusas vindas de sessão autenticada, por posse ou por permissão de equipe, vão para o registro de segurança (RNF-SEG-15); um 404 de visitante anônimo não vai.
 
@@ -949,8 +958,8 @@ Os sete módulos (`auth`, `catalog`, `learning`, `editorial`, `home`, `analytics
 
   O MFA entra depois pelo plugin `twoFactor`, com uma migration e as telas de cadastro do autenticador.
 - **`proxy.ts`:** só a checagem otimista do cookie e o redirecionamento para o login, guardando a URL pedida (RF-AUT-07). Não consulta o banco.
-- **Autorização:** negar por padrão, com checagem em toda função de `src/data`, Server Action e rota. As consultas são filtradas pela posse (o perfil pertence à conta da sessão), para que uma checagem esquecida não vaze dados de outra conta. As respostas de recusa (404, 403 ou novo login) seguem a tabela da seção 4. Numa página, o “não encontrado” decidido pela sessão ou pela posse responde 200, com a página de não encontrado e o `noindex`, porque com Cache Components o status fica fixo quando o shell começa a resposta; Route Handlers e Server Actions seguem a tabela (v2.6).
-- **IP do cliente** (v2.4): o rate limit do Better Auth lê o IP da requisição (`x-forwarded-for`) e guarda os contadores em `rate_limits`. Que o Better Auth apague sozinho as linhas vencidas está a confirmar (item U12 da skill `auth-identity`); o job diário as apaga de qualquer forma (seção 9.12.6). A opção `advanced.ipAddress.disableIpTracking` desligaria também o rate limit, por isso fica desligada. Um gancho `databaseHooks.session.create.before` esvazia o IP antes de gravar a sessão. O IP completo vai só para o registro de segurança (RNF-SEG-15).
+- **Autorização:** negar por padrão, com checagem em toda função de `src/data`, Server Action e rota. As consultas são filtradas pela posse (o perfil pertence à conta da sessão), para que uma checagem esquecida não vaze dados de outra conta. As respostas de recusa (404, 403 ou novo login) seguem a tabela da seção 4. Numa página, o “não encontrado” e o “proibido” decididos pela sessão, pelo papel ou pela posse respondem 200, com a página de não encontrado e o `noindex` ou com a recusa na página, porque com Cache Components o status fica fixo quando o shell começa a resposta; Route Handlers e Server Actions seguem a tabela (v2.6 e v2.7).
+- **IP do cliente** (v2.4): o rate limit do Better Auth lê o IP da requisição (`x-forwarded-for`) e guarda os contadores em `rate_limits`. O Better Auth apaga as linhas vencidas só de passagem, quando uma requisição renova o próprio contador vencido, em segundo plano e com a falha só no log (U12, seção 1.9); sem esse tráfego nada é apagado, então o job diário as apaga de qualquer forma (A2.21, seção 9.12.6). A opção `advanced.ipAddress.disableIpTracking` desligaria também o rate limit, por isso fica desligada. Um gancho `databaseHooks.session.create.before` esvazia o IP antes de gravar a sessão. O IP completo vai só para o registro de segurança (RNF-SEG-15).
 - **PIN do titular** (RF-PRF-11): guardado como hash e pedido ao sair de um perfil infantil para um perfil padrão. Com 5 tentativas erradas, bloqueia a troca por 15 minutos.
 
 #### 9.12.4 Mídia: capas, PDFs e áudios

@@ -43,7 +43,7 @@ Read the report's `Status`:
 
 ## 5. Verify
 
-Run `pnpm format:check`, `pnpm lint`, `pnpm typecheck` and `pnpm test` yourself, each on its own, with `CI=true` set as the CI sets it (in Bash: `CI=true pnpm test`). Some tools behave differently under `CI=true` (typescript-eslint, for one), so a run without it does not predict the CI. Then run each command in the ticket's verification section that these four do not cover (a build, an E2E run), in the order the ticket gives. `git log main..HEAD --oneline` must show at least one `feat(#<n>)` commit.
+Run `pnpm format:check`, `pnpm typecheck`, `pnpm lint` and `pnpm test` yourself, in the CI's order and each on its own, with `CI=true` set as the CI sets it (in Bash: `CI=true pnpm test`). Some tools behave differently under `CI=true` (typescript-eslint, for one), so a run without it does not predict the CI. Typecheck goes before lint because `next typegen` writes the route types the typed lint rules read: in the other order, generated types left on disk by an earlier run pass the lint locally, and the CI's clean checkout fails it. Then run each command in the ticket's verification section that these four do not cover (a build, an E2E run), in the order the ticket gives. `git log main..HEAD --oneline` must show at least one `feat(#<n>)` commit.
 
 Done when all four, and the ticket's own commands, exit 0. Their output is the PR's evidence.
 
@@ -102,7 +102,7 @@ Comment on the ticket with one line:
 
 `Métricas: modelo=<sonnet|opus|sonnet→opus> · findings=<fix>/<accept>/<reject> · assumptions=<n> · ci-vermelho=<n>`
 
-`findings` counts the rows of the PR's findings table, one verdict each, including the items the fix call returned. `assumptions` counts the ASSUMPTION items on the ticket. An item that a later `ASSUMPTION (substitui ...)` comment replaces counts once.
+`findings` counts the rows of the PR's findings table, one verdict each, including the items the fix call returned. `assumptions` counts the ASSUMPTION items on the ticket: each numbered item of an ASSUMPTION comment is one, and a comment without numbered items is one. An item that a later `ASSUMPTION (substitui ...)` comment replaces counts once.
 
 Then tell the human:
 

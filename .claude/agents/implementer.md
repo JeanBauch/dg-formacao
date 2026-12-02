@@ -42,7 +42,7 @@ Comments are in Brazilian Portuguese and describe behaviour, without file paths 
 
 ## 4. Finish
 
-Edit files with Edit/Write. Run `pnpm format`, then `pnpm lint`, `pnpm typecheck` and `pnpm test`, each on its own so every exit code is visible. When all four exit 0, commit: `feat(#<n>): <summary>`, or `fix(#<n>): <summary>` in fix mode.
+Edit files with Edit/Write. Run `pnpm format`, then `pnpm typecheck`, `pnpm lint` and `pnpm test`, each on its own so every exit code is visible. When all four exit 0, commit: `feat(#<n>): <summary>`, or `fix(#<n>): <summary>` in fix mode.
 
 **Fix mode.** When the prompt lists review findings, fix each one test-first: a regression test goes red, then the fix turns it green.
 

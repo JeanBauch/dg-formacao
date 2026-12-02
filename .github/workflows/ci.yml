@@ -44,8 +44,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
-      - run: pnpm lint
+      # typecheck before lint: in a Next app, `next typegen` (run by typecheck) writes the route types,
+      # such as PageProps, that the typed lint rules read. A clean checkout has none of them.
       - run: pnpm typecheck
+      - run: pnpm lint
       - run: pnpm test
       # The build loads each route's module, which validates the configuration:
       # fictitious values, of which the server reads its own again when it starts.

@@ -22,7 +22,7 @@ Rules for Next.js 16.4 with Cache Components. Your training data predates this v
 - Pass the `params` promise down and `await` it inside the boundary, not at the top of a layout.
 - Per-user UI on a public page (enroll button, progress) is a leaf inside `<Suspense>` with reserved height; the rest stays in the static shell.
 - Prefer `<Suspense>` near the data over `loading.tsx`. A route that must return a real 404 has no `loading.tsx` above its `notFound()` call.
-- The status is fixed once the body starts streaming. A not-found decided from the request (session, role, ownership) runs inside `<Suspense>`, after the shell, so it answers 200 with the not-found page and `noindex`. Only a check in Proxy, before rendering, returns a real 404 for it. Nothing that names the resource sits in the static shell: it renders below the check, inside the check's `<Suspense>`.
+- The status is fixed once the body starts streaming. A refusal decided from the request (session, role, ownership) runs inside `<Suspense>`, after the shell, so it answers 200: a not-found with the not-found page and `noindex`, a forbidden with the page's refusal. Only a check in Proxy, before rendering, returns a real 404 or 403 for it. A Server Action or Route Handler keeps its refusal status or result. Nothing that names the resource sits in the static shell: it renders below the check, inside the check's `<Suspense>`.
 
 ## Caching
 
@@ -70,7 +70,7 @@ Rules for Next.js 16.4 with Cache Components. Your training data predates this v
 - `pnpm build` passes (it fails on a `server-only` import in client code, on runtime reads outside Suspense, and on removed route configs).
 - Data-layer and action tests run as at least three users: owner, another user of the same role, and anonymous.
 - A 404 decided before streaming (from public or cached data, with no `<Suspense>` or `loading.tsx` above the `notFound()`) is asserted on `response.status()`, not only on the rendered text.
-- A not-found decided from the request answers 200. Assert the 200 and what the page shows against an unknown address: the set of the document's `<title>` elements, the headings and `noindex`. Not the tab title: both documents hold the root layout's title and the not-found's, and which comes first, the one the tab shows, varies between runs. Also assert that nothing naming the resource is in the raw response, static shell and RSC payload included.
+- A not-found decided from the request answers 200. Assert the 200 and what the page shows against an unknown address: the set of the document's `<title>` elements, the headings and `noindex`. Not the tab title: both documents hold the root layout's title and the not-found's, and which comes first, the one the tab shows, varies between runs. Also assert that nothing naming the resource is in the raw response, static shell and RSC payload included. A forbidden decided from the request answers 200 too: assert the 200, the refusal, and that what it guards (a form, the data) is not in the raw response.
 
 ## Version traps
 

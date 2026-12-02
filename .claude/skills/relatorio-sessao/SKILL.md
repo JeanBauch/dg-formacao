@@ -22,7 +22,9 @@ Write the closing report of this project session, for the companion session (ses
 - **Portão:** <G1–G4 ou merge>: aberto | pendente (<o que falta>)
 - **Artefatos:** issues <#…> · PRs <#… (estado, CI)> · commits <sha assunto> · arquivos-chave
 - **Evidência:** <comando → última linha da saída>, um por verificação
-- **Decisões:** <decisão · quem decidiu · onde ficou registrada>
+- **Decisões:** uma decisão por item de lista, cada uma como `<decisão> · <quem decidiu> · <onde ficou registrada>`, ou `nenhuma`:
+  - <decisão> · <quem decidiu> · <onde ficou registrada>
+  - <decisão> · <quem decidiu> · <onde ficou registrada>
 - **ASSUMPTION / NEEDS-DECISION:** <um por linha, com o ticket> ou nenhum
 - **Reviews:** <total> findings (fix <n> · accept <n> · reject <n>); bugs de correção: <lista ou nenhum>
 - **Modelo:** Sonnet | Opus | escalada para Opus (<motivo>)
