@@ -24,14 +24,28 @@ Identity comes from three helpers in `src/data/auth/`:
 - `requireActiveProfile()` returns `{ profileId, kind, scope }` for the current session, or redirects to "Quem está assistindo?" (RF-PRF-03).
 - `requireStaff({ route, capability? })` is the staff gate: it answers with the allowed session or with why not (STAFF.md).
 
-Every `src/data` function, Server Action and Route Handler that serves private data starts with one of these, save the one read below. **Deny by default:** a missing session, profile or capability, or a `"reauth"`, ends the call before any query runs. `"reauth"` is not `null`, so a caller that checks only for `null` lets it through.
+Every `src/data` function, Server Action and Route Handler that serves private data starts with one of these, save the two exceptions read below. **Deny by default:** a missing session, profile or capability, or a `"reauth"`, ends the call before any query runs. `"reauth"` is not `null`, so a caller that checks only for `null` lets it through.
 
-**The exception: a read by a password reset link's token.** `resetLinkRequirements(token)` (`src/data/auth/reset-link.ts`) tells the "Redefinir senha" screen (#24) whether to ask the acceptance and what the shortest password is. Whoever opens the link usually has no session, so the token is the proof, as in Better Auth's own reset routes. A read may skip the session only when both hold:
+**First exception: a read by a password reset link's token.** `resetLinkRequirements(token)` (`src/data/auth/reset-link.ts`) tells the "Redefinir senha" screen (#24) whether to ask the acceptance and what the shortest password is: the screen reads it before it shows the form. Whoever opens the link usually has no session, so the token is the proof, as in Better Auth's own reset routes. A read may skip the session only when both hold:
 
 - it is made by the token of a valid password reset link, neither expired nor used;
 - it answers only about what whoever has the link can already do with it: set that account's password.
 
-For an invalid link it answers `null`. Test: `src/data/auth/password-definition.db.test.ts`, "what a reset's link asks of the person who opens it".
+For an invalid link it answers `null`. When the database fails the read, only the failure's name and code reach the log, and the error thrown has no cause, as in the session gate: the failed query's values hold the link's token, and Next.js prints a thrown error with its causes (RNF-OBS-01; skill `data-layer`, Failures that carry values). Tests, in `src/data/auth/password-definition.db.test.ts`: "what a reset's link asks of the person who opens it" and, inside it, "when the database fails the link's read".
+
+**Second exception: the functions of the daily job (spec B).** The job runs with no person and no session, so no gate applies, and the rule read to the letter would forbid these functions. In the R0 they are the three cleanups of #25:
+
+- `deleteUsersWithoutHolderProfile` (`src/data/auth/users-without-holder-profile.ts`): the accounts a sign-up left without the holder's profile (A2.14);
+- `deleteExpiredRateLimitRows` (`src/data/auth/rate-limit-cleanup.ts`): the rate-limit counters no rule counts any more (A2.21);
+- `purgeSecurityEvents` (`src/data/audit/security-events-purge.ts`): the security log's rows past the retention (A5.7).
+
+A function may skip the gate by this exception only when all three hold:
+
+- only the daily job calls it, never a request of a person;
+- it returns counts alone, such as how many rows it deleted, never an account's data;
+- the job itself authenticates the call, by the authentication spec B decides. The job's route does not exist yet.
+
+Without the exception named, a reviewer could not tell a job's function from one that forgot the gate. The tests of each function are those of its own cleanup (`users-without-holder-profile.db.test.ts`, `rate-limit-cleanup.db.test.ts` and `security-events-purge.db.test.ts`, next to each).
 
 ## Auth flows go over HTTP
 
@@ -40,6 +54,13 @@ Sign-up, sign-in, password reset and e-mail verification forms use the Better Au
 `proxy.ts` checks only that the session cookie exists (`getSessionCookie`) and redirects to sign-in, keeping the requested path (RF-AUT-07). Authorization happens in the gate.
 
 A password-reset request answers an e-mail with no account exactly as an e-mail with an account, verified or not, and only an account gets a message (RF-AUT-04, confirmed in 1.7.15). Test: `src/data/auth/password-reset.db.test.ts`, "a password reset request (A3.5, U5) > answers an e-mail with no account exactly as an e-mail with an account, verified or not, and only the accounts get a message".
+
+**An e-mail the server refuses, on the screens.** Better Auth 1.7.15 refuses an address it does not accept in two ways. Sign-up and the requests for a link (the password reset's and the confirmation's) refuse the whole request with the validation error `VALIDATION_ERROR`, before the route runs. The sign-in refuses inside its own route, with `INVALID_EMAIL`. A browser's own check takes addresses both refuse, such as one with no top-level domain. So:
+
+- every screen that asks for an e-mail ties both refusals to the e-mail field (`src/ui/auth/texts.ts`, `use-sign-up.ts`, `use-email-link-form.ts`, `use-sign-in.ts`, `use-reset-password.ts`);
+- a screen that spends something before the sign-in, such as the reset link, which works once, checks the e-mail before it spends: "Redefinir senha" does it with `isEmailAddress` (`src/domain/auth/email-address.ts`), the rule of the sign-in's domain check. The test that compares the two is in `src/data/auth/sign-in.db.test.ts`, "the e-mails the 'Redefinir senha' screen refuses before a reset".
+
+Two review findings of #23 came from this difference, one in the sign-up and one in "Redefinir senha".
 
 ## Branches
 
@@ -51,9 +72,8 @@ A password-reset request answers an e-mail with no account exactly as an e-mail 
 
 - RBAC.md's three users, plus a child profile of the owner and one staff account per role. The staff accounts come from the tests' helper, `src/test/staff.ts` (STAFF.md, Tests): reuse it.
 - Auth flows are tested through HTTP (`/api/auth/*`), the path real users take. That way rate limits and enumeration behaviour are covered.
-- E2E suites sign in once per role and reuse the stored state, which keeps them well under the rate limits.
-
-## Unverified (confirm in R0, then delete this section)
-
-- U6: `after()` works inside Better Auth's e-mail callbacks, since they run in the request scope of the route handler. Proven for the confirmation e-mail on the production server (#15) by `e2e/email-confirmation.spec.ts` together with the mailer's unit test (`src/infra/mailer/mailer.test.ts`, "the file adapter holds the send in after(), and the message reaches the mailbox only when Next runs it"), because the E2E alone also passes without the deferral; the password reset's stays with #23.
-- U12: Better Auth deletes the expired rate-limit rows in the database. The 1.5 release notes mention the automatic cleanup only for in-memory storage, so read the 1.7.15 code. The daily job deletes them either way (CONFIG.md).
+- E2E suites sign in once per role and reuse the stored state, which keeps them well under the rate limits. The exceptions:
+  - A test that resets the password of a seed account, or locks it, goes in the Playwright project that runs after all the others (`testsThatRunLast` in `playwright.config.ts`), one test at a time: a reset revokes every session of the account, the stored state among them.
+  - The file mailbox (`e2e/support/mailbox.ts`) is never emptied. For a recipient that other tests or runs use, read only the messages that arrive after the request (`messagesArrivingTo`); `messagesTo` is for a recipient of the test's own.
+  - The staff: a test that invites signs in through the sign-in page, in a browser of its own with no session, because the invite asks for a sign-in of the last 10 minutes (STAFF.md, Staff session rules). A test that ages a session ages only the one it created, found by its token (`e2e/staff-reauth.spec.ts`). What ends a seed staff account's session with a new sign-in runs in the project that runs last, like the holder's reset tests.
+  - An E2E of "Redefinir senha" needs a real link, because the screen does not show the form for a link that is not valid. Outside the project that runs last, the link comes from a holder the test itself makes, through the file mailbox.
