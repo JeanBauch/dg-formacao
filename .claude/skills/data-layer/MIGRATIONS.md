@@ -39,7 +39,11 @@ Part 2 runs after every migration because the default privileges give change and
 
 ## Extensions
 
-The first migration is custom. It creates the `app` and `extensions` schemas and runs `create extension if not exists pg_trgm with schema extensions`. On a plain Postgres (CI, local, or a restore target) the same file produces the same layout as on Supabase. The search index uses the schema-qualified operator class:
+The first migration is custom. It creates the `app` and `extensions` schemas and runs `create extension if not exists pg_trgm with schema extensions`. On a plain Postgres (CI, local, or a restore target) the same file produces the same layout as on Supabase. Test: "install pg_trgm in the extensions schema" in `src/data/db/migrations.db.test.ts`.
+
+### Unverified
+
+No index uses the extension yet (the catalog arrives in R3). The search index is meant to use the schema-qualified operator class:
 
 ```ts
 index('courses_search_text_trgm').using('gin', t.searchText.op('extensions.gin_trgm_ops'))

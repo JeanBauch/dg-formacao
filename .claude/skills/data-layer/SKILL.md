@@ -11,7 +11,7 @@ The decisions behind these rules are in ADR-007 and ADR-009 (`docs/adr/`), and t
 
 - Every table, enum and index lives in the `app` schema. Declare `export const app = pgSchema('app')`, then `app.table(...)` and `app.enum(...)`. Better Auth's tables are generated into the same schema (skill `auth-identity`).
 - The database is plain Postgres reached only by this app. Access control is enforced in `src/data`, with no RLS policies. The database adds a second barrier through three roles (app, migrations and read-only), which the roles script sets up after the migrations, not the schema (see [MIGRATIONS.md](MIGRATIONS.md)). Supabase is a host only: its client libraries, Auth, Storage, Realtime and Data API stay out of the code.
-- Extensions live in the `extensions` schema, created by the first custom migration. Reference them schema-qualified (`extensions.gin_trgm_ops`) so no query depends on `search_path`.
+- Extensions live in the `extensions` schema, created by the first custom migration. Test: "install pg_trgm in the extensions schema" in `src/data/db/migrations.db.test.ts`. Reference them schema-qualified, so no query depends on the connection's search path.
 
 ## Connections
 
@@ -25,15 +25,12 @@ The decisions behind these rules are in ADR-007 and ADR-009 (`docs/adr/`), and t
 - **IDs:** UUIDv7 generated in the app, `uuid('id').primaryKey().$defaultFn(() => uuidv7())`, with `uuidv7` from the `uuid` package. Better Auth's tables, the account's `user` included, keep the `text` id its CLI generates, and the same generator fills it (`advanced.database.generateId: () => uuidv7()`). A column that references a Better Auth table is `text`, such as `text('user_id')`, never `uuid`.
 - **Timestamps:** `timestamp('created_at', { withTimezone: true }).notNull().defaultNow()`, stored in UTC.
 - **Names:** snake_case column names declared explicitly; camelCase TypeScript keys. Keys to the account holder are `user_id` (skill `auth-identity`).
-- **Derived columns** (`content_format`, totals, `search_text`): each comes from one pure function in `src/domain`, and every write path that changes an input calls it.
-- **References, never URLs:** files are referenced through `media_objects.id` and videos through `videos.id`. URLs are generated at read time.
 
 ## Queries
 
 - **Owner-scoped:** every read or write of a profile's data filters by the session's user in SQL. A profile's rows join through `profiles.user_id = userId`. The filter sits in the query itself, so a missed check elsewhere still returns nothing.
 - **DTOs out:** select the columns the caller needs and return a DTO; raw rows stay inside `src/data`.
 - **Catalog scope:** catalog reads take the scope (`standard` | `child`) as an argument and apply RN-04 in the `WHERE` clause.
-- **Search:** normalize the term with the same `normalizeSearchText` that writes `courses.search_text`, escape `%` and `_`, then use `ilike`, which the GIN trigram index serves.
 - **Lists:** paginate (24 per page, RF-CAT-08) with a stable order that ends in `id`.
 
 ## Writes
@@ -49,7 +46,7 @@ The decisions behind these rules are in ADR-007 and ADR-009 (`docs/adr/`), and t
     - `first-admin-bootstrap`: every bootstrap of the first admin (A4.21). Test: `src/data/auth/first-admin.db.test.ts`, "two bootstraps at once, on a database without an admin (A4.21)".
     - `acceptance:<userId>`: the password definitions of one account, which record the acceptance. Test: `src/data/auth/password-definition.db.test.ts`, "sent twice at once > with the acceptance, records it once, and sets the password once".
     - `security-log-daily-cap:<day>`: the security log's overflow rows of a day that had none at the first read (A5.14), in `src/data/audit/security-events.ts`.
-- **Deletion:** courses, modules and lessons are archived (`archived_at`; comes in R3: no table has the column yet); personal data is deleted for real (RN-15).
+- **Deletion:** courses, modules and lessons are archived, not deleted (comes in R3: no table has the archive column yet); personal data is deleted for real (RN-15).
 
 ## Failures that carry values
 
@@ -76,3 +73,11 @@ Follow [MIGRATIONS.md](MIGRATIONS.md) for every schema change. Each migration ex
 - Relational queries use `relations()` with `db.query.<table>.findMany({ with })`. `defineRelations` belongs to 1.0.
 - drizzle-kit 0.31 writes flat `drizzle/NNNN_name.sql` files plus `drizzle/meta/`. Folder-per-migration layouts in the docs belong to 1.0.
 - `drizzle-kit push` targets a throwaway local database only. Shared databases change through committed migrations.
+
+## Unverified
+
+No code or test backs these rules yet: the catalog arrives in R3, and no `courses` or `media_objects` table exists. They are the intended design; check each against the code when the catalog lands. The index snippet and the search text rule are also in the Unverified part of [MIGRATIONS.md](MIGRATIONS.md).
+
+- **Derived columns** (`content_format`, totals, `search_text`): each comes from one pure function in `src/domain`, and every write path that changes an input calls it.
+- **References, never URLs:** files are referenced through `media_objects.id` and videos through `videos.id`. URLs are generated at read time.
+- **Search:** normalize the term with the same `normalizeSearchText` that writes `courses.search_text`, escape `%` and `_`, then use `ilike`, which the GIN trigram index serves.
