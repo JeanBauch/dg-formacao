@@ -38,7 +38,7 @@ An admin invites staff through the Server Action `inviteStaff` (`src/actions/aut
 They are two functions of the auth module, and the action calls both, in this order. The seed (#22) calls the write alone, and each staff account of the seed then finishes the invite through the real flow, as the invited person does: a password reset request, the link captured from the fake mailer, the acceptance and the password, from an IP of the account's own (`scripts/db-seed.mts`).
 
 - **The write, `recordStaffInvite`** (`src/data/auth/staff-invite.ts`), does not use the admin plugin's create-user call, which writes outside the transaction and would leave a staff account without an audit row. It writes in one Drizzle transaction: the account with its role and sign-in identity, the owner's profile and the audit row. Of the person's data, the audit row keeps only the role, no name nor e-mail: it outlives the account, and personal data is deleted for real (RN-15).
-- **The send, `sendInviteLink`** (`src/data/auth/invite-link.ts`), is a step apart, after the commit: a password-reset link used as the invitation, in an e-mail of its own (CONFIG.md, E-mail). A link that fails after the commit goes to the log, and the invite stays done.
+- **The send, `sendInviteLink`** (`src/data/auth/invite-link.ts`), is a step apart, after the commit: a password-reset link used as the invitation, in an e-mail of its own (EMAIL-LINKS.md, E-mail). A link that fails after the commit goes to the log, and the invite stays done.
 
 The action answers with a `status`: `invited`; `email_taken`, for an e-mail that already has an account, which stays as it was; `invalid`, for an invalid request; or the staff gate's refusal (the table above).
 
@@ -46,7 +46,7 @@ Tests, in `src/actions/auth/invite-staff.db.test.ts`: "an invite by an admin wit
 
 ### The acceptance with the password
 
-The invited person accepts the Terms and the Privacy Policy as they set the password, with the same consent rows as sign-up (no IP). The invite's link is a password reset's, so the rule holds for every account without the acceptance that sets a password by a reset's link, such as the first admin through "Esqueci minha senha". The before-hook of the plugin `passwordDefinition` (CONFIG.md) enforces it:
+The invited person accepts the Terms and the Privacy Policy as they set the password, with the same consent rows as sign-up (no IP). The invite's link is a password reset's, so the rule holds for every account without the acceptance that sets a password by a reset's link, such as the first admin through "Esqueci minha senha". The before-hook of the plugin `passwordDefinition` (PASSWORD-RESET.md) enforces it:
 
 - The acceptance goes in the same request that sets the password, `/reset-password`, as the sign-up's two checkboxes, `adultDeclaration` and `acceptance`. Without them the answer is 400, `ADULT_DECLARATION_REQUIRED` or `ACCEPTANCE_REQUIRED`, and nothing is recorded.
 - It is recorded before the password, and only for an account that does not have it yet. A password refused afterwards leaves it recorded.
@@ -74,14 +74,14 @@ These are the MVP's protections in place of MFA (RF-AUT-08). `requireStaff` enfo
 
 ## Staff passwords
 
-Staff passwords have at least 12 characters. On a reset's completion, the before-hook of the app's own plugin `passwordDefinition` (`src/data/auth/password-definition.ts`, CONFIG.md) finds the account by the link's token, taken from the body or, without one there, from the address, as Better Auth takes it. A shorter password of a staff account gets 400 with the code `PASSWORD_TOO_SHORT_FOR_STAFF`: the password does not change, and the link stays valid until it expires. Tests: `src/data/auth/password-definition.db.test.ts`, "the password a staff account sets by a reset's link (A4.19)" and "a definition that sends the link's token in the address". The sign-in check below stays as the second barrier.
+Staff passwords have at least 12 characters. On a reset's completion, the before-hook of the app's own plugin `passwordDefinition` (`src/data/auth/password-definition.ts`, PASSWORD-RESET.md) finds the account by the link's token, taken from the body or, without one there, from the address, as Better Auth takes it. A shorter password of a staff account gets 400 with the code `PASSWORD_TOO_SHORT_FOR_STAFF`: the password does not change, and the link stays valid until it expires. Tests: `src/data/auth/password-definition.db.test.ts`, "the password a staff account sets by a reset's link (A4.19)" and "a definition that sends the link's token in the address". The sign-in check below stays as the second barrier.
 
 The sign-in check is in `afterSignIn` (`sign-in.ts`), the after-hook of `/sign-in/email`. It checks the length of the submitted password once the password has been verified, so it reveals nothing to someone who does not know the password, and it covers every path that can set a password. A staff account whose right password has fewer than 12 characters gets:
 
 - 403 with the code `STAFF_PASSWORD_TOO_SHORT` and the message that sends them to set a new password in "Esqueci minha senha";
 - no session: the hook deletes the one that sign-in has just created and drops the `set-cookie` the answer already carries (confirmed in #11, commit 80dc97e, and again in #18, as U8);
 - `sign_in_failed` in the security log, with the reason `staff_password_too_short`;
-- no change to the lockout's counter (CONFIG.md): the password was right.
+- no change to the lockout's counter (SIGN-IN.md): the password was right.
 
 Tests: `staff-sign-in.db.test.ts`, "a staff sign-in with the right password, of fewer than 12 characters (A4.11, U8)" and "a staff sign-in refused for a password of fewer than 12 characters, and the lockout (A4.11, A2.15)".
 

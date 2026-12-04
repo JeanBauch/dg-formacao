@@ -21,7 +21,7 @@ Better Auth's names are used in the database and in code. The glossary names sta
 Identity comes from three helpers in `src/data/auth/`:
 
 - `verifySession()`, wrapped in `React.cache`, reads the session through `auth.api.getSession` and answers one of three things: `{ userId, roles, emailVerified, sessionId, sessionCreatedAt }`; `null` without a session; or `"reauth"` for a staff session more than 12 hours old, decided by the roles the account has at that read (STAFF.md). `currentUser()`, the user's page read, passes `null` and `"reauth"` on as they are.
-- `requireActiveProfile()` returns `{ profileId, kind, scope }` for the current session, or redirects to "Quem está assistindo?" (RF-PRF-03).
+- `requireActiveProfile()` returns `{ profileId, kind, scope }` for the current session, or redirects to "Quem está assistindo?" (RF-PRF-03). Neither the gate nor the screen has code yet: both come in R3.
 - `requireStaff({ route, capability? })` is the staff gate: it answers with the allowed session or with why not (STAFF.md).
 
 Every `src/data` function, Server Action and Route Handler that serves private data starts with one of these, save the two exceptions read below. **Deny by default:** a missing session, profile or capability, or a `"reauth"`, ends the call before any query runs. `"reauth"` is not `null`, so a caller that checks only for `null` lets it through.
@@ -62,9 +62,22 @@ A password-reset request answers an e-mail with no account exactly as an e-mail 
 
 Two review findings of #23 came from this difference, one in the sign-up and one in "Redefinir senha".
 
+## Better Auth's installed code
+
+When a doc example and the behaviour disagree, read the code that is installed: it is what runs. Paths from the repository's root, as of 1.7.15:
+
+- **The package:** `node_modules/better-auth/dist/`, compiled `.mjs` files with their `.d.mts` types. The routes are in `api/routes/`, the rate limiter in `api/rate-limiter/`, the internal adapter in `db/internal-adapter.mjs`, the plugins in `plugins/`. The skill's files cite it as `better-auth/dist/...`.
+- **The core:** `@better-auth/core` is a package of its own, which `better-auth` depends on and pnpm does not link at the root (there is no `node_modules/@better-auth`). It lives at `node_modules/.pnpm/@better-auth+core@<version>_<hash>/node_modules/@better-auth/core/dist/`: find it with the glob `node_modules/.pnpm/@better-auth+core@*`. It holds the endpoint builder (`api/`), the error codes (`error/codes.mjs`) and `isAPIError` (`utils/is-api-error.mjs`).
+- **The package's own manifest cannot be resolved:** `require.resolve("better-auth/package.json")` and `import.meta.resolve` fail with `ERR_PACKAGE_PATH_NOT_EXPORTED`, because `exports` does not list it. Read the file by its path, `node_modules/better-auth/package.json`.
+
 ## Branches
 
-- Changing `src/data/auth/auth.ts` or any Better Auth option, adding a private page or changing the private area's layout or `proxy.ts`, or changing the sign-up's call in the browser client: [CONFIG.md](CONFIG.md)
+- Changing `src/data/auth/auth.ts` or any Better Auth option (the routes that answer, the rate limit, the IP, the schema): [CONFIG.md](CONFIG.md), which points to the files below for the options with a topic of their own
+- The password reset (its request, its completion, `passwordDefinition`, `afterPasswordReset`): [PASSWORD-RESET.md](PASSWORD-RESET.md)
+- The sign-in's after-hook, the lockout and the security log of a sign-in: [SIGN-IN.md](SIGN-IN.md)
+- An e-mail the app sends, the verification and confirmation links, the sign-up's confirmation: [EMAIL-LINKS.md](EMAIL-LINKS.md)
+- The app's HTTP handler, what it refuses before the rate limit, the logs of an auth failure: [HTTP-HANDLER.md](HTTP-HANDLER.md)
+- Adding a private page, changing the private area's layout or `proxy.ts`, the session's renewal, or the sign-up's call in the browser client: [PRIVATE-AREA.md](PRIVATE-AREA.md)
 - Profiles, the active profile, the PIN, the child catalog scope, the holder's read-only view: [PROFILES.md](PROFILES.md)
 - Staff roles, invites, staff sessions, sensitive actions, admin endpoints: [STAFF.md](STAFF.md)
 

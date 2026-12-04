@@ -17,8 +17,8 @@ The decisions behind these rules are in ADR-007 and ADR-009 (`docs/adr/`), and t
 
 - `src/data/db/client.ts` is the only client: `postgres(env.DATABASE_URL, { prepare: false })` passed to `drizzle({ client, schema })`.
   - `DATABASE_URL` is Supabase's transaction pooler, which rejects prepared statements. That is why `prepare: false` is set.
-- `DATABASE_URL_DIRECT` is the session pooler (IPv4, port 5432), for drizzle-kit and backups only. App code imports `env.DATABASE_URL` alone.
-- The client is the only module-level state in `src/data`. An `AsyncLocalStorage` that only carries a mark inside one call, keeping nothing between requests, does not count as state, such as the invite's mark in `src/data/auth/emails.ts` (skill `auth-identity`, CONFIG.md, E-mail).
+- `DATABASE_URL_DIRECT` is the session pooler (IPv4, port 5432), for drizzle-kit, part 2 of the roles script (`scripts/db-roles.mts` reads it as the migrations role) and backups only. App code imports `env.DATABASE_URL` alone.
+- The client is the only module-level state in `src/data`. An `AsyncLocalStorage` that only carries a mark inside one call, keeping nothing between requests, does not count as state, such as the invite's mark in `src/data/auth/emails.ts` (skill `auth-identity`, EMAIL-LINKS.md, E-mail).
 
 ## Columns
 
@@ -39,17 +39,17 @@ The decisions behind these rules are in ADR-007 and ADR-009 (`docs/adr/`), and t
 ## Writes
 
 - **Transactions:** a multi-statement change runs in `db.transaction(async (tx) => ...)`, with every statement on `tx`.
-  - A thrown error rolls back; `tx.rollback()` aborts on purpose.
+  - A thrown error rolls back; `tx.rollback()` aborts on purpose (comes in R3: no code calls it yet).
   - E-mail, storage and HTTP calls happen after the commit, inside `after()` when the response should not wait for them.
 - **Idempotent by constraint:** enrollment and lesson completion upsert on their unique keys with `onConflictDoNothing({ target: [...] })` or `onConflictDoUpdate`. A double click or a retry then changes nothing (RNF-DAD-02).
 - **Read-then-write:** a write that depends on a read runs with that read in one transaction. What keeps the read true until the commit depends on what it reads:
-  - **Rows that exist,** such as course completion recalculated from lesson progress (RN-03): read them with `.for('update')`.
+  - **Rows that exist,** such as course completion recalculated from lesson progress (RN-03): read them with `.for('update')`, as `src/data/auth/users-without-holder-profile.ts` does since #25.
   - **A parent row that exists, whose child rows may be written meanwhile:** the update lock on the parent (`FOR UPDATE`) queues with the inserts of the child tables, because a foreign key takes a shared key lock (`FOR KEY SHARE`) on the parent row. The child's absence is still read in a later statement, which sees what the insert committed. One statement that checks the child's absence and deletes the parent takes its snapshot of the database before it waits for the lock; as the parent was only locked, not changed, it is not read again, and the statement deletes the parent with the child just written. Example: the cleanup of the accounts without the holder's profile (A2.14) locks the accounts, then deletes them in the next statement. Test: `src/data/auth/users-without-holder-profile.db.test.ts`, "keeps one that gains the holder's profile while the cleanup runs", which goes red with the single statement in its place.
   - **That a row does not exist yet:** a row lock holds nothing, so two transactions both read none and both write. The transaction first takes an advisory lock of its own, `pg_advisory_xact_lock(hashtextextended(<key>, 0))`, and then reads, in a later statement: in read committed, Postgres's default, that read sees what the previous holder of the lock committed. The `xact` lock stays on one connection of the transaction pooler and ends with the commit or the rollback. The key names what must take turns, an operation, or an operation for one account or one day:
     - `first-admin-bootstrap`: every bootstrap of the first admin (A4.21). Test: `src/data/auth/first-admin.db.test.ts`, "two bootstraps at once, on a database without an admin (A4.21)".
     - `acceptance:<userId>`: the password definitions of one account, which record the acceptance. Test: `src/data/auth/password-definition.db.test.ts`, "sent twice at once > with the acceptance, records it once, and sets the password once".
     - `security-log-daily-cap:<day>`: the security log's overflow rows of a day that had none at the first read (A5.14), in `src/data/audit/security-events.ts`.
-- **Deletion:** courses, modules and lessons are archived (`archived_at`); personal data is deleted for real (RN-15).
+- **Deletion:** courses, modules and lessons are archived (`archived_at`; comes in R3: no table has the column yet); personal data is deleted for real (RN-15).
 
 ## Failures that carry values
 
@@ -63,7 +63,7 @@ Follow [MIGRATIONS.md](MIGRATIONS.md) for every schema change. Each migration ex
 
 - Data functions run against a real Postgres 17: the CI service container, or Docker locally. Drizzle is never mocked.
 - The tests that hit the database run in their own Vitest project with `fileParallelism: false`, which applies per project. The domain and lint projects use no database and may run alongside it.
-- That project's `globalSetup` runs part 1 of the roles script (with the container's superuser), the migrations and part 2, the same scripts as production. They are tested on every run, and the migrations run once per run.
+- That project's `globalSetup` runs part 1 of the roles script (with the container's superuser), the migrations and part 2, the same scripts as production. They are tested on every run. The migrations run once there and again in two tests of `src/data/db/roles.db.test.ts`, which run part 1, the migrations and part 2 over the same database: "run again with the migrations, in the same order, changes nothing" and "part 2 gives the application role the rows of tables that existed before it ran".
 - The tests use their own database in the same container, apart from the development one. Its URL is fixed in the test config with the container's fictitious credentials, and is the same in CI, so there is no test env file.
 - The code under test connects as the app role, so the refusals are real. Cleanup between files uses the migrations role, because the app role cannot delete audit rows. Each file truncates the `app` tables it uses, the rate-limit table included.
 - Each test uses its own simulated IP, from a helper over the ranges reserved for documentation (RFC 5737), which are valid in `inet`. Rate-limit and lockout tests control the IP on purpose.
