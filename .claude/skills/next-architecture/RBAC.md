@@ -28,7 +28,7 @@ Capabilities are `resource:action` strings (`course:edit`, `lesson:read`, `progr
 - A role read from a stateless cookie is optimistic. Destructive and admin actions reread the role from the database, so revocation takes effect.
 - Public catalog DTOs carry no protected URLs (video, files). Protected content comes from a separate data function behind `<Suspense>` that checks the session.
 - Static and media files (video, PDFs) need their own access control at the storage or video provider. Flag it with `NEEDS-DECISION:` when a ticket serves them.
-- A missing permission on a resource the user should not know about returns `notFound()`; one they know exists returns a forbidden result. The project's ADR picks which applies where.
+- A missing permission on a resource the user should not know about returns `notFound()`; one they know exists returns a forbidden result. The project's decision picks which applies where (an ADR, or the requirements when the rule is easy to reverse).
 - Log denials in a parseable format, without personal data.
 
 ## Tests
