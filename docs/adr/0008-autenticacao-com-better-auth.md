@@ -20,7 +20,7 @@ A [ADR-0003](0003-autenticacao-gerenciada.md) previa autenticação gerenciada. 
 
 ## Consequências
 
-- As correções de segurança ficam conosco: versões fixadas, Renovate e acompanhamento dos avisos. Em 2026 saíram correções de bypass do cache de sessão e de lockout do 2FA.
+- As correções de segurança ficam conosco: versões fixadas, Dependabot e acompanhamento dos avisos (atualizado em 05/12/2026 pela #59, B6.3: Dependabot no lugar do Renovate). Em 2026 saíram correções de bypass do cache de sessão e de lockout do 2FA.
 - Os nomes das tabelas do Better Auth diferem dos do documento: `user` é a Conta, e `account` é a Identidade de login. O glossário registra o mapeamento, para que ninguém confunda os dois.
 - O rate limit guarda os contadores no banco, porque o padrão em memória não serve em funções serverless.
 - "Lembrar de mim" (RF-AUT-03) é uma sessão com expiração mais longa; "Sair de todos os dispositivos" (RF-AUT-12) revoga as sessões da conta.

@@ -10,7 +10,7 @@ The decisions behind these rules are in ADR-007 and ADR-009 (`docs/adr/`), and t
 ## Plain Postgres
 
 - Every table, enum and index lives in the `app` schema. Declare `export const app = pgSchema('app')`, then `app.table(...)` and `app.enum(...)`. Better Auth's tables are generated into the same schema (skill `auth-identity`).
-- The database is plain Postgres reached only by this app. Access control is enforced in `src/data`, with no RLS policies. The database adds a second barrier through three roles (app, migrations and read-only), which the roles script sets up after the migrations, not the schema (see [MIGRATIONS.md](MIGRATIONS.md)). Supabase is a host only: its client libraries, Auth, Storage, Realtime and Data API stay out of the code.
+- The database is plain Postgres reached only by this app. Access control is enforced in `src/data`, with no RLS policies. The database adds a second barrier through three roles (app, migrations and read-only), which the roles script sets up after the migrations, not the schema (see [MIGRATIONS.md](MIGRATIONS.md)). The read-only role's reach is superseded by #59 (B4.12); see the Unverified section at the end of this file. Until that ticket merges, the ticket wins over this bullet. Supabase is a host only: its client libraries, Auth, Storage, Realtime and Data API stay out of the code.
 - Extensions live in the `extensions` schema, created by the first custom migration. Test: "install pg_trgm in the extensions schema" in `src/data/db/migrations.db.test.ts`. Reference them schema-qualified, so no query depends on the connection's search path.
 
 ## Connections
@@ -81,3 +81,9 @@ No code or test backs these rules yet: the catalog arrives in R3, and no `course
 - **Derived columns** (`content_format`, totals, `search_text`): each comes from one pure function in `src/domain`, and every write path that changes an input calls it.
 - **References, never URLs:** files are referenced through `media_objects.id` and videos through `videos.id`. URLs are generated at read time.
 - **Search:** normalize the term with the same `normalizeSearchText` that writes `courses.search_text`, escape `%` and `_`, then use `ilike`, which the GIN trigram index serves.
+
+## Unverified: decided in #59, not in the code yet
+
+No code or test backs this rule yet: spec #59 decided it (B4.12), and the ticket of the daily job brings it into the code. It replaces the read-only role's reach above (A1.3 of spec #3) once that ticket merges; until then the ticket wins over this section.
+
+- **The read-only role also reads `job_runs`**, besides the security log and the audit log. Only the daily job writes `job_runs`, and `audit` owns the table. The check of the roles after part 2 covers this read (B3.5).

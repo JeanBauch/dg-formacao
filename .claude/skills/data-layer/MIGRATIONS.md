@@ -22,7 +22,7 @@ Applied migrations are immutable: a mistake is fixed with a new migration. CI mi
 
 ## Database roles
 
-The database has three roles: the app role (what the application connects as), the migrations role (what runs the migrations and part 2 below) and a read-only role (investigations by SQL, limited to the security and audit tables). The permissions come from a roles script, not from the schema, in two parts. Running the script again changes nothing.
+The database has three roles: the app role (what the application connects as), the migrations role (what runs the migrations and part 2 below) and a read-only role (investigations by SQL, limited to the security and audit tables; superseded by #59 (B4.12), see the Unverified section of [SKILL.md](SKILL.md): until that ticket merges, the ticket wins over this sentence). The permissions come from a roles script, not from the schema, in two parts. Running the script again changes nothing.
 
 - **Part 1**, with the administrator credential, before the migrations: creates the three roles with the passwords from the environment variables and gives the migrations role the right to create the schemas.
 - **Part 2**, with the migrations role, **after every migration**: grants usage on the schemas, `GRANT`s on the tables that already exist (`ON ALL TABLES IN SCHEMA app`), sets the app role's default privileges (`ALTER DEFAULT PRIVILEGES`, which apply only to objects created later) and applies the per-table exceptions.

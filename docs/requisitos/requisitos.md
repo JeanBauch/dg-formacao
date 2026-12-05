@@ -1,6 +1,6 @@
-# DG Formação (Plataforma de Cursos Evangélicos) — Requisitos v2.7
+# DG Formação (Plataforma de Cursos Evangélicos) — Requisitos v2.8
 
-Versão 2.7 · 01/12/2026 · Rascunho para validação · Evolui a v2.6 com a ressalva de que, numa página, o “não encontrado” e o “proibido” decididos pela sessão, pelo papel ou pela posse respondem 200, porque com Cache Components o status fica fixo quando o shell começa a resposta, e com o resultado do U12, a limpeza das linhas vencidas do rate limit pelo Better Auth: seção 1.9. Os desvios da v2.6 (seção 1.8, a ressalva do “não encontrado” e o nome do grupo de rotas do backoffice, `(restricted)`), os da v2.5 (seção 1.7) e as decisões da v2.4 (descoberta F1 e desenho do sistema F4, ADRs em `docs/adr/`, glossário em `GLOSSARY.md`) continuam valendo. O caminho deste documento é fixo (`docs/requisitos/requisitos.md`); a versão fica aqui no cabeçalho
+Versão 2.8 · 05/12/2026 · Rascunho para validação · Evolui a v2.7 com o que a spec R0-B (operação e cadeia de suprimentos, #59) decidiu diferente dos documentos do projeto: `job_runs` só do job diário, o inventário de cotas e o gatilho do egress dos dumps, a espera de 30 dias e a pausa do time na Vercel Hobby, o CI e a restauração, o Dependabot no lugar do Renovate e o bloqueio de login com a resposta de uma senha errada: seção 1.10. Os desvios da v2.7 (seção 1.9, a ressalva do “não encontrado” e do “proibido” com resposta 200 e a limpeza do `rate_limits` pelo Better Auth), os da v2.6 (seção 1.8, a ressalva do “não encontrado” e o nome do grupo de rotas do backoffice, `(restricted)`), os da v2.5 (seção 1.7) e as decisões da v2.4 (descoberta F1 e desenho do sistema F4, ADRs em `docs/adr/`, glossário em `GLOSSARY.md`) continuam valendo. O caminho deste documento é fixo (`docs/requisitos/requisitos.md`); a versão fica aqui no cabeçalho
 
 ## 1. Controle do documento
 
@@ -36,7 +36,7 @@ Versão 2.7 · 01/12/2026 · Rascunho para validação · Evolui a v2.6 com a re
 **Novos na v2.3:**
 
 1. **ECA Digital regulamentado (seção 7.1).** Segundo resumos de escritórios de advocacia (o texto do decreto ainda não foi lido), o Decreto 12.880/2026 regulamentou a Lei 15.211/2025. Ele veda a mera autodeclaração como verificação de idade e dispensa a aferição de idade em serviços com controle editorial que oferecem conta infantil com conteúdo adequado e supervisão parental com sistema de bloqueio. Sem o PIN do titular (RF-PRF-11) não há bloqueio, por isso o PIN entra no MVP (DP-13, decidido em 17/11/2026). O enquadramento na dispensa ainda precisa ser confirmado pelo jurídico.
-2. **Planos gratuitos têm teto rígido (seção 9.13).** Quando uma cota estoura, a Vercel Hobby em geral suspende o recurso por 30 dias, e o Supabase Free dá um único período de carência antes de restringir o projeto. Acompanhar a capacidade dos provedores passa a ser requisito (RNF-CAP).
+2. **Planos gratuitos têm teto rígido (seção 9.13).** Quando uma cota estoura, a Vercel Hobby impõe uma espera de 30 dias, e o time pode ser pausado, com 503 em todos os deploys e sem volta automática; a saída documentada é transferir os projetos para um time Pro ([uso justo](https://vercel.com/docs/limits/fair-use-guidelines) e [preços do Fluid compute](https://vercel.com/docs/functions/usage-and-pricing)). O Supabase Free dá um único período de carência antes de restringir o projeto. Acompanhar a capacidade dos provedores passa a ser requisito (RNF-CAP).
 3. **CSP com nonce é incompatível com o shell estático** do Next.js 16.4: na prática, exige desligar `cacheComponents` e `partialPrefetching`, o que obriga todas as páginas a renderizar a cada visita (issue #89754 do Next.js, aberta). A ADR-010 adota CSP sem nonce, com defesas contra XSS reforçadas (RNF-SEG-12).
 4. **O Google aposentou o resultado rico de cursos** (Course Info) em junho de 2025. A RF-CUR-06 mantém os dados estruturados, sem prometer resultado rico.
 5. **Carga revisada (P-01):** de 10 mil contas e 500 simultâneos para cerca de 1.000 contas e 50 simultâneos. Nenhuma funcionalidade saiu do MVP; mudaram as metas e a forma de atendê-las (seção 1.5).
@@ -144,6 +144,29 @@ A v2.7 traz para este documento o que o #24 e o #25 mostraram diferente da v2.6.
 | --- | --- | --- |
 | Numa página, o “não encontrado” e o “proibido” decididos pela sessão, pelo papel ou pela posse respondem 200. O “não encontrado” responde com a página de não encontrado e o `noindex`; o “proibido” responde com a recusa na página, sem o formulário nem os dados que ele guarda. O motivo é o mesmo da v2.6: com Cache Components o status fica fixo quando o shell começa a resposta. Route Handlers e Server Actions seguem a tabela de respostas de recusa. Vale para o instrutor que abre a página do convite (A4.6): a página responde 200 com a recusa, a Server Action do convite continua respondendo “proibido”, e o registro de segurança grava 403 (decisão de 01/12/2026) | Seções 4 e 9.12.3 | Aceito |
 | O Better Auth 1.7.15 apaga as linhas vencidas do `rate_limits`, mas só de passagem: num único `deleteMany`, das linhas mais velhas que a maior janela das suas regras, quando uma requisição renova o próprio contador vencido, em segundo plano e com a falha só no log. Sem esse tráfego nada é apagado, e a limpeza do job diário (A2.21) fica como a garantia | Seções 9.12.3 e 9.12.6 | Confirmado em parte (U12) |
+
+### 1.10 Alterações da v2.8
+
+A v2.8 traz para este documento o que a spec R0-B (#59) decidiu diferente da v2.7 e o que ela muda da spec A (#3, fechada, que não é editada). As mesmas decisões também ajustam o `GLOSSARY.md` (os termos **Job diário** e **Bloqueio de login**, a **Suspensão**, o **Registro de segurança** e o **Relatório de capacidade**), os ADR-0008 e ADR-0009 (com anotação datada), as skills `auth-identity` e `data-layer` (numa seção “Unverified”, até os tickets entrarem no código), o `CLAUDE.md` e `docs/agents/`. Os IDs continuam sem renumeração. As linhas marcadas “a implementar” ainda não estão no código: cada uma vira realidade com o ticket do F5 que a implementa.
+
+| Mudança | Requisitos afetados | Status |
+| --- | --- | --- |
+| `job_runs` é gravada só pelo job diário, e os detalhes trazem as linhas apagadas por limpeza, o tamanho do banco e o passo que falhou. Todo job pinga o próprio heartbeat. A tabela pertence ao módulo `audit`, e o papel só de leitura também a lê (A1.3 da spec A) | Seções 9.5, 9.12.1 e 9.12.6 | Aceito na spec B (#59); a implementar |
+| O relatório de capacidade não grava em `job_runs`. A idade do backup é coberta pelo heartbeat do backup, que espera um ping a cada 24 h, com 2 h de carência, no lugar da conferência de 26 h | Seção 9.13 (itens 3 e 5) e RNF-CAP-04 | Aceito na spec B (#59); a implementar |
+| Inventário de cotas: Resend pelos cabeçalhos de cota; Sentry com 5 mil; Axiom por consulta (10 GB-hora), campos (256), armazenamento (25 GB) e contagem de datasets e monitores (3 e 3); Better Stack com 10 somados; banco pela média diária do ciclo; egress de 5 GB sem cache por ciclo | Seção 9.13 (inventário) e seção 14 (fonte do Resend) | Aceito na spec B (#59); a implementar |
+| Gatilho novo: o egress estimado dos dumps do ciclo acima de 2,5 GB, contando os backups anteriores a migrations, leva ao backup incremental das tabelas de registro. O relatório estima esse egress, no lugar de somar o tamanho dos dumps do mês | Seções 9.12.11 e 9.13 (gatilhos) | Aceito na spec B (#59); a implementar |
+| Na Vercel Hobby, ao exceder uma cota há espera de 30 dias, e o time pode ser pausado, com 503 em todos os deploys e sem volta automática. A saída documentada é transferir os projetos para um time Pro. A decisão entre manter o Hobby e ir para o Pro fica para o plano de lançamento da R5 | Seções 1.2 (alerta 2), 9.13 (abertura), 11 e 14 | Aceito na spec B (#59); correção do documento |
+| CI e deploy: a parte 2 do script de papéis roda depois de toda migration, no staging e na produção, e as migrations passam pelo pooler em modo sessão com o papel próprio. O PR sem secrets pula o passo do staging. Depois do deploy, entra a conferência dos papéis (B3.3), e os fluxos sintéticos completos vão para a R2. O passo do staging confere a divergência das migrations e manda ao workflow manual de recriar o staging. Cada banco tem o seu grupo de concorrência | Seção 9.12.9 | Aceito na spec B (#59); a implementar |
+| Restauração na ordem da B2.4, que o ensaio confirma, e um par de chaves `age` por ambiente | Seção 9.12.11 | Aceito na spec B (#59); a implementar |
+| A região do Axiom é a registrada na criação da conta, que não muda depois | Seção 9.12.10 | Aceito na spec B (#59); correção do documento |
+| A opção “Automatically expose new tables” está nas configurações da Data API e é desligada antes da primeira migration, e não na criação do projeto | Seções 9.10 (ADR-009, item 3) e 10.4 (V2) | Aceito na spec B (#59); correção do documento |
+| O Dependabot, com o cooldown, as atualizações de segurança e a revisão da B6.10, no lugar do Renovate | RNF-SEG-06, seção 9.9 e seção 11 (falha no Better Auth) | Aceito na spec B (#59); a implementar |
+| A conta em bloqueio de login responde com o mesmo erro de uma senha errada (`INVALID_EMAIL_OR_PASSWORD`, 401), no lugar do 429 com texto próprio da A2.16 da spec A, e o titular recebe um aviso por e-mail por sequência de falhas, dentro do orçamento diário | RF-AUT-05 e seção 9.12.3 | Aceito na spec B (#59); a implementar |
+| Durante o bloqueio de login, um hash descartado no lugar da verificação da senha: zero verificações e um hash por tentativa, no lugar da NF-7 da spec A | RF-AUT-05 e seção 9.12.3 | Aceito na spec B (#59); a implementar |
+| A tentativa durante o bloqueio de login grava `sign_in_failed` com o motivo novo `sign_in_locked`, no lugar da A5.1 e da A5.13 da spec A, que não gravavam evento | RNF-SEG-15 | Aceito na spec B (#59); a implementar |
+| O termo é “bloqueio de login”, o do glossário: “bloqueio progressivo por tentativas falhas” e “bloqueio progressivo no login” viram “bloqueio de login progressivo”, e “bloqueio por rate limit” vira “recusa por rate limit (429)” | RF-AUT-05, RNF-SEG-15 e seções 9.12.3 e 10.4 (verificação 8) | Aceito na spec B (#59); correção do documento |
+| A lista de eventos do registro de segurança ganha o início do bloqueio de login (`account_locked`, que existe no código desde a A5.1; a RNF-SEG-15 nunca o listou) | RNF-SEG-15 | Aceito na spec B (#59); correção do documento |
+| A lista de eventos do registro de segurança ganha as tentativas durante o bloqueio de login (`sign_in_failed` com o motivo novo `sign_in_locked`) | RNF-SEG-15 | Aceito na spec B (#59); a implementar |
 
 ## 2. Visão, escopo e premissas
 
@@ -253,7 +276,7 @@ Prioridades: **MVP**, **Pós-MVP** (até cerca de 6 meses) e **Futuro** (até 24
 | RF-AUT-02 | Verificação de e-mail por link com expiração. Obrigatória antes de criar perfil infantil. A redefinição de senha não a exige e, ao ser concluída pelo link, marca o e-mail como verificado (o convite de equipe depende disso) | MVP |
 | RF-AUT-03 | Login por e-mail e senha, com mostrar senha e “Lembrar de mim” (sessão prolongada), sessão com expiração e logout | MVP |
 | RF-AUT-04 | Esqueci minha senha: link de uso único, expiração curta (30 min), resposta idêntica exista ou não a conta, com rate limit | MVP |
-| RF-AUT-05 | Política mínima de senha e bloqueio progressivo por tentativas falhas | MVP |
+| RF-AUT-05 | Política mínima de senha e bloqueio de login progressivo | MVP |
 | RF-AUT-06 | Conteúdo didático exige login; home, catálogo, página do curso e páginas institucionais são públicos. As rotas de aula e de conta são protegidas no servidor (no protótipo nenhuma rota é protegida) | MVP |
 | RF-AUT-07 | Após o login, retornar ao conteúdo originalmente solicitado | MVP |
 | RF-AUT-08 | Contas de equipe criadas por convite do admin; o primeiro admin nasce pelo comando de bootstrap, com a mesma escrita do convite. O MFA (TOTP) para contas de equipe saiu do MVP na v2.3 por custo de implementação; no lugar, valem as proteções da seção 9.12.3 (senha mais forte, sessão curta e confirmação de senha em ações sensíveis). O convite cria sempre uma conta nova, e conta de equipe não tem perfil infantil (seção 4, v2.4) | MVP (convite); Pós-MVP (MFA) |
@@ -522,7 +545,7 @@ Coleta first-party, sem SDK de publicidade, com eventos de schema versionado e i
 | RNF-SEG-03 | Rate limiting em login, reset, cadastro, busca e escrita de progresso: o do Better Auth com armazenamento no banco e, nas demais rotas, contador no banco. Nunca em memória, que não vale entre instâncias |
 | RNF-SEG-04 | Upload validado por tipo real, tamanho e nome; URLs assinadas com TTL curto (5 a 15 min) |
 | RNF-SEG-05 | Segredos nas variáveis de ambiente cifradas da hospedagem e nos secrets do GitHub Actions, com cópia mestra num gerenciador de senhas do responsável técnico (DP-26); nunca no repositório. Menor privilégio no banco (papel da aplicação sem DDL, papel separado para migrations, papel só de leitura para o relatório de capacidade) e no storage (uma chave por bucket; a do bucket de backups não lê os buckets de conteúdo) |
-| RNF-SEG-06 | Varredura de dependências (`pnpm audit` e Renovate) e de segredos (gitleaks) no CI, com atualização regular. Versões do Better Auth fixadas e atualizadas a cada correção de segurança |
+| RNF-SEG-06 | Varredura de dependências (`pnpm audit` e Dependabot, com cooldown e atualizações de segurança; o usuário revisa os PRs do Dependabot, `docs/agents/dependabot.md`) e de segredos (gitleaks) no CI, com atualização regular. Versões do Better Auth fixadas e atualizadas a cada correção de segurança |
 | RNF-SEG-07 | Autorização verificada no servidor em toda rota (papéis e posse do perfil): um titular nunca acessa perfis de outra conta |
 | RNF-SEG-08 | Revisão de segurança antes do lançamento: checklist do OWASP ASVS (RNF-SEG-01), revisão de segurança do código, varredura OWASP ZAP baseline no CI e testes de autorização com três usuários (dono, outro usuário do mesmo papel e anônimo). O teste de invasão feito por terceiro volta quando houver orçamento ou dados mais sensíveis (por exemplo, pagamentos) |
 | RNF-SEG-09 | Sessão por cookie httpOnly, Secure e SameSite; nenhum token em localStorage. O protótipo usa localStorage (ibav:session) só para simular o login |
@@ -531,7 +554,7 @@ Coleta first-party, sem SDK de publicidade, com eventos de schema versionado e i
 | RNF-SEG-12 | **Defesas contra XSS além da CSP:** `dangerouslySetInnerHTML` proibido (erro de lint); textos ricos (descrição do curso, “O que você vai aprender”) em Markdown restrito, renderizado por componentes React, sem HTML cru; links aceitos só com `https:` ou caminho relativo; nenhum script de terceiros (RPV-15) |
 | RNF-SEG-13 | **Código e repositório público** (DP-24): ruleset na `main` (PR obrigatório, CI verde, sem force push); varredura de segredos com bloqueio no push, mais gitleaks no CI; CodeQL em todo PR; Dependabot; relato privado de vulnerabilidades (`SECURITY.md`). Workflows com `permissions` mínimas, actions fixadas por SHA e sem `pull_request_target`. Logs e resumos de job nunca imprimem dados pessoais nem segredos, e issues e PRs não descrevem vulnerabilidades ainda abertas |
 | RNF-SEG-14 | **Dados:** conexões ao banco só com TLS; dados reais de produção nunca vão para desenvolvimento, CI ou staging (RNF-QUA-02), nem para cópias locais fora do runbook de restauração; as chaves de cifra (backups, HMAC do analytics, segredo do Better Auth) são separadas entre si e ficam fora do banco e do repositório |
-| RNF-SEG-15 | **Registro de segurança** (v2.4). Uma tabela própria no Postgres (`security_events`) guarda, para investigar incidentes e ataques: login com sucesso e com falha, pedido e conclusão de reset de senha, bloqueio por rate limit, bloqueio do PIN, login de conta de equipe e recusas de autorização vindas de sessão autenticada (seção 4). Cada linha tem horário, evento, conta (se houver), IP completo e user agent. Todo evento é agregado por minuto: uma linha por evento, conta, faixa de IP, rota e minuto, com contador e primeiro e último horário. Há um teto diário de linhas novas, com transbordo sem IP, para que um ataque não esgote a cota do banco. No pior caso, o registro ocupa cerca de 100 MB em 6 meses. O IP completo permite bloquear um atacante no firewall da Vercel ou da Cloudflare; um hash só permitiria correlacionar. É o único lugar que guarda o IP: a sessão, os logs da aplicação e a interface não o têm. Ninguém o lê pela interface; numa investigação, o responsável técnico consulta por SQL, com um papel só de leitura. Retenção de 6 meses, apagada pelo job diário, a confirmar pelo jurídico (DP-11); os eventos de uma conta excluída seguem o mesmo prazo. Entra no RIPD (RPV-11) |
+| RNF-SEG-15 | **Registro de segurança** (v2.4). Uma tabela própria no Postgres (`security_events`) guarda, para investigar incidentes e ataques: login com sucesso e com falha, pedido e conclusão de reset de senha, recusa por rate limit (429), início do bloqueio de login (`account_locked`) e as tentativas durante ele (`sign_in_failed` com o motivo `sign_in_locked`), bloqueio do PIN, login de conta de equipe e recusas de autorização vindas de sessão autenticada (seção 4). Cada linha tem horário, evento, conta (se houver), IP completo e user agent. Todo evento é agregado por minuto: uma linha por evento, conta, faixa de IP, rota e minuto, com contador e primeiro e último horário. Há um teto diário de linhas novas, com transbordo sem IP, para que um ataque não esgote a cota do banco. No pior caso, o registro ocupa cerca de 100 MB em 6 meses. O IP completo permite bloquear um atacante no firewall da Vercel ou da Cloudflare; um hash só permitiria correlacionar. É o único lugar que guarda o IP: a sessão, os logs da aplicação e a interface não o têm. Ninguém o lê pela interface; numa investigação, o responsável técnico consulta por SQL, com um papel só de leitura. Retenção de 6 meses, apagada pelo job diário, a confirmar pelo jurídico (DP-11); os eventos de uma conta excluída seguem o mesmo prazo. Entra no RIPD (RPV-11) |
 
 ### 8.6 Acessibilidade e usabilidade
 
@@ -572,7 +595,7 @@ Os planos gratuitos param o serviço quando uma cota estoura (alerta 1.2). Estes
 | RNF-CAP-01 | **Inventário de cotas** versionado no repositório (`ops/capacity.json`): para cada provedor e métrica, o limite do plano atual, a unidade, a janela (dia, mês do ciclo ou últimos 30 dias), o nível de aviso (70%) e o crítico (90%), como é medida e qual é o upgrade. Trocar de plano é atualizar esse arquivo |
 | RNF-CAP-02 | **Relatório de capacidade diário e automático:** coleta o uso de cada métrica por API ou SQL, calcula o percentual e a projeção para o fim da janela e publica a tabela no resumo do job |
 | RNF-CAP-03 | **Alerta antes do teto:** métrica acima de 70%, ou com projeção acima de 100% no fim da janela, abre ou atualiza uma issue com o rótulo `capacity` no GitHub. Acima de 90%, a issue vira crítica e o upgrade é feito no mesmo dia. A issue fecha sozinha quando a métrica volta abaixo do aviso |
-| RNF-CAP-04 | **O relatório vigia também a operação:** idade do último backup (crítico acima de 26 h) e a própria execução, por heartbeat no Better Stack. Se o job parar de rodar, o alerta chega do mesmo jeito |
+| RNF-CAP-04 | **O relatório vigia também a operação:** idade do último backup, coberta pelo heartbeat do backup (um ping a cada 24 h, com 2 h de carência), e a própria execução, por heartbeat no Better Stack. Se o job parar de rodar, o alerta chega do mesmo jeito |
 | RNF-CAP-05 | **Revisão mensal:** no dia 1 de cada mês, uma issue traz o relatório do mês e a lista das métricas sem API, conferidas à mão no painel do provedor |
 | RNF-CAP-06 | **Runbook por gatilho de upgrade**, com o passo a passo, o custo e o efeito esperado (seção 9.13) |
 
@@ -736,7 +759,7 @@ analytics_events(id, name, schema_version, profile_hash, course_id NULL, lesson_
                                                         -- brutos por 90 dias; profile_hash = HMAC do profile_id (RPV-09)
 analytics_daily(day, name, course_id NULL, count)       -- resumo diário, mantido (RNF-DAD-05)
 search_misses(day, term_normalized, count)              -- buscas sem resultado, sem vínculo ao perfil (RF-CAT-10)
-job_runs(job, started_at, finished_at, status, details jsonb)   -- job diário, backups, relatório de capacidade
+job_runs(job, started_at, finished_at, status, details jsonb)   -- só o job diário grava; details: linhas apagadas por limpeza, tamanho do banco, passo que falhou
 security_events(id, at, last_at, event, account_id NULL, ip inet NULL, user_agent varchar(256), route,
                 details jsonb, count, dedupe_key UNIQUE)
                                                         -- registro de segurança, único lugar com IP; 6 meses
@@ -849,7 +872,7 @@ Na v2.3, “API-first” vira **casos de uso primeiro**. A interface do sistema 
 **Decisão:** A.
 
 **Consequências.**
-- As correções de segurança ficam conosco: versões fixadas, Renovate e acompanhamento dos avisos. Em 2026 saíram correções de bypass do cache de sessão e de lockout do 2FA.
+- As correções de segurança ficam conosco: versões fixadas, Dependabot e acompanhamento dos avisos (atualizado em 05/12/2026 pela #59, B6.3: Dependabot no lugar do Renovate). Em 2026 saíram correções de bypass do cache de sessão e de lockout do 2FA.
 - Os nomes das tabelas do Better Auth diferem dos do documento (`user` é a Conta; `account` é a Identidade de login). O glossário registra o mapeamento, para que ninguém confunda os dois.
 - Rate limit com armazenamento no banco: o padrão em memória não serve em funções serverless.
 - “Lembrar de mim” (RF-AUT-03) é uma sessão com expiração mais longa; “Sair de todos os dispositivos” (RF-AUT-12) revoga as sessões da conta.
@@ -867,7 +890,7 @@ Na v2.3, “API-first” vira **casos de uso primeiro**. A interface do sistema 
 
 1. **Provedores atrás de interfaces** em `src/infra/<capacidade>/`: `storage`, `mailer`, `video`, `telemetry` e `scheduler`. A camada `src/data` chama `src/infra`; `src/domain` não conhece provedor.
 2. **Fronteira verificada por lint:** uma regra `no-restricted-imports` só permite `@vercel/*`, `@supabase/*`, `resend`, `@aws-sdk/*` e `@mux/*` dentro de `src/infra/**` e proíbe `next/*` em `src/domain/**`. Ela roda no CI, então um import indevido quebra o PR, e não a migração.
-3. **Postgres comum** (RNF-DAD-04): schema `app`; opção “Automatically expose new tables” desmarcada na criação do projeto; extensões criadas pela primeira migration no schema `extensions`, que existe no Supabase e é criado nos demais; `DATABASE_URL` pelo pooler em modo transação (aplicação) e `DATABASE_URL_DIRECT` pelo pooler em modo sessão (migrations e backup); CI com `postgres:17`, a mesma versão principal do Supabase. O registro de migrations aplicadas também fica no schema `app`: o backup só copia `app`, e um banco restaurado precisa saber quais migrations já rodaram.
+3. **Postgres comum** (RNF-DAD-04): schema `app`; opção “Automatically expose new tables” desligada nas configurações da Data API, antes da primeira migration (atualizado em 05/12/2026 pela #59, B1.4: a opção não fica na criação do projeto); extensões criadas pela primeira migration no schema `extensions`, que existe no Supabase e é criado nos demais; `DATABASE_URL` pelo pooler em modo transação (aplicação) e `DATABASE_URL_DIRECT` pelo pooler em modo sessão (migrations e backup); CI com `postgres:17`, a mesma versão principal do Supabase. O registro de migrations aplicadas também fica no schema `app`: o backup só copia `app`, e um banco restaurado precisa saber quais migrations já rodaram.
 4. **O banco guarda chaves, não URLs:** arquivos por `media_objects`, servidos por `/media/{id}`; vídeo por `provider` + `external_id` (RN-09). Trocar de storage é copiar os objetos e mudar variáveis de ambiente.
 5. **Só APIs públicas do Next:** `'use cache'`, `cacheLife`, `cacheTag`, `updateTag`, `revalidateTag` e `after()`. Sem `'use cache: remote'` e sem o `waitUntil` da Vercel no MVP.
 6. **Nenhum estado na memória do processo:** sessão, rate limit e contadores no banco.
@@ -934,7 +957,7 @@ Os sete módulos (`auth`, `catalog`, `learning`, `editorial`, `home`, `analytics
 | `catalog` | Taxonomia (`categories`, `audiences`, `tags`); no mais, só lê |
 | `learning` | `enrollments`, `lesson_progress` e `saved_courses` |
 | `analytics` | `analytics_events`, `analytics_daily`, `search_misses` e `course_stats` |
-| `audit` | `audit_log` e `security_events` |
+| `audit` | `audit_log`, `security_events` e `job_runs` (v2.8; só o job diário grava) |
 | `home` | Nada no MVP |
 
 #### 9.12.2 Renderização e cache
@@ -953,7 +976,7 @@ Os sete módulos (`auth`, `catalog`, `learning`, `editorial`, `home`, `analytics
   - senha de no mínimo 12 caracteres para instrutor e admin;
   - sessão de no máximo 12 h, sem “Lembrar de mim”;
   - confirmação da senha antes de ações sensíveis (convidar ou suspender conta, mudar papel, aprovar ou arquivar curso);
-  - rate limit e bloqueio progressivo no login (RF-AUT-05);
+  - rate limit e bloqueio de login progressivo (RF-AUT-05). Na conta em bloqueio de login, a resposta é a de uma senha errada (`INVALID_EMAIL_OR_PASSWORD`, 401), sem verificar a senha e com um hash descartado para igualar o tempo, e o titular recebe um aviso por e-mail por sequência de falhas, dentro do orçamento diário (v2.8);
   - audit log de toda ação do backoffice (RF-ADM-10).
 
   O MFA entra depois pelo plugin `twoFactor`, com uma migration e as telas de cadastro do autenticador.
@@ -993,7 +1016,7 @@ Os sete módulos (`auth`, `catalog`, `learning`, `editorial`, `home`, `analytics
 | Fluxos sintéticos | GitHub Actions | A cada 6 h e depois de cada deploy | RNF-OBS-07 |
 | Revisões periódicas | GitHub Actions | Dia 1 de cada mês e a cada trimestre | Issue da revisão mensal (RNF-CAP-05) e lembrete do teste de restauração (RNF-DIS-05) |
 
-Cada job grava uma linha em `job_runs` e pinga um heartbeat no Better Stack. Os agendamentos do GitHub podem atrasar e, em repositórios públicos, são desligados depois de 60 dias sem atividade; o heartbeat avisa nos dois casos.
+Só o job diário grava uma linha em `job_runs`, com os detalhes: as linhas que cada limpeza apagou, o tamanho do banco e o passo que falhou, se houver (v2.8). Todo job pinga o próprio heartbeat no Better Stack. Os agendamentos do GitHub podem atrasar e, em repositórios públicos, são desligados depois de 60 dias sem atividade; o heartbeat avisa nos dois casos.
 
 #### 9.12.7 E-mail
 
@@ -1019,8 +1042,8 @@ Cada job grava uma linha em `job_runs` e pinga um heartbeat no Better Stack. Os 
 | Staging | Segundo projeto do Supabase Free | Previews da Vercel, um por PR | Fictícios (RNF-QUA-02) |
 | Produção | Supabase Free (São Paulo) | Vercel, funções em gru1 | Reais |
 
-- **Em cada PR:** formatação, lint (com a fronteira da ADR-009 e a proibição de `dangerouslySetInnerHTML`), typecheck, testes unitários, build, E2E contra `next start`, teste dos cabeçalhos de segurança, OWASP ZAP baseline contra o mesmo servidor, CodeQL, gitleaks e `pnpm audit`. As migrations do PR são aplicadas ao staging; como só expandem o schema, não quebram os outros previews.
-- **Em push na `main`:** backup, migrations (`drizzle-kit migrate` com `DATABASE_URL_DIRECT`), deploy de produção pelo Vercel CLI e fluxos sintéticos, nessa ordem. Em paralelo, a imagem Docker standalone é gerada e passa por um smoke test (ADR-009). O deploy automático da integração com o Git fica só para os previews, para garantir que a migration rode antes do código novo.
+- **Em cada PR:** formatação, lint (com a fronteira da ADR-009 e a proibição de `dangerouslySetInnerHTML`), typecheck, testes unitários, build, E2E contra `next start`, teste dos cabeçalhos de segurança, OWASP ZAP baseline contra o mesmo servidor, CodeQL, gitleaks e `pnpm audit`. As migrations do PR são aplicadas ao staging, pelo pooler em modo sessão com o papel próprio, seguidas da parte 2 do script de papéis; como só expandem o schema, não quebram os outros previews. O PR sem secrets (de fork ou do Dependabot) pula o passo do staging sem falhar o CI. O passo do staging confere a divergência das migrations e, se ela existe, manda ao workflow manual de recriar o staging.
+- **Em push na `main`:** backup, migrations (`drizzle-kit migrate` com `DATABASE_URL_DIRECT`, pelo pooler em modo sessão com o papel próprio e certificado verificado), a parte 2 do script de papéis, deploy de produção pelo Vercel CLI e a conferência depois do deploy (o health check responde 200 com o commit novo, e a home responde 200), nessa ordem; os fluxos sintéticos completos vão para a R2. Cada banco tem o seu grupo de concorrência do GitHub Actions, com nome único no repositório e sem cancelar a execução em andamento. Em paralelo, a imagem Docker standalone é gerada e passa por um smoke test (ADR-009). O deploy automático da integração com o Git fica só para os previews, para garantir que a migration rode antes do código novo.
 
 #### 9.12.10 Operadores, regiões e dados pessoais (RPV-12)
 
@@ -1031,17 +1054,17 @@ Cada job grava uma linha em `job_runs` e pinga um heartbeat no Better Stack. Os 
 | Cloudflare R2 | Sem região no Brasil | Backups do banco, criptografados antes do envio; PDFs e áudios não são dados pessoais | Transferência internacional a avaliar pelo jurídico, mesmo com os dados cifrados |
 | Resend | EUA (metadados) | E-mail do destinatário | Conteúdo mínimo nos e-mails |
 | Sentry | UE | Erros, com remoção de dados pessoais | Região fixada na criação da organização |
-| Axiom | A confirmar na criação da conta | Logs sem dados pessoais (RNF-OBS-01) | — |
+| Axiom | Escolhida na criação da conta, sem troca depois, e registrada aqui pela B1.6 | Logs sem dados pessoais (RNF-OBS-01) | — |
 | Better Stack | — | Nenhum: só verifica URLs públicas | — |
 | GitHub | EUA | Código; backups em trânsito, já cifrados | — |
 | YouTube | — | IP e dados do navegador, só depois do clique | RPV-08 |
 
 #### 9.12.11 Backup e recuperação
 
-- **Backup:** um workflow do GitHub Actions roda `pg_dump --schema=app --no-owner --no-acl --format=custom` pelo pooler em modo sessão. A conexão direta do Supabase é só IPv6, e os runners do GitHub só têm IPv4. O arquivo é criptografado com a chave pública `age`; a chave privada fica fora do GitHub e dos provedores, no gerenciador de senhas do responsável técnico (DP-26). O envio vai para o bucket `backups`, que apaga arquivos com mais de 30 dias.
+- **Backup:** um workflow do GitHub Actions roda `pg_dump --schema=app --no-owner --no-acl --format=custom` pelo pooler em modo sessão. A conexão direta do Supabase é só IPv6, e os runners do GitHub só têm IPv4. O arquivo é criptografado com a chave pública `age` do ambiente: há um par de chaves por ambiente, o staging e a produção. A chave privada da produção fica fora do GitHub e dos provedores, no gerenciador de senhas do responsável técnico (DP-26); a do staging pode ficar com o agente, para o ensaio de restauração. O envio vai para o bucket `backups`, que apaga arquivos com mais de 30 dias.
 - **Antes de cada migration:** o pipeline de deploy roda o mesmo backup. Se ele falhar, nem a migration nem o deploy acontecem.
-- **Cota:** cada dump conta no tráfego de saída do Supabase; o relatório de capacidade soma o tamanho dos dumps do mês.
-- **Restauração** (runbook, RTO ≤ 4 h): criar um projeto novo ou um Postgres limpo, rodar a primeira migration (que cria o schema `extensions` e as extensões), `pg_restore --no-owner --no-acl`, apontar as variáveis de ambiente da Vercel para o novo banco e publicar de novo. O teste trimestral segue o mesmo runbook e registra o tempo gasto.
+- **Cota:** cada dump conta no tráfego de saída do Supabase; o relatório de capacidade estima o egress do ciclo causado pelos dumps (os noturnos e os anteriores a cada migration, sem compressão) e abre a issue do gatilho acima de 2,5 GB (seção 9.13).
+- **Restauração** (runbook, RTO ≤ 4 h): criar um projeto novo ou um Postgres limpo, rodar a parte 1 do script de papéis, criar o schema `extensions` e a extensão que a primeira migration espera, rodar `pg_restore --no-owner --no-acl` conectado como o papel de migrations (o diário das migrations fica no schema `app` e vem no dump, então rodar a primeira migration antes do `pg_restore` pode colidir com ele), rodar a parte 2 do script de papéis, apontar as variáveis de ambiente da Vercel para o novo banco e publicar de novo. O teste trimestral segue o mesmo runbook e registra o tempo gasto.
 
 #### 9.12.12 Repositório e cadeia de suprimentos (DP-24)
 
@@ -1059,7 +1082,7 @@ O ruleset é o que impede, no servidor, um push direto na `main` ou um merge com
 
 ### 9.13 Capacidade dos provedores e gatilhos de upgrade
 
-Os planos gratuitos param o serviço quando uma cota estoura: na Vercel Hobby, em geral, o recurso fica parado até completar 30 dias; no Supabase Free, há um único período de carência e depois o projeto é restringido. Por isso o upgrade precisa acontecer antes do teto, guiado pelos números abaixo (RNF-CAP).
+Os planos gratuitos param o serviço quando uma cota estoura: na Vercel Hobby, ao exceder, há uma espera de 30 dias, e o time pode ser pausado, com 503 em todos os deploys e sem volta automática (a saída documentada é transferir os projetos para um time Pro); no Supabase Free, há um único período de carência e depois o projeto é restringido. Por isso o upgrade precisa acontecer antes do teto, guiado pelos números abaixo (RNF-CAP).
 
 **Inventário de cotas** (a base do `ops/capacity.json`, RNF-CAP-01)
 
@@ -1070,23 +1093,23 @@ Os planos gratuitos param o serviço quando uma cota estoura: na Vercel Hobby, e
 | Vercel Hobby | Transferência de dados da CDN | 100 GB por mês | Idem |
 | Vercel Hobby | Requisições na CDN | 1 milhão por mês | Idem |
 | Vercel Hobby | Transformações de imagem | 5.000 por mês | Idem; deve ficar perto de zero (RNF-PER-07) |
-| Supabase Free | Tamanho do banco, por projeto | 500 MB | SQL: `pg_database_size()` e as maiores tabelas, com papel só de leitura |
-| Supabase Free | Tráfego de saída da organização (produção + staging) | 5 GB por mês | Sem API conhecida: painel do Supabase na revisão mensal. O relatório soma o tamanho dos dumps do mês como estimativa parcial |
+| Supabase Free | Tamanho do banco, por projeto | 500 MB | Média diária do tamanho no ciclo, pelos tamanhos que o job diário grava em `job_runs`, e o tamanho de cada tabela, com o papel só de leitura |
+| Supabase Free | Tráfego de saída da organização (produção + staging) | 5 GB sem cache, por ciclo de cobrança | Sem API conhecida: painel do Supabase na revisão mensal. O relatório estima o egress dos dumps do ciclo (gatilho abaixo) |
 | Cloudflare R2 | Armazenamento | 10 GB-mês | API GraphQL de analytics (`r2StorageAdaptiveGroups`) |
 | Cloudflare R2 | Operações classe A e classe B | 1 milhão e 10 milhões por mês | API GraphQL de analytics (`r2OperationsAdaptiveGroups`) |
-| Resend | E-mails por dia e por mês | 100 e 3.000 | `GET /usage` |
-| Sentry | Erros | Cerca de 5 mil por mês | API `stats_v2` da organização |
+| Resend | E-mails por dia e por mês | 100 e 3.000 | Cabeçalhos de cota das respostas da API (`x-resend-daily-quota` e `x-resend-monthly-quota`) |
+| Sentry | Erros | 5 mil por mês | API `stats_v2` da organização |
 | GitHub Actions | Minutos | Ilimitados nos runners padrão em repositório público (DP-24); 2.000 por mês se ficar privado | Não se aplica com o repositório público; se ficar privado, API de uso de billing da conta |
-| Axiom | Ingestão | 500 GB por mês, com 30 dias de retenção | Painel, na revisão mensal (a folga é muito grande) |
-| Better Stack | Monitores e heartbeats | 10 e 10 | Contagem fixa no inventário |
+| Axiom | Consulta, campos e armazenamento; datasets e monitores | 10 GB-hora de consulta por mês, 256 campos por dataset e 25 GB de armazenamento, com 30 dias de retenção; 3 datasets e 3 monitores | Consulta ao Axiom para a consulta, os campos e o armazenamento; contagem fixa de datasets e monitores no inventário |
+| Better Stack | Monitores e heartbeats | 10 somados | Contagem fixa no inventário |
 
 **Como o relatório funciona** (RNF-CAP-02 a 05)
 
 1. Um workflow diário do GitHub Actions roda `scripts/capacity-report.mjs`, em Node, com os tokens de leitura de cada provedor nos secrets do repositório. As permissões mínimas de cada token são confirmadas no R0.
 2. Para cada métrica do inventário, o script lê o uso e calcula o percentual da cota. Nas janelas de calendário (mês do ciclo, dia), calcula também a projeção linear para o fim da janela. Na Vercel Hobby, que não tem ciclo de cobrança, a janela é dos últimos 30 dias e vale o percentual atual.
-3. Publica a tabela no resumo do job e grava o resultado em `job_runs`.
+3. Publica a tabela no resumo do job. O relatório não grava em `job_runs`.
 4. Abre ou atualiza a issue `capacity: <provedor> <métrica>` quando o uso passa de 70% ou a projeção passa de 100%; marca a issue como crítica acima de 90%; fecha a issue quando o uso volta abaixo de 70%.
-5. Confere a idade do último backup (crítico acima de 26 h) e, no fim, pinga o heartbeat do Better Stack. Se o workflow deixar de rodar, o Better Stack alerta.
+5. No fim, pinga o próprio heartbeat no Better Stack. Se o workflow deixar de rodar, o Better Stack alerta. A idade do último backup não é lida no bucket: o heartbeat do backup a cobre (24 h, com 2 h de carência).
 6. No dia 1 de cada mês, abre a issue da revisão mensal com o relatório do mês e o checklist das métricas sem API (tráfego de saída do Supabase, Axiom, renovação do domínio).
 
 Para ver a capacidade a qualquer momento: a lista de issues com o rótulo `capacity` mostra o que está acima do aviso, e o resumo da última execução do workflow mostra a tabela completa.
@@ -1109,6 +1132,7 @@ Para ver a capacidade a qualquer momento: a lista de issues com o rótulo `capac
 | A Vercel contestar o uso no Hobby (DP-25) | Vercel Pro, ou a opção B da ADR-007 | US$ 20 ou R$ 35–70 por mês |
 | Tamanho do banco | Supabase Pro, ou migrar o banco (ADR-009). O upgrade de plano não troca a máquina: passar de Nano para Micro é um passo separado, com reinício de menos de 2 min | US$ 25 por mês |
 | Tráfego de saída do Supabase | Revisar consultas e cache; depois, Supabase Pro | US$ 25 por mês |
+| Egress estimado dos dumps do ciclo acima de 2,5 GB, contando os backups anteriores a migrations (v2.8) | Backup incremental das tabelas de registro | Sem custo de plano; o trabalho de implementar o backup incremental |
 | Perda máxima de 24 h deixar de ser aceitável (por exemplo, com pagamentos) | VPS com WAL-G (opção B) ou Supabase Pro com PITR | R$ 35–70 ou cerca de US$ 125 por mês |
 | E-mails (ou um lançamento marcado) | Plano pago do Resend ou Amazon SES | Cerca de US$ 20 por mês (confirmar), ou centavos no SES |
 | Latência p95 acima de 300 ms de forma sustentada | Revisar cache e consultas; depois, máquina maior no Supabase | A partir do Supabase Pro |
@@ -1168,13 +1192,13 @@ Aceitas na v2.4 (18/11/2026). Cada fatia vira uma especificação no harness de 
 **Verificações do R0.** Estes pontos do desenho dependem de fatos que só se confirmam ao criar as contas. Cada um vira um item do R0, e uma resposta negativa volta para este documento:
 
 1. A região gru1 está disponível para funções no plano Hobby.
-2. São Paulo está disponível no Supabase Free, e a opção “Automatically expose new tables” pode ser desmarcada na criação.
+2. São Paulo está disponível no Supabase Free, e a opção “Automatically expose new tables” está nas configurações da Data API e é desligada antes da primeira migration, e não na criação do projeto (v2.8).
 3. As tabelas do Better Auth funcionam no schema `app`; o plugin `admin` aceita mais de um papel por conta; o gancho `databaseHooks.session.create.before` deixa a sessão sem IP, e o rate limit continua ativo atrás da Vercel, lendo o IP do cliente no `x-forwarded-for` (v2.4).
 4. `vercel billing usage --json` funciona no Hobby com um token e mostra as métricas do inventário.
 5. As consultas GraphQL do R2 devolvem armazenamento e operações por bucket.
 6. O repositório público tem ativos: ruleset da `main` (PR obrigatório e CI verde), varredura de segredos com bloqueio no push, CodeQL, Dependabot e relato privado de vulnerabilidades (RNF-SEG-13).
 7. Backup e restauração funcionam de ponta a ponta, do Supabase para um Postgres limpo.
-8. Os ganchos do Better Auth capturam, para o registro de segurança, o login com falha e o bloqueio por rate limit (429), com o IP do cliente (RNF-SEG-15, v2.4).
+8. Os ganchos do Better Auth capturam, para o registro de segurança, o login com falha e a recusa por rate limit (429), com o IP do cliente (RNF-SEG-15, v2.4).
 
 ## 11. Riscos
 
@@ -1186,8 +1210,8 @@ Aceitas na v2.4 (18/11/2026). Cada fatia vira uma especificação no harness de 
 | YouTube como terceiro (cookies, sugestões ao final) | Exposição de dados e distração | Embed sem cookies, sob demanda, sem relacionados de outros canais; migração prevista (RN-09) |
 | Escopo do MVP maior que o planejado | Atraso | Entrega em fatias, corte claro do pós-MVP, observabilidade apoiada em serviços gerenciados |
 | Dependência do provedor de autenticação | Migração difícil, risco de região e custo | Resolvido na v2.3: Better Auth na própria aplicação, com os dados no nosso banco (ADR-008). Resta o risco de biblioteca (linha abaixo) |
-| Falha de segurança no Better Auth | Acesso indevido a contas | Versões fixadas, Renovate, acompanhamento dos avisos de segurança e testes de autorização (RNF-SEG-08) |
-| Cota de plano gratuito estourada | Vercel: recurso parado por até 30 dias. Supabase: projeto restrito depois da carência única | Relatório de capacidade diário com alerta em 70% e projeção; upgrade antes do teto (seção 9.13) |
+| Falha de segurança no Better Auth | Acesso indevido a contas | Versões fixadas, Dependabot, acompanhamento dos avisos de segurança e testes de autorização (RNF-SEG-08) |
+| Cota de plano gratuito estourada | Vercel: espera de 30 dias, e o time pode ser pausado, com 503 em todos os deploys e sem volta automática. Supabase: projeto restrito depois da carência única | Relatório de capacidade diário com alerta em 70% e projeção; upgrade antes do teto (seção 9.13) |
 | Vercel contesta o uso pela igreja no Hobby (termos “uso pessoal ou não comercial”) | Troca de plano às pressas | Risco aceito (DP-25); Vercel Pro ou a opção B prontas, sem mudança de código (ADR-007 e 009) |
 | Supabase Free sem backup e sem SLA | Perda de até 24 h de dados; queda sem compensação | Backup próprio toda noite e antes de cada migration, restauração testada a cada trimestre, meta de 99,5% medida |
 | Pico de cadastros no lançamento | O limite de 100 e-mails por dia bloqueia verificações e resets | Plano pago do Resend no mês do lançamento ou Amazon SES; anunciar em ondas (seção 9.12.7) |
@@ -1321,12 +1345,12 @@ Cotas, preços e comportamentos dos provedores foram pesquisados em 17/11/2026 e
 
 - **Next.js:** [self-hosting (cache entre instâncias, `after`, streaming)](https://nextjs.org/docs/app/guides/self-hosting) · [OpenTelemetry](https://nextjs.org/docs/app/guides/open-telemetry) · [Adapter API estável na 16.2](https://www.nextjs.org/blog/nextjs-across-platforms) · [CSP na 16.4](https://unpkg.com/next@16.4.0/dist/docs/01-app/02-guides/content-security-policy.md) · [issue #89754: nonce e `cacheComponents`](https://github.com/vercel/next.js/issues/89754) · [projeto em 16.4 que desligou `cacheComponents` para usar nonce](https://github.com/thecodeblock-hendrik/word-on-the-water/pull/7)
 - **GitHub (DP-24):** [rulesets: disponibilidade por plano](https://docs.github.com/en/enterprise-server@3.17/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) · [varredura de segredos](https://docs.github.com/en/code-security/secret-scanning/introduction/about-secret-scanning) · [varredura de código](https://docs.github.com/en/code-security/code-scanning/introduction-to-code-scanning/about-code-scanning) · [Secret Protection e Code Security](https://github.blog/changelog/2025-03-04-introducing-github-secret-protection-and-github-code-security/) · [ruleset em privado gratuito recusado (relato de 2026)](https://idirbenslama.github.io/Ophamin/free_tier_limits/)
-- **Vercel:** [plano Hobby (cotas, pausa de 30 dias, upgrade)](https://vercel.com/docs/plans/hobby) · [uso e notificações](https://vercel.com/docs/pricing/manage-and-optimize-usage) · [`vercel billing usage`](https://vercel.com/docs/cli/usage) · [limites](https://vercel.com/docs/limits) · [região das funções](https://vercel.com/docs/functions/configuring-functions/region) · [termos](https://vercel.com/terms)
+- **Vercel:** [plano Hobby (cotas, espera de 30 dias e pausa do time, upgrade)](https://vercel.com/docs/plans/hobby) · [uso justo](https://vercel.com/docs/limits/fair-use-guidelines) · [preços do Fluid compute](https://vercel.com/docs/functions/usage-and-pricing) · [deploys pausados](https://vercel.com/kb/guide/why-is-my-account-deployment-blocked) · [uso e notificações](https://vercel.com/docs/pricing/manage-and-optimize-usage) · [`vercel billing usage`](https://vercel.com/docs/cli/usage) · [limites](https://vercel.com/docs/limits) · [região das funções](https://vercel.com/docs/functions/configuring-functions/region) · [termos](https://vercel.com/terms)
 - **Supabase:** [tabelas não expostas automaticamente](https://supabase.com/changelog/45329-breaking-change-tables-not-exposed-to-data-and-graphql-api-automatically) · [billing por organização](https://supabase.com/docs/guides/platform/org-based-billing) · [tráfego de saída](https://www.supabase.com/docs/guides/platform/manage-your-usage/egress) · [carência e restrição no plano gratuito](https://supabase.com/docs/guides/platform/billing-faq) · [IPv4 e IPv6 (pooler em modo sessão)](https://supabase.com/docs/guides/troubleshooting/supabase--your-network-ipv4-and-ipv6-compatibility-cHe3BP) · [compute e downtime no upgrade](https://supabase.com/docs/guides/platform/compute-and-disk) · [Management API](https://supabase.com/docs/reference/api/introduction) · [Postgres 17 como padrão](https://supabase.com/changelog/35851-forthcoming-postgres-17-release-notes) · [limites do plano gratuito (guia 2026)](https://www.jetadmin.io/blog/supabase-pricing-2026-guide-to-plans-limits-and-real-world-costs/)
 - **Saída do Supabase:** [Neon: migrar do Supabase](https://neon.com/docs/import/migrate-from-supabase) · [Prisma: migrar do Supabase](https://www.prisma.io/docs/guides/switch-to-prisma-postgres/from-supabase)
 - **Neon (descartado no plano gratuito):** [limites do plano gratuito](https://neon.com/faqs/free-plan-limits-and-quotas) · [scale to zero](https://neon.com/docs/introduction/scale-to-zero)
 - **Cloudflare R2:** [métricas e GraphQL](https://developers.cloudflare.com/r2/platform/metrics-analytics/) · [preços](https://developers.cloudflare.com/r2/pricing/)
-- **Resend:** [`GET /usage`](https://resend.com/docs/api-reference/usage/retrieve-usage.md) · [cotas e limites](https://resend.com/docs/knowledge-base/account-quotas-and-limits)
+- **Resend:** [limites da API e cabeçalhos de cota](https://resend.com/docs/api-reference/rate-limit) · [cotas e limites](https://resend.com/docs/knowledge-base/account-quotas-and-limits)
 - **Sentry:** [`stats_v2`](https://docs.sentry.io/api/organizations/retrieve-event-counts-for-an-organization-v2) · **GitHub:** [uso de billing](https://docs.github.com/en/rest/billing/usage)
 - **Better Auth:** [rate limit](https://www.better-auth.com/docs/concepts/rate-limit) · [plugin admin](https://better-auth.com/docs/plugins/admin)
 - **Mux:** [preços](https://www.mux.com/docs/pricing/overview.md)
