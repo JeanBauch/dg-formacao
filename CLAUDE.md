@@ -27,6 +27,7 @@ Claude Code reads this file instead of AGENTS.md, so the Next.js agent rules are
 - A choice the spec and ADRs don't settle: hard to reverse → comment `NEEDS-DECISION: ...` on the ticket and stop; easy to reverse → pick the simplest option and comment `ASSUMPTION: ...`.
 - "Done" means evidence: the exact command you ran and its output.
 - Review with the built-in `/code-review` and `/mattpocock-skills:code-review` (Standards and Spec axes); every finding gets a verdict: fix, accept or reject.
+- Dependabot PRs: the human reviews and merges them, outside `/ship-ticket`; a major update, or any Better Auth update, goes through an agent session first. The procedure is in `docs/agents/dependabot.md`.
 - Language: issues, PRs, ADRs and `GLOSSARY.md` in Brazilian Portuguese; code, identifiers and commit messages in English.
 
 ## Gotchas

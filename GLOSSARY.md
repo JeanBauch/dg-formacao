@@ -62,9 +62,14 @@ _Evitar_: capacidade, direito
 Criação de uma conta de equipe pelo admin, já com o papel definido.
 
 **Suspensão**:
-Bloqueio de uma conta pelo admin, que também encerra as sessões dela.
+Ação do admin que impede uma conta de entrar e encerra as sessões dela.
 _No código_: `ban` (plugin `admin`).
 _Evitar_: banimento, bloqueio
+
+**Bloqueio de login**:
+Recusa temporária do login de uma conta depois de falhas de senha seguidas, por prazos crescentes (valores provisórios na spec A), com a resposta de uma senha errada e sem verificar a senha. Termina sozinho no fim do prazo. As falhas seguidas desde o último zero do contador formam uma sequência de falhas; o contador só zera com um login certo ou uma redefinição de senha, e é ele que decide o próximo bloqueio e o aviso ao titular. Diferente da Suspensão, que é do admin e encerra as sessões.
+_No código_: `account_locked` (evento), `sign_in_locked` (motivo), `isSignInLocked`. O `account_locked` fica, sem migration.
+_Evitar_: conta bloqueada, bloqueio (sozinho)
 
 **Ação sensível**:
 Ação de equipe que exige login recente: convidar ou suspender conta, mudar papel, aprovar ou arquivar curso.
@@ -242,7 +247,7 @@ _No código_: `audit_log`.
 _Evitar_: log, histórico
 
 **Registro de segurança**:
-Registro de eventos de autenticação, bloqueios e recusas de autorização, com IP, para investigar incidentes e ataques. É o único lugar que guarda o IP.
+Registro de eventos de autenticação, bloqueios de login, recusas por rate limit e recusas de autorização, com IP, para investigar incidentes e ataques. É o único lugar que guarda o IP.
 _No código_: `security_events`.
 _Evitar_: log, log de acesso
 
@@ -262,8 +267,11 @@ Limite de uso de um plano gratuito de provedor, por dia ou por mês.
 **Gatilho de upgrade**:
 Nível de uso de uma cota que dispara a troca de plano ou de provedor.
 
+**Job diário**:
+Tarefa agendada uma vez por dia na hospedagem, que faz as limpezas e registra cada execução.
+
 **Relatório de capacidade**:
-Job diário que mede o uso de cada cota gratuita e abre issues quando ela se aproxima do teto.
+Relatório diário, rodado no GitHub Actions, que mede o uso de cada cota gratuita e abre issues quando ela se aproxima do teto.
 
 ### Pendentes
 
