@@ -73,7 +73,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Known vulnerabilities (B6.7): exits 1 on high or critical, in the production and the
-      # development dependencies alike (the build, which has the secrets, runs the latter too).
+      # development dependencies alike (the latter run in the build and the tests, so their
+      # code runs in this job).
       # moderate and low stay in the Dependabot alerts. An exception goes in the pnpm ignore
       # list, with its reason in the PR.
       - run: pnpm audit --audit-level high
