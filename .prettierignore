@@ -7,3 +7,5 @@ AGENTS.md
 docs/requisitos/
 # written by drizzle-kit on every generate; formatting it only creates churn
 drizzle/meta/
+# gitleaks-action's report, left in the CI checkout before the format check
+/results.sarif
