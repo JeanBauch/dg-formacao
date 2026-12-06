@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, test } from "vitest";
-import { parse } from "yaml";
+import { parse, parseAllDocuments } from "yaml";
 
 // Seam 7 of the spec B: a test reads the repository's own files and checks
 // the rules the files must keep (B6.3 and B6.4). It runs in CI with the rest.
@@ -16,10 +16,18 @@ function readRepositoryFile(path: string) {
 // not read the v13 format, optional since pnpm 12.19.0 [F32].
 const expectedLockfileVersion = "9.0";
 
+// pnpm-lock.yaml holds two YAML documents: pnpm's own environment lockfile and
+// the project lockfile (importers, snapshots) that Dependabot reads. Every
+// document must be in the expected format. With pnpm pinned at 12.18.0,
+// `pnpm install --frozen-lockfile` already fails first on a v13 lockfile; this
+// test is the safety net for when pnpm is raised.
 function lockfileFormatProblem(lockfile: string) {
-  const found = /^lockfileVersion:\s*'?"?([^'"\s]+)/m.exec(lockfile)?.[1];
-  if (found === expectedLockfileVersion) return null;
-  return `The lockfile must be in format ${expectedLockfileVersion} (the one pnpm 12.18 writes); found ${found ?? "no lockfileVersion"}.`;
+  const versions = parseAllDocuments(lockfile).map((document) =>
+    String(document.get("lockfileVersion") ?? ""),
+  );
+  const wrong = versions.find((version) => version !== expectedLockfileVersion);
+  if (versions.length > 0 && wrong === undefined) return null;
+  return `The lockfile must be in format ${expectedLockfileVersion} (the one pnpm 12.18 writes); found ${wrong || "no lockfileVersion"}.`;
 }
 
 describe("the lockfile format (B6.4)", () => {
@@ -35,6 +43,12 @@ describe("the lockfile format (B6.4)", () => {
     );
   });
 
+  test("a lockfile whose second document is in another format fails, naming the format expected", () => {
+    const twoDocuments =
+      "lockfileVersion: '9.0'\n\nimporters: {}\n---\nlockfileVersion: '13.0'\n\nimporters: {}\n";
+    expect(lockfileFormatProblem(twoDocuments)).toMatch(/format 9\.0/);
+  });
+
   test("a file without a lockfile version fails, naming the format expected", () => {
     expect(lockfileFormatProblem("importers:\n")).toMatch(/format 9\.0/);
   });
@@ -46,7 +60,10 @@ describe("the lockfile format (B6.4)", () => {
 type DependabotUpdate = {
   "package-ecosystem": string;
   schedule: { interval: string };
-  groups?: Record<string, { "update-types"?: string[] }>;
+  groups?: Record<
+    string,
+    { "update-types"?: string[]; "exclude-patterns"?: string[] }
+  >;
   cooldown?: { "default-days"?: number };
 };
 
@@ -84,6 +101,17 @@ describe("the Dependabot configuration (B6.3)", () => {
       expect(groupedTypes).toEqual([["minor", "patch"]]);
     },
   );
+
+  // B6.10: any Better Auth update goes through an agent session first (the
+  // version is pinned, ADR-0008), so it cannot ride in the grouped pull request.
+  test("keeps Better Auth out of the grouped npm pull request, so its update opens apart", () => {
+    const entry = readDependabotUpdates().find(
+      (update) => update["package-ecosystem"] === "npm",
+    );
+    expect(
+      entry?.groups?.["npm-minor-and-patch"]?.["exclude-patterns"],
+    ).toEqual(["better-auth"]);
+  });
 });
 
 // B6.2: the security policy GitHub shows in the Security tab of the repository.
@@ -98,8 +126,16 @@ describe("the security policy (B6.2)", () => {
     expect(policy()).toMatch(/o que incluir no relato/i);
   });
 
+  const firstAnswerInSevenDays = /primeira resposta[^.]*\b7 dias/i;
+
   test("gives 7 days for the first answer", () => {
-    expect(policy()).toMatch(/primeira resposta[^.]*7 dias/i);
+    expect(policy()).toMatch(firstAnswerInSevenDays);
+  });
+
+  test("does not take 17 days for 7 days", () => {
+    expect("A primeira resposta vem em até 17 dias.").not.toMatch(
+      firstAnswerInSevenDays,
+    );
   });
 
   test("says that issues and pull requests do not describe a vulnerability still open (RNF-SEG-13)", () => {

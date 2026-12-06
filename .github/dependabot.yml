@@ -14,6 +14,9 @@ updates:
       default-days: 3
     groups:
       npm-minor-and-patch:
+        # Better Auth is pinned (ADR-0008): any update of it goes through an agent session first (B6.10), so it gets its own pull request.
+        exclude-patterns:
+          - better-auth
         update-types:
           - minor
           - patch
