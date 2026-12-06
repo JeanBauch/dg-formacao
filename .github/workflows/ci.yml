@@ -5,9 +5,11 @@ on:
   push:
     branches: [main]
 
+# A newer run replaces an older one only on a pull request: every push to main
+# keeps its run, so its gitleaks scan completes.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # CI only reads the code; a compromised step cannot push, comment or change settings with this token.
 permissions:
@@ -36,17 +38,34 @@ jobs:
           --health-timeout 5s
           --health-retries 30
     steps:
+      # gitleaks-action reads only the first 30 commits of a pull request, so a
+      # longer one would pass with commits nobody scanned: it fails here instead.
+      - name: Refuse a pull request longer than gitleaks scans
+        if: github.event_name == 'pull_request'
+        env:
+          PR_COMMITS: ${{ github.event.pull_request.commits }}
+        run: |
+          if [ "$PR_COMMITS" -gt 30 ]; then
+            echo "::error::This pull request has $PR_COMMITS commits. gitleaks-action scans only the first 30 commits of a pull request: split it into smaller pull requests."
+            exit 1
+          fi
       # Actions pinned by the commit of their tag (RNF-SEG-13): a tag can move, a commit cannot.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # gitleaks scans the commits of the push or of the pull request: it needs their history.
           fetch-depth: 0
       # Secrets in the new commits (B6.6). The action needs no license for a repository
-      # of a personal account [F36]. On a pull request it reads the commits the PR adds;
-      # on a push to main, the commits of the push.
+      # of a personal account [F36]. On a pull request it reads the commits the PR adds.
+      # On a push to main it follows only the first parent, without merges: the commits
+      # of a PR merged with a merge commit are skipped there, and scanned by the PR's
+      # own run, which the ruleset requires.
+      # The log line of a finding still names the commit's author; the summary and the
+      # report, which name them too, are off.
       - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_SUMMARY: "false"
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
