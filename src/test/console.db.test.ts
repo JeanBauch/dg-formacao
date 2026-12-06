@@ -42,8 +42,8 @@ const printLog = (line: string) => console.log(line);
 
 // A line of each kind, with the value it carries, printed at a different level
 // or through a different console method. The values are fictitious: a domain
-// and ranges reserved for documentation (RFC 2606, RFC 5737 and RFC 3849), and
-// tokens made up here.
+// and ranges reserved for documentation (RFC 2606, RFC 5737 and RFC 3849), an
+// IPv6 address in a reserved block (::7) and tokens made up here.
 const dirtyLines = [
   {
     label: "an e-mail address",
@@ -88,9 +88,21 @@ const dirtyLines = [
     print: printLog,
   },
   {
-    label: "the IPv6 loopback after a label",
+    label: "a :: address after a label",
     kind: "an IPv6 address",
-    value: "addr:::1",
+    value: "addr:::7",
+    print: printLog,
+  },
+  {
+    label: "an IPv4 address with its port",
+    kind: "an IPv4 address",
+    value: "connect ECONNREFUSED 203.0.113.7:5432",
+    print: printLog,
+  },
+  {
+    label: "an IPv6 address with its port",
+    kind: "an IPv6 address",
+    value: "connect ECONNREFUSED 2001:db8::7:5432",
     print: printLog,
   },
   {
@@ -146,6 +158,12 @@ const dirtyLines = [
     kind: "an e-mail address",
     value: "maria.ficticia@example.com",
     print: (line: string) => console.table([{ line }]),
+  },
+  {
+    label: "an e-mail address in console.dirxml",
+    kind: "an e-mail address",
+    value: "maria.ficticia@example.com",
+    print: (line: string) => console.dirxml(line),
   },
 ];
 
@@ -248,8 +266,9 @@ test("the failure of a test that replaces a console method names the method, the
 
 // What the database tests print and is no personal data: a UUID, the
 // pseudonymised identifier logs use (RNF-SEG-13), a time, a version, a
-// database's error code, paths, a host with its port, code identifiers and a
-// stack frame in the pnpm store.
+// database's error code, paths, a host with its port, code identifiers, a
+// stack frame in the pnpm store, a refused connection to the machine itself
+// and the names Vite gives a module's imports.
 const cleanLines = [
   {
     label: "a UUID, a time, a version, a code, a path and a host with its port",
@@ -267,6 +286,18 @@ const cleanLines = [
     label: "a stack frame in the pnpm store",
     line: "    at runTest (file:///home/dev/app/node_modules/.pnpm/vitest@5.1.0_@types+node@24_d14fdc80e1fff0ad8a15b65f8bcb0a9e/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:3925:11)",
   },
+  {
+    label: "the IPv4 loopback with its port",
+    line: "Error: connect ECONNREFUSED 127.0.0.1:5432 at TCPConnectWrap.afterConnect",
+  },
+  {
+    label: "the IPv6 loopback with its port",
+    line: "Error: connect ECONNREFUSED ::1:5432 { address: '::1', port: 5432 } for http://[::1]:3000",
+  },
+  {
+    label: "Vite's names for a module's imports",
+    line: "TypeError: __vite_ssr_import_0__.foo is not a function at __vite_ssr_dynamic_import__ in __vite_ssr_exports__",
+  },
 ];
 
 test.for(cleanLines)(
@@ -275,6 +306,31 @@ test.for(cleanLines)(
     const { printed } = await printedDuring(async () => console.log(line));
 
     expect(printed).toBe(line);
+  },
+);
+
+// A long line, such as a rendered e-mail's HTML, a provider's response body or
+// a hex dump, is checked in a time that grows with its length: a test that
+// prints one does not slow down by seconds. The bound is generous, so a busy
+// machine does not fail it.
+const longCleanLines = [
+  {
+    label: "60,000 word characters with no at-sign",
+    line: "a".repeat(60_000),
+  },
+  {
+    label: "60,000 hex digits and colons",
+    line: "abcde:".repeat(10_000),
+  },
+];
+
+test.for(longCleanLines)(
+  "a line of $label is checked in well under a second",
+  async ({ line }) => {
+    const start = performance.now();
+    await printedDuring(async () => console.log(line));
+
+    expect(performance.now() - start).toBeLessThan(500);
   },
 );
 

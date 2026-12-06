@@ -11,12 +11,34 @@ const namedExceptions: { name: string; reason: string; pattern: RegExp }[] = [
       "a package's folder in the pnpm store ends in a hash of its dependencies, which a stack trace prints and which reads as a token",
     pattern: /node_modules[\\/]\.pnpm[\\/][^\\/\s]+/g,
   },
+  {
+    name: "the IPv4 loopback",
+    reason:
+      "an address in 127.0.0.0/8 is the machine itself, never a person's address, and a refused connection to the local database prints it",
+    pattern: /(?<![\d.])127(?:\.\d{1,3}){3}(?!\.?\d)/g,
+  },
+  {
+    name: "the IPv6 loopback",
+    reason:
+      "::1 is the machine itself, never a person's address, and a refused connection to the local database prints it, with or without its port",
+    pattern: /(?<![\w.])::1(?::\d{1,5})?(?![\w:.])/g,
+  },
+  {
+    name: "Vite's names for a module's imports and exports",
+    reason:
+      "Vite renames a module's imports and exports in the code it runs (__vite_ssr_import_0__, __vite_ssr_exports__), which an error's message prints and which reads as a token, mixing letters and digits",
+    pattern: /__vite_ssr_\w*__/g,
+  },
 ];
 
 // Any address with a hexadecimal digit that stands alone or after a label
 // joined by a colon (ip:2001:db8::7), ending at the end of a word, a colon, a
 // dot or a prefix length: a time (12:30:45), a host with its port and the bare
-// "::" are not one.
+// "::" are not one. No candidate is longer than the longest address, so a long
+// run of hexadecimal digits, colons and dots is read in a time that grows with
+// its length.
+const longestIPv6 = "ffff:ffff:ffff:ffff:ffff:ffff:255.255.255.255".length;
+
 function hasIPv6(line: string) {
   for (const { 0: run, index } of line.matchAll(/[\da-f:.]+/gi)) {
     if (!run.includes(":")) continue;
@@ -24,7 +46,8 @@ function hasIPv6(line: string) {
     const after = line[index + run.length] ?? "";
     for (let start = 0; start < run.length; start++) {
       if (start === 0 ? /\w/.test(before) : run[start - 1] !== ":") continue;
-      for (let end = run.length; end > start; end--) {
+      const longest = Math.min(run.length, start + longestIPv6);
+      for (let end = longest; end > start; end--) {
         if (end === run.length ? /\w/.test(after) : !/[:.]/.test(run[end]))
           continue;
         const candidate = run.slice(start, end);
@@ -99,9 +122,11 @@ function hasToken(line: string) {
 // (RNF-OBS-01, RNF-SEG-15), each with how it is found in a line.
 const personalData: { kind: string; isIn: (line: string) => boolean }[] = [
   {
+    // The local part is tried only from the start of a run of its characters,
+    // so a long run with no at-sign is read once, not once per position.
     kind: "an e-mail address",
     isIn: (line) =>
-      /[\w.%+-]+@[a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,}/i.test(line),
+      /(?<![\w.%+-])[\w.%+-]+@[a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,}/i.test(line),
   },
   {
     kind: "an IPv4 address",
@@ -126,12 +151,14 @@ function kindsIn(line: string) {
 }
 
 // The console's methods a test can print through, each with the line it
-// prints, as Node writes it closely enough to find personal data in it.
+// prints, as Node writes it closely enough to find personal data in it. Node's
+// `dirxml` is its own copy of `log`, which a wrapper of `log` does not reach.
 const methods = {
   error: format,
   warn: format,
   info: format,
   log: format,
+  dirxml: format,
   debug: format,
   dir: (item: unknown, options?: object) =>
     inspect(item, { customInspect: false, ...options }),
