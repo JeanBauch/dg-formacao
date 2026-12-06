@@ -30,6 +30,18 @@ type Workflow = {
   jobs?: Record<string, { uses?: string; steps?: Step[] }>;
 };
 
+// Whether the `bash` the PATH resolves runs a script and passes it the
+// environment, as the runner's does: asked once, so a test that executes a
+// workflow's script does not depend on which `bash` comes first.
+function hasPosixBash(): boolean {
+  const probe = spawnSync(
+    "bash",
+    ["--noprofile", "--norc", "-c", 'echo "$BASH_PROBE"'],
+    { env: { ...process.env, BASH_PROBE: "ok" }, encoding: "utf8" },
+  );
+  return probe.status === 0 && probe.stdout.trim() === "ok";
+}
+
 // The events that trigger the workflow: `on` is one event, a list or a map
 // of events.
 function eventNames(workflow: Workflow): unknown[] {
@@ -442,16 +454,24 @@ describe("the CI supply-chain steps (B6.6, B6.7)", () => {
     expect(guard?.if).toBe("github.event_name == 'pull_request'");
     // The number reaches the script through `env`, not interpolated in it.
     expect(guard?.run).not.toContain("${{");
-    const [variable = ""] = Object.keys(guard?.env ?? {});
-    const exitCode = (commits: string) =>
-      spawnSync(
-        "bash",
-        ["--noprofile", "--norc", "-eo", "pipefail", "-c", guard?.run ?? ""],
-        { env: { ...process.env, [variable]: commits } },
-      ).status;
-    expect(exitCode("30")).toBe(0);
-    expect(exitCode("31")).not.toBe(0);
   });
+
+  // On Windows the `bash` the PATH resolves may be the WSL stub, which runs
+  // no script here or drops the environment; the CI's ubuntu always has one.
+  test.skipIf(!hasPosixBash())(
+    "the guard's script passes 30 commits and fails 31 (skipped without a working POSIX bash on the PATH)",
+    () => {
+      const [variable = ""] = Object.keys(guard?.env ?? {});
+      const exitCode = (commits: string) =>
+        spawnSync(
+          "bash",
+          ["--noprofile", "--norc", "-eo", "pipefail", "-c", guard?.run ?? ""],
+          { env: { ...process.env, [variable]: commits } },
+        ).status;
+      expect(exitCode("30")).toBe(0);
+      expect(exitCode("31")).not.toBe(0);
+    },
+  );
 
   test("runs `pnpm audit` with the cutoff at high, on every dependency, and a finding fails the job", () => {
     expect(audit?.run).toBe("pnpm audit --audit-level high");
