@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { getFileInfo } from "prettier";
 import { describe, expect, test } from "vitest";
 import { parse, parseAllDocuments } from "yaml";
 
@@ -111,6 +112,17 @@ describe("the Dependabot configuration (B6.3)", () => {
     expect(
       entry?.groups?.["npm-minor-and-patch"]?.["exclude-patterns"],
     ).toEqual(["better-auth"]);
+  });
+});
+
+// B6.6: gitleaks-action writes its report to results.sarif at the root of the
+// checkout, even when it finds nothing, and the CI checks run after it there.
+describe("the gitleaks report left in the checkout (B6.6)", () => {
+  test("is not checked by Prettier", async () => {
+    const info = await getFileInfo(resolve(root, "results.sarif"), {
+      ignorePath: resolve(root, ".prettierignore"),
+    });
+    expect(info.ignored).toBe(true);
   });
 });
 
