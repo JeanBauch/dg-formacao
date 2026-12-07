@@ -1,15 +1,30 @@
 import "server-only";
-import type { BetterAuthPlugin } from "better-auth";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import type { AuthContext, BetterAuthPlugin } from "better-auth";
+import { createAuthMiddleware } from "better-auth/api";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/data/db/client";
 import { signInFailures, user } from "@/data/db/schema";
 import { isSignInLocked } from "@/domain/auth";
 
-// The e-mail a sign-in tried. A before-hook runs before Better Auth validates
-// the body, so a body without it is left to Better Auth's own refusal.
-const triedEmail = z.object({ email: z.string() });
+// The account of one sign-in that its lock hid from the sign-in, if any. The
+// lockout's hook gives the sign-in one, empty, and fills it once the sign-in
+// has looked the account up.
+type SignInLock = { userId: string | null };
+
+// The sign-in's request context holds its lock under this name.
+const lockKey = "signInLockout";
+
+const contextWithLock = z.object({
+  [lockKey]: z.object({ userId: z.string().nullable() }),
+});
+
+// The account a sign-in was refused for because of its lock, or null when the
+// sign-in reached no locked account. Read once the sign-in has answered.
+export function lockedAccountOf(context: object) {
+  const read = contextWithLock.safeParse(context);
+  return read.success ? read.data[lockKey].userId : null;
+}
 
 // The account with this e-mail, found the way the sign-in finds it: Better
 // Auth keeps the e-mail in lower case and looks it up so.
@@ -17,11 +32,12 @@ function hasEmail(email: string) {
   return eq(user.email, email.toLowerCase());
 }
 
-// The failed sign-ins in a row of the account with this e-mail, or null when
+// The account with this e-mail and its failed sign-ins in a row, or null when
 // it has none or there is no account.
 async function failuresOf(email: string) {
   const [found] = await db
     .select({
+      userId: signInFailures.userId,
       failures: signInFailures.failures,
       lastFailedAt: signInFailures.lastFailedAt,
     })
@@ -31,11 +47,35 @@ async function failuresOf(email: string) {
   return found ?? null;
 }
 
-// The lockout's own hook (RF-AUT-05). A sign-in to a locked account is refused
-// before Better Auth reads the account, so no password is checked: an attack
-// on a locked account spends no hash, slow on purpose and costly on the
-// host's CPU (A2.16, NF-7). The answer is the same with the right password and
-// a wrong one, and the attempt counts as no failure.
+// Better Auth's account lookup, for one sign-in: an account in its lock is not
+// found, and the lock keeps which account it hid. The lock is read when the
+// sign-in looks the account up, by the e-mail it looks up.
+function lookupHidingTheLocked(
+  { findUserByEmail }: AuthContext["internalAdapter"],
+  lock: SignInLock,
+): typeof findUserByEmail {
+  return async (email, options) => {
+    const failures = await failuresOf(email);
+    if (failures !== null && isSignInLocked(failures, new Date())) {
+      lock.userId = failures.userId;
+      return null;
+    }
+    return findUserByEmail(email, options);
+  };
+}
+
+// The lockout's own hook (RF-AUT-05). Within one sign-in, Better Auth's own
+// lookup does not find an account in its lock, so Better Auth answers that
+// sign-in as it answers an e-mail without an account, which is how it answers
+// a wrong password: the lock does not tell anyone that the e-mail has an
+// account (B7.1, B7.2). Everything Better Auth refuses before it looks the
+// account up, the body, the origin, the e-mail and the password's length, it
+// still refuses as on any account. The lookup is the sign-in's only step
+// between those refusals and the check of the password, so no password is
+// checked, and the work is Better Auth's for an e-mail without an account: one
+// hash of the password it was sent, thrown away (NF-7 as B7.2 changes it). The
+// sign-in's after-hook records the attempt as a failed sign-in of the account
+// it hid, counts no failure and does not extend the lock.
 export const signInLockout = {
   id: "sign-in-lockout",
   hooks: {
@@ -43,16 +83,21 @@ export const signInLockout = {
       {
         matcher: (ctx) => ctx.path === "/sign-in/email",
         handler: createAuthMiddleware(async (ctx) => {
-          const tried = triedEmail.safeParse(ctx.body);
-          if (!tried.success) return;
-          const failures = await failuresOf(tried.data.email);
-          if (failures === null || !isSignInLocked(failures, new Date()))
-            return;
-          throw APIError.from("TOO_MANY_REQUESTS", {
-            code: "ACCOUNT_LOCKED",
-            message:
-              "Muitas tentativas; tente de novo em alguns minutos ou redefina a senha.",
-          });
+          const lock: SignInLock = { userId: null };
+          const { internalAdapter } = ctx.context;
+          // Better Auth merges this into the sign-in's own context, for this
+          // request only.
+          return {
+            context: {
+              context: {
+                internalAdapter: {
+                  ...internalAdapter,
+                  findUserByEmail: lookupHidingTheLocked(internalAdapter, lock),
+                },
+                [lockKey]: lock,
+              },
+            },
+          };
         }),
       },
     ],

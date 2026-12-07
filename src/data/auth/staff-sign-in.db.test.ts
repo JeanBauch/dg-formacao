@@ -213,6 +213,6 @@ describe("a staff sign-in refused for a password of fewer than 12 characters, an
     // The failures before them still count: this is the 5th in a row.
     expect((await signIn(email, "outra-senha-errada")).status).toBe(401);
 
-    expect((await signIn(email, password)).status).toBe(429);
+    expect((await signIn(email, password)).status).toBe(401);
   });
 });
