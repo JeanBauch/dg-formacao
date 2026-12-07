@@ -33,7 +33,7 @@ async function pluginGrants(userId: string, permissions: Permissions) {
   return success;
 }
 
-// The admin plugin's statements in Better Auth 1.7.15, and whether the admin
+// The admin plugin's statements in Better Auth 1.7.29, and whether the admin
 // role holds each one: all of them but impersonation, since nobody acts as a
 // student and many students are minors (A4.12, skill auth-identity).
 const adminStatements: [string, string, boolean][] = [
@@ -46,6 +46,7 @@ const adminStatements: [string, string, boolean][] = [
   ["user", "delete", true],
   ["user", "set-password", true],
   ["user", "set-email", true],
+  ["user", "set-phone", true],
   ["user", "get", true],
   ["user", "update", true],
   ["session", "list", true],
@@ -73,7 +74,7 @@ function installedAdminPlugin() {
 // Deny by default (next-architecture): the admin role holds Better Auth's
 // statements but impersonation, so a statement that an upgrade adds or
 // renames would reach the admin with no one deciding it. Then this breaks.
-describe("the admin plugin's statements, pinned to Better Auth 1.7.15", () => {
+describe("the admin plugin's statements, pinned to Better Auth 1.7.29", () => {
   test("are exactly those of the list, and the admin role holds exactly those the list grants it", () => {
     const { ac, roles } = installedAdminPlugin();
 
