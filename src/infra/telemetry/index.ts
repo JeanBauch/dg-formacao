@@ -13,3 +13,7 @@ export const consoleTelemetry: Telemetry = {
     console.warn(JSON.stringify({ level: "warn", name, context }));
   },
 };
+
+// The application's telemetry: the console's, until the Sentry adapter comes
+// (B4). The database tests put the in-process adapter in its place.
+export const telemetry: Telemetry = consoleTelemetry;

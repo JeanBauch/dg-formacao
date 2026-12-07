@@ -8,6 +8,11 @@ export const hostedEnvironments = ["staging", "production"];
 // request, so the app would start and every authentication fail.
 const betterAuthDefaultSecret = "better-auth-secret-12345678901234567890";
 
+// The daily budget of lock warnings of each environment when its variable is
+// absent (NF-B3), provisional: 30 in production and 10 in staging. Local and
+// ci take staging's.
+const lockWarningsDailyBudgetByDefault = { production: 30, other: 10 };
+
 const envSchema = z
   .object({
     APP_ENV: z.enum(["local", "ci", "staging", "production"]),
@@ -50,6 +55,21 @@ const envSchema = z
           .regex(/^\d+$/, "must be a whole number from 1 to 2000")
           .transform(Number)
           .pipe(z.number().min(1).max(2000)),
+      ),
+    // The daily budget of lock warnings, per UTC day (NF-B3): whole decimal
+    // digits, from 1 to 100, the Resend plan's whole day [F24]. Absent or
+    // empty, it is the environment's own (see the default below).
+    SIGN_IN_LOCK_WARNINGS_DAILY_BUDGET: z
+      .string()
+      .optional()
+      .transform((value) => value || undefined)
+      .pipe(
+        z
+          .string()
+          .regex(/^\d+$/, "must be a whole number from 1 to 100")
+          .transform(Number)
+          .pipe(z.number().min(1).max(100))
+          .optional(),
       ),
     // The app's origin, with which Better Auth, which reads this variable
     // itself, starts the links of its e-mails. A link the server asks for
@@ -183,7 +203,18 @@ function issueOfBaseUrl(value: string | undefined, hosted: boolean) {
 // The names the inventory (.env.example) must list in the app's section.
 export const envVariableNames = Object.keys(envSchema.shape);
 
-export type Env = z.output<typeof envSchema>;
+// The configuration the app reads: the variables, with each default that
+// depends on the environment in place.
+const configurationSchema = envSchema.transform((env) => ({
+  ...env,
+  SIGN_IN_LOCK_WARNINGS_DAILY_BUDGET:
+    env.SIGN_IN_LOCK_WARNINGS_DAILY_BUDGET ??
+    (env.APP_ENV === "production"
+      ? lockWarningsDailyBudgetByDefault.production
+      : lockWarningsDailyBudgetByDefault.other),
+}));
+
+export type Env = z.output<typeof configurationSchema>;
 
 // The source parsed by the schema, or an error whose message lists each
 // invalid variable by name and the reason, which never carries the value: a
@@ -204,7 +235,7 @@ export function parseConfiguration<Schema extends z.ZodType>(
 
 export function parseEnv(source: Record<string, string | undefined>): Env {
   return parseConfiguration(
-    envSchema,
+    configurationSchema,
     source,
     "Invalid environment configuration:",
   );

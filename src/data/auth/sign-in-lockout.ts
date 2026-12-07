@@ -3,9 +3,11 @@ import type { AuthContext, BetterAuthPlugin } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { countInDay, warnOnceInDay } from "@/data/daily-counts";
 import { db } from "@/data/db/client";
 import { signInFailures, user } from "@/data/db/schema";
 import { isSignInLocked } from "@/domain/auth";
+import { env } from "@/env";
 
 // The account of one sign-in that its lock hid from the sign-in, if any. The
 // lockout's hook gives the sign-in one, empty, and fills it once the sign-in
@@ -155,6 +157,19 @@ export async function countFailedSignIn(
   return counted
     ? { ...counted, email: accountEmailOf(email), failedAt }
     : null;
+}
+
+// Takes one warning of a lock from the daily budget of its UTC day, and says
+// whether the budget allows it (NF-B3). The count is the database's, one
+// statement that adds and returns, so warnings at the same time, from any
+// instance, never pass the budget together. A warning the budget refuses is
+// not sent, nor kept for later: its sequence of failures stays without a
+// warning (SEG-6d). The day's first refusal warns the team, once the day.
+export async function takeFromLockWarningsBudget(at: Date) {
+  const warnings = await countInDay("sign-in-lock-warnings", at);
+  if (warnings <= env.SIGN_IN_LOCK_WARNINGS_DAILY_BUDGET) return true;
+  await warnOnceInDay("sign-in-lock-warnings-daily-budget-reached", at);
+  return false;
 }
 
 // Counts the account's failed sign-ins from zero again, once a sign-in

@@ -11,12 +11,18 @@ import { resendMailer } from "./resend";
 // about the holder goes in it (A3.10).
 export type Email = { to: string; subject: string; text: string };
 
+// What a send may wait on: a check that allows it, such as the daily budget of
+// lock warnings (NF-B3). It runs in the same deferred task as the delivery,
+// right before it, once the response has gone (A3.7). When it answers false,
+// nothing is delivered and the send ends well; when it fails, the send fails.
+export type SendOptions = { onlyIf?: () => Promise<boolean> };
+
 export type Mailer = {
   // The promise settles when the send is over, and rejects when it fails, as
   // when the provider's limit is reached. The caller never waits for it: a
   // request does not wait for an e-mail to leave (A3.7), and whoever starts a
   // send handles its failure (A3.9).
-  send(email: Email): Promise<void>;
+  send(email: Email, options?: SendOptions): Promise<void>;
 };
 
 // The application's mailer, the adapter the validated configuration chooses. It

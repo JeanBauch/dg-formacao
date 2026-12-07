@@ -36,6 +36,7 @@ describe("a valid configuration", () => {
       DATABASE_URL: "postgresql://fake_user:fake_pass@localhost:5432/fake_db",
       MAILER_ADAPTER: "file",
       SECURITY_EVENTS_DAILY_CAP: 1000,
+      SIGN_IN_LOCK_WARNINGS_DAILY_BUDGET: 10,
     });
   });
 
@@ -490,6 +491,61 @@ describe("the security log's daily cap (A5.14)", () => {
     });
 
     expect(message).toContain("SECURITY_EVENTS_DAILY_CAP");
+    expect(message).not.toContain("7531");
+  });
+});
+
+describe("the daily budget of lock warnings (NF-B3)", () => {
+  const productionEnv = { ...stagingEnv, APP_ENV: "production" };
+
+  test.each([
+    ["production", productionEnv, 30],
+    ["staging", stagingEnv, 10],
+    ["local", localEnv, 10],
+    ["ci", { ...localEnv, APP_ENV: "ci" }, 10],
+  ])(
+    "is %s's own when the variable is absent or empty: %i warnings a day",
+    (_, source, expected) => {
+      expect(parseEnv(source).SIGN_IN_LOCK_WARNINGS_DAILY_BUDGET).toBe(
+        expected,
+      );
+      expect(
+        parseEnv({ ...source, SIGN_IN_LOCK_WARNINGS_DAILY_BUDGET: "" })
+          .SIGN_IN_LOCK_WARNINGS_DAILY_BUDGET,
+      ).toBe(expected);
+    },
+  );
+
+  test.each([
+    ["1", 1],
+    ["2", 2],
+    ["45", 45],
+    ["100", 100],
+  ])("%s becomes the number %i, in any environment", (value, expected) => {
+    for (const source of [localEnv, stagingEnv, productionEnv]) {
+      expect(
+        parseEnv({ ...source, SIGN_IN_LOCK_WARNINGS_DAILY_BUDGET: value })
+          .SIGN_IN_LOCK_WARNINGS_DAILY_BUDGET,
+      ).toBe(expected);
+    }
+  });
+
+  test.each(["0", "101", "-1", "1.5", "1e1", "+5", "abc", " 5", "5 "])(
+    "the value %j fails",
+    (value) => {
+      expect(
+        isInvalid({ ...localEnv, SIGN_IN_LOCK_WARNINGS_DAILY_BUDGET: value }),
+      ).toThrow(/SIGN_IN_LOCK_WARNINGS_DAILY_BUDGET/);
+    },
+  );
+
+  test("an invalid value is reported by name, never printed", () => {
+    const message = messageOf({
+      ...localEnv,
+      SIGN_IN_LOCK_WARNINGS_DAILY_BUDGET: "7531",
+    });
+
+    expect(message).toContain("SIGN_IN_LOCK_WARNINGS_DAILY_BUDGET");
     expect(message).not.toContain("7531");
   });
 });

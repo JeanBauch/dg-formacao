@@ -166,3 +166,56 @@ test("a delivery that fails inside after() rejects the send, and the task Next r
   await expect(Promise.resolve(heldTasks[0]())).resolves.toBeUndefined();
   await failure;
 });
+
+// A send that is allowed only by a check, such as the daily budget of lock
+// warnings (NF-B3), runs the check in the same task as the delivery, once the
+// response has gone (B7.3, A3.7).
+describe("a send with a condition", () => {
+  test("asks it only when Next runs the task, then delivers the message when it allows", async () => {
+    const mailer = await mailerFor(localWithTheFileAdapter);
+    let asked = 0;
+
+    const sending = mailer.send(email, {
+      onlyIf: async () => {
+        asked += 1;
+        return true;
+      },
+    });
+
+    expect(heldTasks).toHaveLength(1);
+    await delay(100);
+    expect(asked).toBe(0);
+
+    await heldTasks[0]();
+    await sending;
+
+    expect(asked).toBe(1);
+    expect(await mailbox()).toEqual([email]);
+  });
+
+  test("delivers nothing when it refuses, and the send ends well", async () => {
+    const mailer = await mailerFor(localWithTheFileAdapter);
+
+    const sending = mailer.send(email, { onlyIf: async () => false });
+    await heldTasks[0]();
+
+    await expect(sending).resolves.toBeUndefined();
+    expect(await mailbox()).toEqual([]);
+  });
+
+  test("that fails rejects the send, delivers nothing, and the task Next runs does not fail", async () => {
+    const mailer = await mailerFor(localWithTheFileAdapter);
+
+    const failure = expect(
+      mailer.send(email, {
+        onlyIf: async () => {
+          throw new Error("The count failed");
+        },
+      }),
+    ).rejects.toThrow("The count failed");
+
+    await expect(Promise.resolve(heldTasks[0]())).resolves.toBeUndefined();
+    await failure;
+    expect(await mailbox()).toEqual([]);
+  });
+});

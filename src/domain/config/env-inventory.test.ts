@@ -92,6 +92,7 @@ describe("the environment inventory (A1.7)", () => {
       RESEND_API_KEY: (value) => value === "",
       MAILER_FROM: (value) => value === "",
       SECURITY_EVENTS_DAILY_CAP: (value) => value === "1000",
+      SIGN_IN_LOCK_WARNINGS_DAILY_BUDGET: (value) => value === "",
       VERCEL: (value) => value === "",
       DATABASE_URL: isLocal,
       BETTER_AUTH_URL: (value) =>
@@ -117,6 +118,7 @@ describe("the environment inventory (A1.7)", () => {
       SIGNUP_ENABLED: true,
       MAILER_ADAPTER: "file",
       SECURITY_EVENTS_DAILY_CAP: 1000,
+      SIGN_IN_LOCK_WARNINGS_DAILY_BUDGET: 10,
     });
     for (const script of [
       "roles part-1",

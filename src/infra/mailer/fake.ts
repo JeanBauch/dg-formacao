@@ -8,7 +8,8 @@ import type { Email, Mailer } from "./index";
 export function createFakeMailer() {
   // The messages whose send ended well, in order.
   const sent: Email[] = [];
-  // Every message a send started with, in order, whether it ended well or not.
+  // Every message a send started with, in order, whether it ended well or not,
+  // and whether its check allowed it or not.
   const attempted: Email[] = [];
   const attempts: Promise<void>[] = [];
   let inFlight = 0;
@@ -17,12 +18,15 @@ export function createFakeMailer() {
   let failure: Error | null = null;
 
   const mailer: Mailer = {
-    send(email) {
+    send(email, { onlyIf } = {}) {
       attempted.push(email);
       inFlight += 1;
       const attempt = (async () => {
         try {
           if (gate) await gate;
+          // As the server's adapters, it asks the check after the hold, where
+          // they ask it after the response.
+          if (onlyIf && !(await onlyIf())) return;
           if (failure) throw failure;
           sent.push(email);
         } finally {

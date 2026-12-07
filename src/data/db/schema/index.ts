@@ -4,6 +4,7 @@ export { app } from "./app";
 export * from "./audit-log";
 export * from "./auth";
 export * from "./consents";
+export * from "./daily-counts";
 export * from "./profiles";
 export * from "./security-events";
 export * from "./sign-in-failures";
