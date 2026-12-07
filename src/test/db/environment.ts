@@ -1,7 +1,23 @@
 import { beforeEach, vi } from "vitest";
 import { testBaseUrl } from "../base-url";
+import { checkConsole, watchConsole } from "../console";
 import { fakeMailer } from "../mailer";
 import { testDatabase } from "./test-database";
+
+// B4.1: every database test fails when a line printed to the console from the
+// start of its first `beforeEach` to the end of its last cleanup carries an
+// e-mail, an IP address or a token: the suite's `beforeEach` and `afterEach`,
+// the cleanups they return, the test's `onTestFinished` callbacks and its
+// fixtures' teardown count. Lines printed when a file loads and in `beforeAll`
+// and `afterAll` are not checked. No suite turns this off; a line that is no
+// personal data and is found anyway becomes a named exception in the guard,
+// with its reason. This file's `beforeEach` runs before the suite's own, and
+// the check it registers runs after every other cleanup, even when one of them
+// throws.
+beforeEach(({ task, onTestFinished }) => {
+  watchConsole();
+  onTestFinished(() => checkConsole(task.fullName));
+});
 
 // Seam 1: the database tests send e-mail through the in-process adapter, in
 // place of the application's mailer, and each test starts with a mailer that
