@@ -73,11 +73,14 @@ const localWithTheFileAdapter = {
 const hostedWithResend = {
   SIGNUP_ENABLED: "true",
   DATABASE_URL:
-    "postgresql://fake_user:fake_pass@db.example.test:6543/fake_db?sslmode=require",
+    "postgresql://fake_user:fake_pass@db.example.test:6543/fake_db?sslmode=verify-full",
+  DATABASE_CA_CERT:
+    "-----BEGIN CERTIFICATE-----\nZmljdGljaW91cy1jYQ==\n-----END CERTIFICATE-----\n",
   MAILER_ADAPTER: "resend",
   RESEND_API_KEY: "fake-resend-api-key",
   MAILER_FROM: "nao-responda@dg-formacao.test",
   BETTER_AUTH_URL: "https://dg-formacao.test",
+  BETTER_AUTH_SECRET: "fake-better-auth-secret-of-32-characters",
   VERCEL: "",
 };
 

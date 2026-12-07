@@ -6,20 +6,20 @@
 //   node scripts/db-roles.mts part-1   with the administrator credential
 //   node scripts/db-roles.mts part-2   with the migrations role
 //
-// Passwords come from the environment, never from the repository.
+// Passwords come from the environment, never from the repository. Each part
+// validates its own variables when it starts (B7.8): an invalid one stops it
+// before it connects, named in the message, never with its value.
 import postgres from "postgres";
+import { registerSourceHooks } from "./source-hooks.mts";
+
+registerSourceHooks({});
+const { parseScriptEnv } = await import("@/domain/config/script-env");
 
 const roles = {
   app: "dg_app",
   migrations: "dg_migrations",
   readonly: "dg_readonly",
 };
-
-function required(name: string) {
-  const value = process.env[name];
-  if (!value) throw new Error(`The roles script needs ${name}.`);
-  return value;
-}
 
 function connect(url: string) {
   return postgres(url, { max: 1, onnotice: () => {} });
@@ -57,12 +57,13 @@ function extras(existing: ExistingRole) {
 // the password from the environment again, so a second run changes nothing.
 // It stops, changing nothing, when an existing role has more than its login.
 async function part1() {
+  const env = parseScriptEnv("roles part-1", process.env);
   const passwords = {
-    [roles.app]: required("DATABASE_APP_PASSWORD"),
-    [roles.migrations]: required("DATABASE_MIGRATIONS_PASSWORD"),
-    [roles.readonly]: required("DATABASE_READONLY_PASSWORD"),
+    [roles.app]: env.DATABASE_APP_PASSWORD,
+    [roles.migrations]: env.DATABASE_MIGRATIONS_PASSWORD,
+    [roles.readonly]: env.DATABASE_READONLY_PASSWORD,
   };
-  const sql = connect(required("DATABASE_ADMIN_URL"));
+  const sql = connect(env.DATABASE_ADMIN_URL);
   try {
     await sql.begin(async (tx) => {
       for (const [role, password] of Object.entries(passwords)) {
@@ -124,7 +125,8 @@ const part2Statements = [
 ];
 
 async function part2() {
-  const sql = connect(required("DATABASE_URL_DIRECT"));
+  const env = parseScriptEnv("roles part-2", process.env);
+  const sql = connect(env.DATABASE_URL_DIRECT);
   try {
     await sql.begin(async (tx) => {
       for (const statement of part2Statements) await tx.unsafe(statement);
