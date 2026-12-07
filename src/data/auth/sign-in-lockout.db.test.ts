@@ -45,6 +45,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 // The clock, this many seconds after the instant.
@@ -52,13 +53,18 @@ function secondsLater(seconds: number) {
   vi.setSystemTime(instant.getTime() + seconds * 1000);
 }
 
-function post(path: string, body: Record<string, unknown>, ip = nextTestIp()) {
+// A request from the app's own page, unless another origin is given.
+function post(
+  path: string,
+  body: Record<string, unknown>,
+  { ip = nextTestIp(), origin = testBaseUrl } = {},
+) {
   return auth.handler(
     new Request(`${testBaseUrl}/api/auth${path}`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        origin: testBaseUrl,
+        origin,
         "x-forwarded-for": ip,
         "user-agent": "Mozilla/5.0 (Navegador Fictício)",
       },
@@ -68,7 +74,7 @@ function post(path: string, body: Record<string, unknown>, ip = nextTestIp()) {
 }
 
 function signIn(email: string, password: string, ip?: string) {
-  return post("/sign-in/email", { email, password }, ip);
+  return post("/sign-in/email", { email, password }, { ip });
 }
 
 const wrongPassword = "outra-senha-errada";
@@ -391,6 +397,14 @@ async function answerOf(response: Response) {
   return { status: response.status, body: (await response.json()) as unknown };
 }
 
+// Better Auth's own password functions, which its sign-in calls: the check of
+// the password against the account's hash, and the hash it computes for an
+// e-mail without an account. Both are slow on purpose.
+async function passwordWork() {
+  const { password: passwords } = await auth.$context;
+  return [vi.spyOn(passwords, "verify"), vi.spyOn(passwords, "hash")];
+}
+
 describe("a sign-in to a locked account (B7.1, B7.2)", () => {
   test("answers as a wrong password on the same account does, in status, code and message, with the right password and a wrong one", async () => {
     const { email, password } = await holderUser();
@@ -421,22 +435,17 @@ describe("a sign-in to a locked account (B7.1, B7.2)", () => {
     const tooLong = "x".repeat(129);
     const unlocked = await answerOf(await signIn(email, tooLong));
     await failSignIns(email, 5);
-    const { password: passwords } = await auth.$context;
-    const hash = vi.spyOn(passwords, "hash");
+    const [, hash] = await passwordWork();
     secondsLater(30);
 
-    try {
-      const locked = await answerOf(await signIn(email, tooLong));
+    const locked = await answerOf(await signIn(email, tooLong));
 
-      expect(locked).toEqual(unlocked);
-      expect(locked).toEqual({
-        status: 400,
-        body: { code: "PASSWORD_TOO_LONG", message: "Password too long" },
-      });
-      expect(hash).not.toHaveBeenCalled();
-    } finally {
-      hash.mockRestore();
-    }
+    expect(locked).toEqual(unlocked);
+    expect(locked).toEqual({
+      status: 400,
+      body: { code: "PASSWORD_TOO_LONG", message: "Password too long" },
+    });
+    expect(hash).not.toHaveBeenCalled();
   });
 
   // Better Auth refuses an e-mail its check does not take before it reads the
@@ -447,19 +456,73 @@ describe("a sign-in to a locked account (B7.1, B7.2)", () => {
     await failSignIns(email, 5);
     const malformed = email.replace("@", "..@");
     await owner`update app."user" set email = ${malformed} where id = ${userId}`;
-    const { password: passwords } = await auth.$context;
-    const hash = vi.spyOn(passwords, "hash");
+    const [, hash] = await passwordWork();
     secondsLater(30);
 
-    try {
-      expect(await answerOf(await signIn(malformed, password))).toEqual({
+    expect(await answerOf(await signIn(malformed, password))).toEqual({
+      status: 400,
+      body: { code: "INVALID_EMAIL", message: "Invalid email" },
+    });
+    expect(hash).not.toHaveBeenCalled();
+  });
+
+  // Better Auth validates the whole body before its sign-in starts, on any
+  // account, so a body it refuses gets the same answer whether the account is
+  // locked or not, even with the right password.
+  test.each([
+    ["a remember-me that is not true or false", { rememberMe: "x" }],
+    ["a return address that is a number", { callbackURL: 0 }],
+    ["a return address that is null", { callbackURL: null }],
+  ])(
+    "with %s, answers as Better Auth answers it on any account, without hashing the password, and records nothing",
+    async (_, refused) => {
+      const { email, password } = await holderUser();
+      const tried = { email, password, ...refused };
+      const unlocked = await answerOf(await post("/sign-in/email", tried));
+      await failSignIns(email, 5);
+      const before = await securityEvents();
+      const [, hash] = await passwordWork();
+      secondsLater(30);
+
+      const locked = await answerOf(await post("/sign-in/email", tried));
+
+      expect(locked).toEqual(unlocked);
+      expect(locked).toMatchObject({
         status: 400,
-        body: { code: "INVALID_EMAIL", message: "Invalid email" },
+        body: { code: "VALIDATION_ERROR" },
       });
       expect(hash).not.toHaveBeenCalled();
-    } finally {
-      hash.mockRestore();
-    }
+      expect(await securityEvents()).toEqual(before);
+    },
+  );
+
+  // Better Auth checks the origin of a sign-in sent without a cookie before
+  // its sign-in starts, on any account (its protection against a form on
+  // another site), so the same answer comes whether the account is locked or
+  // not, even with the right password.
+  test("from another site's origin, answers as Better Auth answers it on any account, without hashing the password, and records nothing", async () => {
+    const { email, password } = await holderUser();
+    const fromAnotherSite = () =>
+      post(
+        "/sign-in/email",
+        { email, password },
+        { origin: "https://evil.example" },
+      );
+    const unlocked = await answerOf(await fromAnotherSite());
+    await failSignIns(email, 5);
+    const before = await securityEvents();
+    const [, hash] = await passwordWork();
+    secondsLater(30);
+
+    const locked = await answerOf(await fromAnotherSite());
+
+    expect(locked).toEqual(unlocked);
+    expect(locked).toMatchObject({
+      status: 403,
+      body: { code: "INVALID_ORIGIN" },
+    });
+    expect(hash).not.toHaveBeenCalled();
+    expect(await securityEvents()).toEqual(before);
   });
 
   test("sets no session cookie with the right password", async () => {
@@ -474,18 +537,6 @@ describe("a sign-in to a locked account (B7.1, B7.2)", () => {
 });
 
 describe("the work of a sign-in to a locked account (B7.2)", () => {
-  // Better Auth's own password functions, which its sign-in calls: the check
-  // of the password against the account's hash, and the hash it computes for
-  // an e-mail without an account. Both are slow on purpose.
-  async function passwordWork() {
-    const { password: passwords } = await auth.$context;
-    return [vi.spyOn(passwords, "verify"), vi.spyOn(passwords, "hash")];
-  }
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   test("checks no password, right or wrong, and hashes the password it was sent once per attempt, as for an e-mail without an account", async () => {
     const { email, password } = await holderUser();
     await failSignIns(email, 4);
@@ -559,21 +610,36 @@ describe("a sign-in to a locked account whose record in the security log fails",
     await owner`grant insert, update on app.security_events to dg_app`;
   });
 
-  test("answers a server error, sets no cookie, leaves the failures in a row as they were, and logs it without the e-mail (RNF-OBS-01)", async () => {
+  test("answers as a wrong password whose record fails does, sets no cookie, leaves the failures in a row as they were, and logs it as that one does, without the e-mail (B7.2, RNF-OBS-01)", async () => {
     const { email, userId, password } = await holderUser();
+    const unlocked = await holderUser();
     await failSignIns(email, 5);
     const failuresBefore = await failuresAndLastOf(userId);
     await owner`revoke insert, update on app.security_events from dg_app`;
     secondsLater(30);
+    const wrong = await printedDuring(() =>
+      signIn(unlocked.email, wrongPassword),
+    );
 
     const { result: response, printed } = await printedDuring(() =>
       signIn(email, password),
     );
 
-    expect(response.status).toBe(500);
     expect(response.headers.getSetCookie()).toEqual([]);
+    const locked = await answerOf(response);
+    expect(locked).toEqual(await answerOf(wrong.result));
+    expect(locked).toEqual({
+      status: 401,
+      body: {
+        code: "SIGN_IN_FAILED",
+        message: "Não foi possível entrar. Tente de novo.",
+      },
+    });
     expect(await failuresAndLastOf(userId)).toEqual(failuresBefore);
-    expect(printed).toMatch(/An auth request failed: \w+ \(42501\)/);
+    const logLine =
+      /Sign-in failed recording its security event: \w+ \(42501\)/;
+    expect(wrong.printed).toMatch(logLine);
+    expect(printed).toMatch(logLine);
     expect(printed).not.toContain(email);
   });
 });

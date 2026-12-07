@@ -144,18 +144,31 @@ test("a holder whose account is locked resets the password on the screen and is 
   page,
   playwright,
 }) => {
+  // The holder's own password, which no other test left: a reset sets it,
+  // and then the holder leaves the session that reset opened.
+  await page.goto("/esqueci-a-senha");
+  const holderPassword = aNewPassword();
+  await setThePasswordOnTheScreen(
+    page,
+    await askForTheLinkOnTheScreen(page, seedHolder.email),
+    holderPassword,
+  );
+  await expect(page).toHaveURL(`${baseUrl}/conta`);
+  await page.context().clearCookies();
+
   const attacker = await attackerAt(playwright, "2001:db8:a77a:1::1");
   expect(await attacker.failInARow(5)).toEqual(fiveWrongPasswords);
-  // The lock stops the holder's sign-in too, whatever the password, and the
-  // screen says what it says for a wrong password (B7.1).
+  // The lock stops the holder's sign-in too, even with the right password,
+  // and the screen says what it says for a wrong password (B7.1).
   await page.goto("/entrar");
   await signInThroughTheForm(page, {
     email: seedHolder.email,
-    password: aNewPassword(),
+    password: holderPassword,
   });
   await expect(page.locator("form").getByRole("alert")).toHaveText(
     "E-mail ou senha incorretos. Confira os dois e tente de novo.",
   );
+  await expect(page).toHaveURL(`${baseUrl}/entrar`);
 
   // Well within the minute of that first lock, so the sign-in below gets in
   // only because the reset counted the failures from zero.

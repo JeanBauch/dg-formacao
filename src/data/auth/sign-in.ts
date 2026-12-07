@@ -12,7 +12,11 @@ import {
 } from "@/domain/auth";
 import { loggable } from "./loggable";
 import { requesterOf } from "./requester";
-import { clearFailedSignIns, countFailedSignIn } from "./sign-in-lockout";
+import {
+  clearFailedSignIns,
+  countFailedSignIn,
+  lockedAccountOf,
+} from "./sign-in-lockout";
 
 // What a sign-in sent, once Better Auth has validated the request.
 const signInRequest = z.object({ email: z.string(), password: z.string() });
@@ -100,10 +104,15 @@ export const afterSignIn = createAuthMiddleware(async (ctx) => {
   // account, or when it opens a staff account with fewer than 12 characters:
   // its person sets a new password first (A4.11). That check runs only after
   // the password is verified, so it reveals nothing to whoever does not know
-  // it. Either way the session goes, and so does its cookie.
+  // it. Either way the session goes, and so does its cookie. A sign-in its
+  // account's lock refused had the wrong password's answer from Better Auth,
+  // which never found the account (B7.2).
+  const locked = created ? null : lockedAccountOf(ctx.context);
   let refusal: SignInFailureReason | null = created
     ? null
-    : "invalid_credentials";
+    : locked
+      ? "sign_in_locked"
+      : "invalid_credentials";
   // A staff account by the role the sign-in has just read with the account,
   // so a role changed since is already in force (A4.13). It is read inside the
   // check, so a role it cannot read fails the sign-in like any other step.
@@ -145,7 +154,8 @@ export const afterSignIn = createAuthMiddleware(async (ctx) => {
   // A wrong password counts toward the account's lockout (A2.15), and names
   // the account in the security log when the e-mail has one. A sign-in that
   // succeeds counts the failures from zero again (A2.17). A staff password too
-  // short does neither: it was the right one (A4.11).
+  // short does neither: it was the right one (A4.11). Nor does a sign-in the
+  // lock refused: it counts no failure and does not extend the lock (B7.1).
   let failed = null;
   try {
     if (signedIn) await clearFailedSignIns(signedIn.user.id);
@@ -168,12 +178,12 @@ export const afterSignIn = createAuthMiddleware(async (ctx) => {
       await recordSecurityEvent({
         event: "sign_in_failed",
         reason: refusal,
-        userId: failed?.userId ?? created?.user.id ?? null,
+        userId: failed?.userId ?? created?.user.id ?? locked,
         route: ctx.path,
         ...requester,
       });
     // Only the failure that starts a lock records it, by the count it got
-    // back (A5.1). An attempt refused during the lock never gets this far.
+    // back (A5.1). An attempt refused during the lock counts none.
     const lockMinutes = failed && lockStartedBy(failed.failures);
     if (failed && lockMinutes)
       await recordSecurityEvent({
