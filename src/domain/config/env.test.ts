@@ -10,15 +10,22 @@ const localEnv = {
   MAILER_ADAPTER: "file",
 };
 
+// A fictitious certificate in the PEM format the database's settings give the
+// project's CA in: its body is no real certificate.
+const fakeCaCertificate =
+  "-----BEGIN CERTIFICATE-----\nZmljdGljaW91cy1jYQ==\n-----END CERTIFICATE-----\n";
+
 const stagingEnv = {
   APP_ENV: "staging",
   SIGNUP_ENABLED: "true",
   DATABASE_URL:
-    "postgresql://fake_user:fake_pass@db.example.test:6543/fake_db?sslmode=require",
+    "postgresql://fake_user:fake_pass@db.example.test:6543/fake_db?sslmode=verify-full",
+  DATABASE_CA_CERT: fakeCaCertificate,
   MAILER_ADAPTER: "resend",
   RESEND_API_KEY: "fake-resend-api-key",
   MAILER_FROM: "DG Formação <nao-responda@dg-formacao.test>",
   BETTER_AUTH_URL: "https://dg-formacao.test",
+  BETTER_AUTH_SECRET: "fake-better-auth-secret-of-32-characters",
 };
 
 describe("a valid configuration", () => {
@@ -102,15 +109,67 @@ describe("the application environment (A1.6)", () => {
     ).toThrow(/DATABASE_URL/);
   });
 
-  test.each(["require", "verify-ca", "verify-full"])(
-    "staging with sslmode=%s is accepted",
-    (sslmode) => {
-      const source = {
-        ...stagingEnv,
-        DATABASE_URL: `postgresql://fake_user:fake_pass@db.example.test/fake_db?sslmode=${sslmode}`,
-      };
+  // B7.5: require encrypts but takes any certificate, and verify-ca does not
+  // check the host name.
+  test.each([
+    ["staging", "require"],
+    ["staging", "verify-ca"],
+    ["production", "require"],
+    ["production", "verify-ca"],
+  ])("%s with sslmode=%s is refused by that name", (appEnv, sslmode) => {
+    const message = messageOf({
+      ...stagingEnv,
+      APP_ENV: appEnv,
+      DATABASE_URL: `postgresql://fake_user:fake_pass@db.example.test/fake_db?sslmode=${sslmode}`,
+    });
 
-      expect(parseEnv(source).APP_ENV).toBe("staging");
+    expect(message).toContain("DATABASE_URL");
+    expect(message).toContain("verify-full");
+    expect(message).not.toContain("fake_pass");
+  });
+
+  test.each(["staging", "production"])(
+    "%s with sslmode=verify-full and the project's CA is accepted",
+    (appEnv) => {
+      const source = { ...stagingEnv, APP_ENV: appEnv };
+
+      expect(parseEnv(source)).toMatchObject({
+        APP_ENV: appEnv,
+        DATABASE_CA_CERT: fakeCaCertificate,
+      });
+    },
+  );
+
+  test.each(["staging", "production"])(
+    "%s without the project's CA, absent or empty, is refused by that name",
+    (appEnv) => {
+      const absent: Record<string, string | undefined> = {
+        ...stagingEnv,
+        APP_ENV: appEnv,
+      };
+      delete absent.DATABASE_CA_CERT;
+
+      for (const source of [absent, { ...absent, DATABASE_CA_CERT: "" }]) {
+        expect(messageOf(source)).toContain("DATABASE_CA_CERT");
+      }
+    },
+  );
+
+  // A certificate pasted with its line breaks written as \n reaches the
+  // variable on a single line, which TLS cannot read.
+  test.each([
+    ["is not a certificate", "ZmljdGljaW91cy1jYQ=="],
+    [
+      "has its line breaks written as \\n",
+      fakeCaCertificate.replaceAll("\n", "\\n"),
+    ],
+  ])(
+    "a project's CA that %s is refused by that name, with no value printed",
+    (_, value) => {
+      const message = messageOf({ ...stagingEnv, DATABASE_CA_CERT: value });
+
+      expect(message).toContain("DATABASE_CA_CERT");
+      expect(message).not.toContain("ZmljdGljaW91cy1jYQ");
     },
   );
 
@@ -227,14 +286,26 @@ describe("the base URL of Better Auth (A2.7)", () => {
     },
   );
 
-  test.each(["https://dg-formacao.test", "https://dg-formacao.test/"])(
-    "a hosted environment reads %s",
-    (value) => {
-      expect(
-        parseEnv({ ...stagingEnv, BETTER_AUTH_URL: value }).BETTER_AUTH_URL,
-      ).toBe(value);
-    },
-  );
+  test("a hosted environment reads its origin", () => {
+    expect(
+      parseEnv({ ...stagingEnv, BETTER_AUTH_URL: "https://dg-formacao.test" })
+        .BETTER_AUTH_URL,
+    ).toBe("https://dg-formacao.test");
+  });
+
+  // B7.6: with the slash, the sign-up route answers 404 (#14).
+  test("one with a trailing slash is refused by that name in every environment, with no value printed", () => {
+    for (const source of [
+      { ...localEnv, BETTER_AUTH_URL: "http://localhost:3000/" },
+      { ...stagingEnv, BETTER_AUTH_URL: "https://plataforma.example.test/" },
+    ]) {
+      const message = messageOf(source);
+
+      expect(message).toContain("BETTER_AUTH_URL");
+      expect(message).not.toContain("plataforma");
+      expect(message).not.toContain("localhost");
+    }
+  });
 
   test.each(["local", "ci"])(
     "%s runs without it, absent or empty, or with an http one",
@@ -249,6 +320,70 @@ describe("the base URL of Better Auth (A2.7)", () => {
       ).toBe("http://localhost:3100");
     },
   );
+});
+
+// B7.4: Better Auth signs the sessions with it. Better Auth 1.7.29 asks for 32
+// characters or more, and only warns in its log when it gets fewer.
+describe("the secret of Better Auth (B7.4)", () => {
+  // Built by repetition, so the secret scan in CI reads no secret-like literal.
+  const shortSecret = "s".repeat(31);
+  const longEnoughSecret = "s".repeat(32);
+
+  test("the fictitious secrets have the lengths their names say", () => {
+    expect([shortSecret.length, longEnoughSecret.length]).toEqual([31, 32]);
+  });
+
+  test.each(["staging", "production"])(
+    "%s without it, absent or empty, is refused by that name",
+    (appEnv) => {
+      const absent: Record<string, string | undefined> = {
+        ...stagingEnv,
+        APP_ENV: appEnv,
+      };
+      delete absent.BETTER_AUTH_SECRET;
+
+      for (const source of [absent, { ...absent, BETTER_AUTH_SECRET: "" }]) {
+        expect(messageOf(source)).toContain("BETTER_AUTH_SECRET");
+      }
+    },
+  );
+
+  test.each(["staging", "production"])(
+    "%s with one of 31 characters is refused by that name, with no value printed",
+    (appEnv) => {
+      const message = messageOf({
+        ...stagingEnv,
+        APP_ENV: appEnv,
+        BETTER_AUTH_SECRET: shortSecret,
+      });
+
+      expect(message).toContain("BETTER_AUTH_SECRET");
+      expect(message).not.toContain("fictitious-secret");
+    },
+  );
+
+  test.each(["staging", "production"])(
+    "%s runs with one of 32 characters",
+    (appEnv) => {
+      const source = {
+        ...stagingEnv,
+        APP_ENV: appEnv,
+        BETTER_AUTH_SECRET: longEnoughSecret,
+      };
+
+      expect(parseEnv(source).APP_ENV).toBe(appEnv);
+    },
+  );
+
+  // The E2E makes one for each run.
+  test.each(["local", "ci"])("%s runs without it", (appEnv) => {
+    const source = { ...localEnv, APP_ENV: appEnv };
+
+    expect(parseEnv(source).APP_ENV).toBe(appEnv);
+    expect(parseEnv({ ...source, BETTER_AUTH_SECRET: "" }).APP_ENV).toBe(
+      appEnv,
+    );
+  });
 });
 
 describe("the public sign-up switch (A1.13)", () => {

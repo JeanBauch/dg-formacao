@@ -2,7 +2,6 @@ import { z } from "zod";
 
 // The environments whose database is hosted; local and ci have their own.
 export const hostedEnvironments = ["staging", "production"];
-const tlsModes = ["require", "verify-ca", "verify-full"];
 
 const envSchema = z
   .object({
@@ -11,6 +10,18 @@ const envSchema = z
       .enum(["true", "false"])
       .transform((value) => value === "true"),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    // The project's CA, as the database's settings give it for download: the
+    // certificate in PEM, its line breaks kept. The client verifies the
+    // database's certificate and host name with it. Required in the hosted
+    // environments (B7.5; see the check below); local and ci leave it out.
+    // Empty counts as absent.
+    DATABASE_CA_CERT: z
+      .string()
+      .regex(
+        /^(\s*-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----)+\s*$|^$/,
+        "must be the project's CA in PEM, with its line breaks",
+      )
+      .optional(),
     MAILER_ADAPTER: z.enum(["file", "resend"]),
     // The Resend adapter's key and sender, both required when it is chosen (see
     // the check below). Their values are the provider account's, which spec B
@@ -36,6 +47,11 @@ const envSchema = z
     // leave it out, and Better Auth then takes the origin of each request to
     // its HTTP handler.
     BETTER_AUTH_URL: z.string().optional(),
+    // The secret with which Better Auth, which reads this variable itself,
+    // signs the sessions. Required in the hosted environments, with the 32
+    // characters or more Better Auth asks for (B7.4; see the check below).
+    // Local and ci may leave it out: the E2E makes one for each run.
+    BETTER_AUTH_SECRET: z.string().optional(),
     // Vercel defines it at build and run time; it only exists to refuse local and ci.
     VERCEL: z.string().optional(),
   })
@@ -52,18 +68,29 @@ const envSchema = z
       });
     }
 
-    // A malformed URL is already reported by the field itself.
+    // Only verify-full checks the certificate against the project's CA and
+    // the host name: require takes any certificate, and verify-ca skips the
+    // name (B7.5). A malformed URL is already reported by the field itself.
     const urlParses = URL.canParse(env.DATABASE_URL);
     const sslmode = urlParses
       ? new URL(env.DATABASE_URL).searchParams.get("sslmode")
       : null;
-    if (hosted && urlParses && !tlsModes.includes(sslmode ?? "")) {
+    if (hosted && urlParses && sslmode !== "verify-full") {
       ctx.issues.push({
         code: "custom",
         path: ["DATABASE_URL"],
         message:
-          "must require TLS (sslmode) when APP_ENV is staging or production",
+          "must have sslmode=verify-full when APP_ENV is staging or production",
         input: env.DATABASE_URL,
+      });
+    }
+
+    if (hosted && !env.DATABASE_CA_CERT) {
+      ctx.issues.push({
+        code: "custom",
+        path: ["DATABASE_CA_CERT"],
+        message: "is required when APP_ENV is staging or production",
+        input: env.DATABASE_CA_CERT,
       });
     }
 
@@ -89,6 +116,17 @@ const envSchema = z
       }
     }
 
+    // Better Auth only warns in its log about a shorter one.
+    if (hosted && (env.BETTER_AUTH_SECRET ?? "").length < 32) {
+      ctx.issues.push({
+        code: "custom",
+        path: ["BETTER_AUTH_SECRET"],
+        message:
+          "is required, with 32 characters or more, when APP_ENV is staging or production",
+        input: env.BETTER_AUTH_SECRET,
+      });
+    }
+
     const baseUrlIssue = issueOfBaseUrl(env.BETTER_AUTH_URL, hosted);
     if (baseUrlIssue) {
       ctx.issues.push({
@@ -103,7 +141,8 @@ const envSchema = z
 // What is wrong with Better Auth's base URL, or null. Empty counts as absent,
 // as Better Auth reads it. Better Auth adds its base path to the address unless
 // the address has a path of its own, so only an origin is accepted: a path, a
-// query or a fragment would break every link.
+// query or a fragment would break every link, and with a trailing slash the
+// sign-up route answers 404 (B7.6).
 function issueOfBaseUrl(value: string | undefined, hosted: boolean) {
   if (!value) {
     return hosted ? "is required when APP_ENV is staging or production" : null;
@@ -112,9 +151,9 @@ function issueOfBaseUrl(value: string | undefined, hosted: boolean) {
   const isOrigin =
     url !== null &&
     ["http:", "https:"].includes(url.protocol) &&
-    [url.origin, `${url.origin}/`].includes(value);
+    url.origin === value;
   if (!isOrigin) {
-    return "must be the app's origin alone, http or https, with no path";
+    return "must be the app's origin alone, http or https, with no path and no trailing slash";
   }
   if (hosted && url.protocol !== "https:") {
     return "must be https when APP_ENV is staging or production";
@@ -122,19 +161,32 @@ function issueOfBaseUrl(value: string | undefined, hosted: boolean) {
   return null;
 }
 
-// The names the inventory (.env.example) must list.
+// The names the inventory (.env.example) must list in the app's section.
 export const envVariableNames = Object.keys(envSchema.shape);
 
 export type Env = z.output<typeof envSchema>;
 
-// The message lists each invalid variable by name and the reason, which never
-// carries the value: a startup log must not leak a secret.
-export function parseEnv(source: Record<string, string | undefined>): Env {
-  const result = envSchema.safeParse(source);
+// The source parsed by the schema, or an error whose message lists each
+// invalid variable by name and the reason, which never carries the value: a
+// startup log must not leak a secret.
+export function parseConfiguration<Schema extends z.ZodType>(
+  schema: Schema,
+  source: Record<string, string | undefined>,
+  heading: string,
+): z.output<Schema> {
+  const result = schema.safeParse(source);
   if (result.success) return result.data;
 
   const lines = result.error.issues.map(
     (issue) => `- ${issue.path.join(".")}: ${issue.message}`,
   );
-  throw new Error(["Invalid environment configuration:", ...lines].join("\n"));
+  throw new Error([heading, ...lines].join("\n"));
+}
+
+export function parseEnv(source: Record<string, string | undefined>): Env {
+  return parseConfiguration(
+    envSchema,
+    source,
+    "Invalid environment configuration:",
+  );
 }

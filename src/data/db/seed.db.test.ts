@@ -279,15 +279,36 @@ describe("the seed (A1.8)", () => {
     expect(printed).not.toContain("token=");
   });
 
+  // B7.8: the seed's variables are the app's, validated when it starts.
+  test("with a configuration the app refuses, names the variable, prints no value and writes nothing", async () => {
+    const failure = await runSeed({
+      MAILER_ADAPTER: "resend",
+      RESEND_API_KEY: "chave-ficticia-do-resend",
+      MAILER_FROM: "",
+    }).then(
+      () => {
+        throw new Error("expected the seed to fail");
+      },
+      (error: Error) => error.message,
+    );
+
+    expect(failure).toContain("MAILER_FROM");
+    expect(failure).not.toContain("chave-ficticia-do-resend");
+    expect((await storedRows()).users).toBe(0);
+  });
+
   test("refuses to run against a hosted environment, and writes nothing", async () => {
     await expect(
       runSeed({
         APP_ENV: "production",
-        DATABASE_URL: `${testDatabase.appUrl}?sslmode=require`,
+        DATABASE_URL: `${testDatabase.appUrl}?sslmode=verify-full`,
+        DATABASE_CA_CERT:
+          "-----BEGIN CERTIFICATE-----\nZmljdGljaW91cy1jYQ==\n-----END CERTIFICATE-----\n",
         MAILER_ADAPTER: "resend",
         RESEND_API_KEY: "fake-resend-api-key",
         MAILER_FROM: "nao-responda@dg-formacao.test",
         BETTER_AUTH_URL: "https://dg-formacao.test",
+        BETTER_AUTH_SECRET: "fake-better-auth-secret-of-32-characters",
       }),
     ).rejects.toThrow("The seed runs only with APP_ENV local or ci");
 
