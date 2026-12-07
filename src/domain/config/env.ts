@@ -3,6 +3,11 @@ import { z } from "zod";
 // The environments whose database is hosted; local and ci have their own.
 export const hostedEnvironments = ["staging", "production"];
 
+// The secret Better Auth 1.7.29 falls back to, which it does not export. It
+// refuses it in production only when it builds its context, at the first
+// request, so the app would start and every authentication fail.
+const betterAuthDefaultSecret = "better-auth-secret-12345678901234567890";
+
 const envSchema = z
   .object({
     APP_ENV: z.enum(["local", "ci", "staging", "production"]),
@@ -14,14 +19,20 @@ const envSchema = z
     // certificate in PEM, its line breaks kept. The client verifies the
     // database's certificate and host name with it. Required in the hosted
     // environments (B7.5; see the check below); local and ci leave it out.
-    // Empty counts as absent.
+    // Empty, or whitespace only, counts as absent.
     DATABASE_CA_CERT: z
       .string()
-      .regex(
-        /^(\s*-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----)+\s*$|^$/,
-        "must be the project's CA in PEM, with its line breaks",
-      )
-      .optional(),
+      .optional()
+      .transform((value) => (value?.trim() ? value : undefined))
+      .pipe(
+        z
+          .string()
+          .regex(
+            /^(\s*-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----)+\s*$/,
+            "must be the project's CA in PEM, with its line breaks",
+          )
+          .optional(),
+      ),
     MAILER_ADAPTER: z.enum(["file", "resend"]),
     // The Resend adapter's key and sender, both required when it is chosen (see
     // the check below). Their values are the provider account's, which spec B
@@ -123,6 +134,14 @@ const envSchema = z
         path: ["BETTER_AUTH_SECRET"],
         message:
           "is required, with 32 characters or more, when APP_ENV is staging or production",
+        input: env.BETTER_AUTH_SECRET,
+      });
+    } else if (hosted && env.BETTER_AUTH_SECRET === betterAuthDefaultSecret) {
+      ctx.issues.push({
+        code: "custom",
+        path: ["BETTER_AUTH_SECRET"],
+        message:
+          "must not be Better Auth's default secret when APP_ENV is staging or production",
         input: env.BETTER_AUTH_SECRET,
       });
     }

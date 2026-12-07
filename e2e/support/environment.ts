@@ -13,6 +13,9 @@ export const e2eEnvironment = {
   APP_ENV: process.env.CI ? "ci" : "local",
   SIGNUP_ENABLED: "true",
   DATABASE_URL: e2eDatabase.appUrl,
+  // The local database is reached without the project's CA, whatever the
+  // developer's shell exports.
+  DATABASE_CA_CERT: "",
   MAILER_ADAPTER: "file",
   VERCEL: "",
   // Better Auth starts the links of its e-mails with this address.

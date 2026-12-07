@@ -32,6 +32,30 @@ export const scriptVariableNames = [
   ),
 ];
 
+// drizzle-kit loads its configuration for every command. Those that never
+// connect need no database; the others, the migrations first, validate the
+// migrations role's URL when they start. `args` are drizzle-kit's arguments;
+// the command is the first of them that names one of its commands (0.31), as
+// an option and its value may come before it. With no command found, it
+// connects: the URL is checked.
+const offlineDrizzleKitCommands = ["generate", "check", "up", "export", "drop"];
+const connectingDrizzleKitCommands = [
+  "migrate",
+  "push",
+  "introspect",
+  "pull",
+  "studio",
+];
+
+export function drizzleKitConnects(args: readonly string[]) {
+  const command = args.find(
+    (arg) =>
+      offlineDrizzleKitCommands.includes(arg) ||
+      connectingDrizzleKitCommands.includes(arg),
+  );
+  return !offlineDrizzleKitCommands.includes(command ?? "");
+}
+
 // What the script reads, validated when it starts. An invalid variable stops
 // it, named in the message, never with its value.
 export function parseScriptEnv<Script extends DatabaseScript>(

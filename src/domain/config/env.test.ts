@@ -174,6 +174,28 @@ describe("the application environment (A1.6)", () => {
   );
 
   test.each(["local", "ci"])(
+    "%s reads a project's CA of whitespace only as absent",
+    (appEnv) => {
+      const source = { ...localEnv, APP_ENV: appEnv, DATABASE_CA_CERT: " \n" };
+
+      expect(parseEnv(source).DATABASE_CA_CERT).toBeUndefined();
+    },
+  );
+
+  test.each(["staging", "production"])(
+    "%s with a project's CA of whitespace only refuses it as absent",
+    (appEnv) => {
+      const message = messageOf({
+        ...stagingEnv,
+        APP_ENV: appEnv,
+        DATABASE_CA_CERT: " \n",
+      });
+
+      expect(message).toContain("DATABASE_CA_CERT: is required");
+    },
+  );
+
+  test.each(["local", "ci"])(
     "%s accepts a database URL without TLS",
     (appEnv) => {
       expect(parseEnv({ ...localEnv, APP_ENV: appEnv }).APP_ENV).toBe(appEnv);
@@ -359,6 +381,23 @@ describe("the secret of Better Auth (B7.4)", () => {
 
       expect(message).toContain("BETTER_AUTH_SECRET");
       expect(message).not.toContain("fictitious-secret");
+    },
+  );
+
+  // Better Auth 1.7.29's own default, which it refuses in production only when
+  // it builds its context, at the first request: the app would start and
+  // every sign-in fail.
+  test.each(["staging", "production"])(
+    "%s with Better Auth's default secret is refused by that name, with no value printed",
+    (appEnv) => {
+      const message = messageOf({
+        ...stagingEnv,
+        APP_ENV: appEnv,
+        BETTER_AUTH_SECRET: "better-auth-secret-12345678901234567890",
+      });
+
+      expect(message).toContain("BETTER_AUTH_SECRET");
+      expect(message).not.toContain("better-auth-secret");
     },
   );
 

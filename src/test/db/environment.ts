@@ -40,7 +40,9 @@ Object.assign(process.env, {
   BETTER_AUTH_URL: testBaseUrl,
 });
 
-// The security log's daily cap keeps its default, whatever the developer's shell
-// exports; a file that tests another cap sets its own after this runs. The key
-// is deleted, as assigning undefined would store the text "undefined".
+// The security log's daily cap keeps its default, and the local database is
+// reached without the project's CA, whatever the developer's shell exports; a
+// file that tests another cap sets its own after this runs. The keys are
+// deleted, as assigning undefined would store the text "undefined".
 delete process.env.SECURITY_EVENTS_DAILY_CAP;
+delete process.env.DATABASE_CA_CERT;

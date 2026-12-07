@@ -50,11 +50,13 @@ afterAll(async () => {
 });
 
 // The environment of a local or CI run of the seed, as .env.example has it,
-// pointed at the test database.
+// pointed at the test database, which it reaches without the project's CA,
+// whatever the developer's shell exports.
 const seedEnvironment = {
   APP_ENV: "ci",
   SIGNUP_ENABLED: "true",
   DATABASE_URL: testDatabase.appUrl,
+  DATABASE_CA_CERT: "",
   MAILER_ADAPTER: "file",
   VERCEL: "",
   BETTER_AUTH_URL: "",

@@ -27,6 +27,8 @@ const localConfiguration = {
   DATABASE_URL: "postgresql://fake_user:fake_pass@localhost:5432/fake_db",
   MAILER_ADAPTER: "file",
   VERCEL: "",
+  // Whatever CA the developer's shell exports, this configuration has none.
+  DATABASE_CA_CERT: "",
 };
 
 afterEach(() => {

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
-import { parseScriptEnv } from "./script-env";
+import { drizzleKitConnects, parseScriptEnv } from "./script-env";
 
 // Seam 3 (B7.8): each database script's own variables, from a plain object.
 // The seed and the bootstrap read the app's variables, which env.ts validates.
@@ -106,4 +106,35 @@ describe.each(["roles part-2", "migrations"] as const)("%s", (script) => {
       printsNoValue(message);
     },
   );
+});
+
+// B7.8: drizzle-kit loads its configuration for every command, and only the
+// commands that connect ask for the migrations role's URL. The arguments are
+// drizzle-kit's, as the technician types them.
+describe("the drizzle-kit commands that connect", () => {
+  test.each([["migrate"], ["push"], ["pull"], ["introspect"], ["studio"]])(
+    "%s connects",
+    (command) => {
+      expect(drizzleKitConnects([command])).toBe(true);
+    },
+  );
+
+  test.each([["generate"], ["check"], ["up"], ["export"], ["drop"]])(
+    "%s never connects",
+    (command) => {
+      expect(drizzleKitConnects([command])).toBe(false);
+    },
+  );
+
+  test("a command after an option is still the command", () => {
+    expect(
+      drizzleKitConnects(["--config", "drizzle.config.ts", "generate"]),
+    ).toBe(false);
+    expect(drizzleKitConnects(["--config=drizzle.config.ts", "drop"])).toBe(
+      false,
+    );
+    expect(
+      drizzleKitConnects(["--config", "drizzle.config.ts", "migrate"]),
+    ).toBe(true);
+  });
 });
