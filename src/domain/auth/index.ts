@@ -9,6 +9,7 @@ export type { PasswordStrength } from "./password-strength";
 export { isEmailAddress } from "./email-address";
 export {
   emailConfirmationDestination,
+  forgotPasswordPagePath,
   inviteScreenPath,
   passwordResetPagePath,
 } from "./pages";
@@ -25,7 +26,11 @@ export { rolesOf, staffRoles } from "./roles";
 export type { StaffRole } from "./roles";
 export { staffInvite } from "./staff-invite";
 export type { StaffInvite } from "./staff-invite";
-export { isSignInLocked, lockStartedBy } from "./sign-in-lockout";
+export {
+  isSignInLocked,
+  lockStartedBy,
+  warnsOfTheLock,
+} from "./sign-in-lockout";
 export { isRecentSignIn, needsReauth } from "./staff-session";
 export type { LockMinutes } from "./sign-in-lockout";
 export {

@@ -26,10 +26,15 @@ export function lockedAccountOf(context: object) {
   return read.success ? read.data[lockKey].userId : null;
 }
 
-// The account with this e-mail, found the way the sign-in finds it: Better
-// Auth keeps the e-mail in lower case and looks it up so.
+// An e-mail as its account keeps it: Better Auth keeps the e-mail in lower
+// case and looks it up so.
+function accountEmailOf(email: string) {
+  return email.toLowerCase();
+}
+
+// The account with this e-mail, found the way the sign-in finds it.
 function hasEmail(email: string) {
-  return eq(user.email, email.toLowerCase());
+  return eq(user.email, accountEmailOf(email));
 }
 
 // The account with this e-mail and its failed sign-ins in a row, or null when
@@ -104,17 +109,26 @@ export const signInLockout = {
   },
 } satisfies BetterAuthPlugin;
 
-// An account's failed sign-ins in a row, once one more has counted.
-type FailedSignIn = { userId: string; failures: number };
+// An account's failed sign-ins in a row, once one more has counted, when that
+// one failed, and the account's e-mail, as the account keeps it.
+type FailedSignIn = {
+  userId: string;
+  email: string;
+  failures: number;
+  failedAt: Date;
+};
 
 // Counts one more failed sign-in in a row for the account with this e-mail,
-// and returns the account and its failures in a row now, or null when the
-// e-mail has no account. One statement adds the failure and returns the count,
-// so failures that arrive at the same time each count (A2.18).
+// and returns the account, its e-mail, its failures in a row now and when this
+// one failed, or null when the e-mail has no account. The e-mail is the one
+// the account was found by, so a message to it reaches this account. One
+// statement adds the failure and returns the count, so failures that arrive at
+// the same time each count (A2.18).
 export async function countFailedSignIn(
   email: string,
 ): Promise<FailedSignIn | null> {
-  const at = new Date().toISOString();
+  const failedAt = new Date();
+  const at = failedAt.toISOString();
   const [counted] = await db
     .insert(signInFailures)
     .select(
@@ -138,7 +152,9 @@ export async function countFailedSignIn(
       userId: signInFailures.userId,
       failures: signInFailures.failures,
     });
-  return counted ?? null;
+  return counted
+    ? { ...counted, email: accountEmailOf(email), failedAt }
+    : null;
 }
 
 // Counts the account's failed sign-ins from zero again, once a sign-in

@@ -6,6 +6,10 @@
 // gated by, and where its new sign-in returns (A4.4).
 export const inviteScreenPath = "/backoffice/equipe/convite";
 
+// "Esqueci minha senha": where a person asks for a password reset's link, which
+// the security warning of a lock points to (B7.3).
+export const forgotPasswordPagePath = "/esqueci-a-senha";
+
 // "Redefinir senha": where a password reset's link takes its token, the
 // invite's link included (A4.16).
 export const passwordResetPagePath = "/redefinir-senha";

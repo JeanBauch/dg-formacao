@@ -9,7 +9,9 @@ import {
   lockStartedBy,
   rolesOf,
   staffPasswordMinLength,
+  warnsOfTheLock,
 } from "@/domain/auth";
+import { sendSignInLockWarning } from "./emails";
 import { loggable } from "./loggable";
 import { requesterOf } from "./requester";
 import {
@@ -164,6 +166,20 @@ export const afterSignIn = createAuthMiddleware(async (ctx) => {
   } catch (error) {
     throw await failure("updating its account's failed sign-ins", error);
   }
+
+  // The failure that gets the 5th back warns the account's holder, once per
+  // sequence of failures, as the count alone decides: before the security
+  // log's write, so a write that fails or that the daily cap leaves out still
+  // lets the warning go (B7.3, A5.14). The mailer sends it once the response
+  // has gone, to the e-mail the count found the account by. A warning that
+  // cannot be written or sent goes to the log, and the sign-in answers as it
+  // would without it.
+  if (failed && warnsOfTheLock(failed.failures))
+    sendSignInLockWarning({
+      to: failed.email,
+      failedAt: failed.failedAt,
+      baseUrl: ctx.context.baseURL,
+    });
 
   try {
     const requester = requesterOf(ctx.headers ?? ctx.request?.headers);

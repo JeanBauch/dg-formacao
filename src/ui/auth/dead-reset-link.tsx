@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { forgotPasswordPagePath } from "@/domain/auth";
 import { texts } from "./texts";
 
 // What "Redefinir senha" shows for a link that sets no password: expired,
@@ -10,7 +11,7 @@ export function DeadResetLink() {
     <>
       <p role="alert">{texts.resetPassword.deadLink}</p>
       <p>
-        <Link href="/esqueci-a-senha" className="underline">
+        <Link href={forgotPasswordPagePath} className="underline">
           {texts.resetPassword.forgotPasswordLink}
         </Link>
       </p>

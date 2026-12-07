@@ -2,6 +2,9 @@ import { testBaseUrl } from "./base-url";
 import { cookiesOf } from "./cookies";
 import { nextTestIp } from "./ip";
 
+// The name every holder of `signUp` signs up with.
+export const holderName = "Maria Fictícia";
+
 // A fictitious holder, Maria Fictícia, who signs up over HTTP with this e-mail
 // and password, from an IP of the sign-up's own, as the sign-up form sends it.
 // The sign-up signs them in: it gives the id of the user it created and the
@@ -19,7 +22,7 @@ export async function signUp(email: string, password: string) {
         "x-forwarded-for": nextTestIp(),
       },
       body: JSON.stringify({
-        name: "Maria Fictícia",
+        name: holderName,
         email,
         password,
         adultDeclaration: true,

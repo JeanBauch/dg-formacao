@@ -19,6 +19,13 @@ export function lockStartedBy(failures: number): LockMinutes | null {
   return lockMinutes[level];
 }
 
+// Whether the failure with this count in a row warns the account's holder by
+// e-mail: only the one that starts the first lock of a sequence of failures
+// does, so each sequence sends one warning, however many locks follow (B7.3).
+export function warnsOfTheLock(failures: number) {
+  return failures === firstLockFailures;
+}
+
 // Whether an account's sign-in is locked at this instant, by its failures in a
 // row and when the latest of them failed: a lock counts from that failure.
 export function isSignInLocked(
