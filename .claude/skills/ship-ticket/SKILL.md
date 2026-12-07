@@ -64,7 +64,7 @@ A finding that both reviews report gets one verdict, citing both.
 
 A project skill that lags the code is not a finding: reject it, citing the `PROPOSTA:` comment the implementer left on the ticket, or leave that comment yourself.
 
-When a fix call creates a module or changes a contract (a signature, a route, a schema, a setting other code reads), review the fix diff once, alone, with `code-review` (args `xhigh <sha before the fix>`). What it returns goes in the findings table with a verdict like the rest; a fix for those findings is not reviewed again.
+When a fix call creates a module or changes a contract (a signature, a route, a schema, a setting other code reads), review the fix diff once, alone, with `code-review` (args `xhigh <sha before the fix>..HEAD`: the target must be a range, since a bare sha reviews that one commit). What it returns goes in the findings table with a verdict like the rest; a fix for those findings is not reviewed again.
 
 Done when every finding has a verdict, the fixes are committed, and step 5 is green again.
 
