@@ -22,10 +22,11 @@ export type SecurityEventType = (typeof securityEventTypes)[number];
 // answer, and changing it changes only this value.
 export const securityLogRetentionMonths = 6;
 
-// Why a sign-in failed: wrong e-mail or password, or a staff account whose
-// right password is shorter than 12 characters (A4.11).
+// Why a sign-in failed: wrong e-mail or password, a staff account whose right
+// password is shorter than 12 characters (A4.11), or an account in a sign-in
+// lockout, whose password is not checked (B7.1).
 export type SignInFailureReason =
-  "invalid_credentials" | "staff_password_too_short";
+  "invalid_credentials" | "staff_password_too_short" | "sign_in_locked";
 
 // One occurrence of an event, as the auth module's hooks report it: the user
 // when known, and the client's IP and user agent as the request sent them.

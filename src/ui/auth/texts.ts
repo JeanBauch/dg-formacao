@@ -162,11 +162,10 @@ const refusals: Record<string, string> = {
   // A request for another confirmation link, with a session of another e-mail.
   EMAIL_MISMATCH:
     "Este não é o e-mail da conta em que você entrou. Confira o e-mail digitado.",
-  // A sign-in to a locked account (A2.16), and one of a staff user whose
-  // right password is too short (A4.11). The sign-in page links to "Esqueci
-  // minha senha", where either one resets or sets the password.
-  ACCOUNT_LOCKED:
-    "Muitas tentativas; tente de novo em alguns minutos ou redefina a senha.",
+  // A sign-in of a staff user whose right password is too short (A4.11). The
+  // sign-in page links to "Esqueci minha senha", where they set a new one. A
+  // sign-in to a locked account has no text of its own: the server answers it
+  // as a wrong password (B7.1).
   STAFF_PASSWORD_TOO_SHORT: `Defina uma senha nova, com pelo menos ${staffPasswordMinLength} caracteres, em "Esqueci minha senha".`,
   // A password shorter than a staff account's, set by a reset's link (A4.19).
   PASSWORD_TOO_SHORT_FOR_STAFF: `Use uma senha de pelo menos ${staffPasswordMinLength} caracteres.`,

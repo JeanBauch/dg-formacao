@@ -146,14 +146,15 @@ test("a holder whose account is locked resets the password on the screen and is 
 }) => {
   const attacker = await attackerAt(playwright, "2001:db8:a77a:1::1");
   expect(await attacker.failInARow(5)).toEqual(fiveWrongPasswords);
-  // The lock stops the holder's sign-in too, whatever the password (A2.16).
+  // The lock stops the holder's sign-in too, whatever the password, and the
+  // screen says what it says for a wrong password (B7.1).
   await page.goto("/entrar");
   await signInThroughTheForm(page, {
     email: seedHolder.email,
     password: aNewPassword(),
   });
   await expect(page.locator("form").getByRole("alert")).toHaveText(
-    "Muitas tentativas; tente de novo em alguns minutos ou redefina a senha.",
+    "E-mail ou senha incorretos. Confira os dois e tente de novo.",
   );
 
   // Well within the minute of that first lock, so the sign-in below gets in
@@ -168,6 +169,7 @@ test("a holder whose account is locked resets the password on the screen and is 
 
   const another = await attackerAt(playwright, "2001:db8:a77a:2::1");
   expect(await another.failInARow(5)).toEqual(fiveWrongPasswords);
+  // The right password, refused as a wrong one: the account is locked again.
   const third = await attackerAt(playwright, "2001:db8:a77a:3::1");
-  expect(await third.trySignIn(password)).toBe("429 ACCOUNT_LOCKED");
+  expect(await third.trySignIn(password)).toBe("401 INVALID_EMAIL_OR_PASSWORD");
 });

@@ -98,7 +98,7 @@ describe("the lockout of an account after failed sign-ins in a row (A2.15)", () 
       await failSignIns(email, 5);
 
       secondsLater(59);
-      expect((await signIn(email, password)).status).toBe(429);
+      expect((await signIn(email, password)).status).toBe(401);
       secondsLater(61);
       expect((await signIn(email, password)).status).toBe(200);
     },
@@ -119,21 +119,21 @@ describe("the lockout of an account after failed sign-ins in a row (A2.15)", () 
     secondsLater(61);
     await failSignIns(email, 1);
     secondsLater(61 + 5 * 60 - 1);
-    expect((await signIn(email, password)).status).toBe(429);
+    expect((await signIn(email, password)).status).toBe(401);
 
     // The 7th, once that one has ended, for 15 minutes.
     secondsLater(61 + 5 * 60 + 1);
     await failSignIns(email, 1);
     const seventh = 61 + 5 * 60 + 1;
     secondsLater(seventh + 15 * 60 - 1);
-    expect((await signIn(email, password)).status).toBe(429);
+    expect((await signIn(email, password)).status).toBe(401);
 
     // The 8th, for 15 minutes again: the ceiling.
     secondsLater(seventh + 15 * 60 + 1);
     await failSignIns(email, 1);
     const eighth = seventh + 15 * 60 + 1;
     secondsLater(eighth + 15 * 60 - 1);
-    expect((await signIn(email, password)).status).toBe(429);
+    expect((await signIn(email, password)).status).toBe(401);
     secondsLater(eighth + 15 * 60 + 1);
     expect((await signIn(email, password)).status).toBe(200);
   });
@@ -209,18 +209,50 @@ describe("the security log of a lockout (A5.1)", () => {
     ]);
   });
 
-  test("gains nothing for a sign-in refused during the lock, with the right password or a wrong one", async () => {
-    const { email, password } = await holderUser();
-    await failSignIns(email, 5);
-    const before = await securityEvents();
+  test.each([
+    ["the right password", holderPassword],
+    ["a wrong password", wrongPassword],
+  ])(
+    "gains exactly one sign_in_failed row, with the reason sign_in_locked, for a sign-in with %s refused during the lock, and the failures in a row and the end of the lock stay as they were (B7.1)",
+    async (_, tried) => {
+      const { email, userId, password } = await holderUser();
+      await failSignIns(email, 5);
+      const before = await securityEvents();
+      const failuresBefore = await failuresAndLastOf(userId);
+      const ip = nextTestIp();
 
-    secondsLater(30);
-    expect((await signIn(email, password)).status).toBe(429);
-    expect((await signIn(email, wrongPassword)).status).toBe(429);
+      secondsLater(30);
+      expect((await signIn(email, tried, ip)).status).toBe(401);
 
-    expect(await securityEvents()).toEqual(before);
-  });
+      const at = new Date(instant.getTime() + 30_000);
+      expect(await securityEvents()).toEqual([
+        ...before,
+        {
+          event: "sign_in_failed",
+          user_id: userId,
+          ip,
+          user_agent: "Mozilla/5.0 (Navegador Fictício)",
+          route: "/sign-in/email",
+          details: { reason: "sign_in_locked" },
+          count: 1,
+          first_at: at,
+          last_at: at,
+        },
+      ]);
+      expect(await failuresAndLastOf(userId)).toEqual(failuresBefore);
+      // The lock still ends 1 minute after the 5th failure.
+      secondsLater(61);
+      expect((await signIn(email, password)).status).toBe(200);
+    },
+  );
 });
+
+// The failed sign-ins in a row of an account, and when the last one counted.
+function failuresAndLastOf(userId: string) {
+  return owner<{ failures: number; last_failed_at: Date }[]>`
+    select failures, last_failed_at from app.sign_in_failures
+    where user_id = ${userId}`;
+}
 
 // The token of a password reset for this e-mail, which the app's page receives
 // once its link is opened. The message is the last one to the e-mail: the
@@ -248,7 +280,7 @@ async function expectFirstLockNext(email: string, password: string) {
   await failSignIns(email, 5);
   const fifth = Date.now();
   vi.setSystemTime(fifth + 59_000);
-  expect((await signIn(email, password)).status).toBe(429);
+  expect((await signIn(email, password)).status).toBe(401);
   vi.setSystemTime(fifth + 61_000);
   expect((await signIn(email, password)).status).toBe(200);
 }
@@ -359,24 +391,75 @@ async function answerOf(response: Response) {
   return { status: response.status, body: (await response.json()) as unknown };
 }
 
-describe("a sign-in to a locked account (A2.16)", () => {
-  test("answers 429 with what to do, the same with the right password and a wrong one", async () => {
+describe("a sign-in to a locked account (B7.1, B7.2)", () => {
+  test("answers as a wrong password on the same account does, in status, code and message, with the right password and a wrong one", async () => {
     const { email, password } = await holderUser();
-    await failSignIns(email, 5);
+    await failSignIns(email, 4);
+    // The 5th failure is answered as a wrong password, and starts the lock.
+    const beforeTheLock = await answerOf(await signIn(email, wrongPassword));
     secondsLater(30);
 
     const right = await answerOf(await signIn(email, password));
     const wrong = await answerOf(await signIn(email, wrongPassword));
 
-    expect(right).toEqual(wrong);
-    expect(right).toEqual({
-      status: 429,
+    expect(right).toEqual(beforeTheLock);
+    expect(wrong).toEqual(beforeTheLock);
+    expect(beforeTheLock).toEqual({
+      status: 401,
       body: {
-        code: "ACCOUNT_LOCKED",
-        message:
-          "Muitas tentativas; tente de novo em alguns minutos ou redefina a senha.",
+        code: "INVALID_EMAIL_OR_PASSWORD",
+        message: "Invalid email or password",
       },
     });
+  });
+
+  // Better Auth refuses a password longer than 128 characters before it reads
+  // the account, on any account, so a wrong password that long gets the same
+  // answer whether the account is locked or not.
+  test("with a password longer than 128 characters, answers as Better Auth answers it on any account, without hashing it", async () => {
+    const { email } = await holderUser();
+    const tooLong = "x".repeat(129);
+    const unlocked = await answerOf(await signIn(email, tooLong));
+    await failSignIns(email, 5);
+    const { password: passwords } = await auth.$context;
+    const hash = vi.spyOn(passwords, "hash");
+    secondsLater(30);
+
+    try {
+      const locked = await answerOf(await signIn(email, tooLong));
+
+      expect(locked).toEqual(unlocked);
+      expect(locked).toEqual({
+        status: 400,
+        body: { code: "PASSWORD_TOO_LONG", message: "Password too long" },
+      });
+      expect(hash).not.toHaveBeenCalled();
+    } finally {
+      hash.mockRestore();
+    }
+  });
+
+  // Better Auth refuses an e-mail its check does not take before it reads the
+  // account. No account it creates has one, so the account here gets one after
+  // its lock has started.
+  test("with an e-mail Better Auth's check refuses, answers as Better Auth answers it on any account, without hashing the password", async () => {
+    const { email, userId, password } = await holderUser();
+    await failSignIns(email, 5);
+    const malformed = email.replace("@", "..@");
+    await owner`update app."user" set email = ${malformed} where id = ${userId}`;
+    const { password: passwords } = await auth.$context;
+    const hash = vi.spyOn(passwords, "hash");
+    secondsLater(30);
+
+    try {
+      expect(await answerOf(await signIn(malformed, password))).toEqual({
+        status: 400,
+        body: { code: "INVALID_EMAIL", message: "Invalid email" },
+      });
+      expect(hash).not.toHaveBeenCalled();
+    } finally {
+      hash.mockRestore();
+    }
   });
 
   test("sets no session cookie with the right password", async () => {
@@ -390,7 +473,7 @@ describe("a sign-in to a locked account (A2.16)", () => {
   });
 });
 
-describe("the work of a sign-in to a locked account (NF-7)", () => {
+describe("the work of a sign-in to a locked account (B7.2)", () => {
   // Better Auth's own password functions, which its sign-in calls: the check
   // of the password against the account's hash, and the hash it computes for
   // an e-mail without an account. Both are slow on purpose.
@@ -403,13 +486,14 @@ describe("the work of a sign-in to a locked account (NF-7)", () => {
     vi.restoreAllMocks();
   });
 
-  test("checks no password, right or wrong: Better Auth's password check is never called", async () => {
+  test("checks no password, right or wrong, and hashes the password it was sent once per attempt, as for an e-mail without an account", async () => {
     const { email, password } = await holderUser();
     await failSignIns(email, 4);
     const [verify, hash] = await passwordWork();
     // The 5th failure is checked as any other, and starts the lock.
     await failSignIns(email, 1);
     expect(verify).toHaveBeenCalledTimes(1);
+    expect(hash).not.toHaveBeenCalled();
     verify.mockClear();
     secondsLater(30);
 
@@ -417,7 +501,7 @@ describe("the work of a sign-in to a locked account (NF-7)", () => {
     await signIn(email, wrongPassword);
 
     expect(verify).not.toHaveBeenCalled();
-    expect(hash).not.toHaveBeenCalled();
+    expect(hash.mock.calls).toEqual([[password], [wrongPassword]]);
   });
 });
 
@@ -466,6 +550,32 @@ describe("a sign-in whose update of the failed sign-ins fails", () => {
       expect(printed).not.toContain(email);
     },
   );
+});
+
+describe("a sign-in to a locked account whose record in the security log fails", () => {
+  // The application role loses the right to write the security log once the
+  // account is locked, so the database refuses the refused attempt's row.
+  afterEach(async () => {
+    await owner`grant insert, update on app.security_events to dg_app`;
+  });
+
+  test("answers a server error, sets no cookie, leaves the failures in a row as they were, and logs it without the e-mail (RNF-OBS-01)", async () => {
+    const { email, userId, password } = await holderUser();
+    await failSignIns(email, 5);
+    const failuresBefore = await failuresAndLastOf(userId);
+    await owner`revoke insert, update on app.security_events from dg_app`;
+    secondsLater(30);
+
+    const { result: response, printed } = await printedDuring(() =>
+      signIn(email, password),
+    );
+
+    expect(response.status).toBe(500);
+    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(await failuresAndLastOf(userId)).toEqual(failuresBefore);
+    expect(printed).toMatch(/An auth request failed: \w+ \(42501\)/);
+    expect(printed).not.toContain(email);
+  });
 });
 
 describe("a sign-in whose read of the lockout fails", () => {

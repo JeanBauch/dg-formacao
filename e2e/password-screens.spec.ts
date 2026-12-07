@@ -215,8 +215,12 @@ test("a sign-in refused once the new password is set says that the password hold
   await page.route("**/api/auth/reset-password", (route) =>
     route.fulfill({ status: 200, json: { status: true } }),
   );
+  // A locked account's answer is a wrong password's (B7.1).
   await page.route("**/api/auth/sign-in/email", (route) =>
-    route.fulfill({ status: 429, json: { code: "ACCOUNT_LOCKED" } }),
+    route.fulfill({
+      status: 401,
+      json: { code: "INVALID_EMAIL_OR_PASSWORD" },
+    }),
   );
   const signIn = page.waitForRequest("**/api/auth/sign-in/email");
 
@@ -228,7 +232,7 @@ test("a sign-in refused once the new password is set says that the password hold
     rememberMe: false,
   });
   await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-    "A sua senha nova já vale, mas não foi possível entrar agora. Muitas tentativas; tente de novo em alguns minutos ou redefina a senha.",
+    "A sua senha nova já vale, mas não foi possível entrar agora. E-mail ou senha incorretos. Confira os dois e tente de novo.",
   );
   await expect(
     page.getByRole("main").getByRole("link", { name: "Entrar" }),
