@@ -5,11 +5,14 @@ import { z } from "zod";
 import { recordSecurityEvent } from "@/data/audit";
 import type { SignInFailureReason } from "@/domain/audit";
 import {
+  forgotPasswordPagePath,
   isStaff,
   lockStartedBy,
   rolesOf,
   staffPasswordMinLength,
+  warnsOfTheLock,
 } from "@/domain/auth";
+import { sendSignInLockWarning } from "./emails";
 import { loggable } from "./loggable";
 import { requesterOf } from "./requester";
 import {
@@ -164,6 +167,20 @@ export const afterSignIn = createAuthMiddleware(async (ctx) => {
   } catch (error) {
     throw await failure("updating its account's failed sign-ins", error);
   }
+
+  // The failure that gets the 5th back warns the account's holder, once per
+  // sequence of failures, as the count alone decides: before the security
+  // log's write, so a write that fails or that the daily cap leaves out still
+  // lets the warning go (B7.3, A5.14). The mailer sends it once the response
+  // has gone. The lookup was by the e-mail in lower case, which is the
+  // account's own.
+  if (failed && warnsOfTheLock(failed.failures))
+    sendSignInLockWarning({
+      to: email.toLowerCase(),
+      failedAt: failed.failedAt,
+      forgotPasswordUrl: new URL(forgotPasswordPagePath, ctx.context.baseURL)
+        .href,
+    });
 
   try {
     const requester = requesterOf(ctx.headers ?? ctx.request?.headers);

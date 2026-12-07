@@ -104,17 +104,20 @@ export const signInLockout = {
   },
 } satisfies BetterAuthPlugin;
 
-// An account's failed sign-ins in a row, once one more has counted.
-type FailedSignIn = { userId: string; failures: number };
+// An account's failed sign-ins in a row, once one more has counted, and when
+// that one failed.
+type FailedSignIn = { userId: string; failures: number; failedAt: Date };
 
 // Counts one more failed sign-in in a row for the account with this e-mail,
-// and returns the account and its failures in a row now, or null when the
-// e-mail has no account. One statement adds the failure and returns the count,
-// so failures that arrive at the same time each count (A2.18).
+// and returns the account, its failures in a row now and when this one failed,
+// or null when the e-mail has no account. One statement adds the failure and
+// returns the count, so failures that arrive at the same time each count
+// (A2.18).
 export async function countFailedSignIn(
   email: string,
 ): Promise<FailedSignIn | null> {
-  const at = new Date().toISOString();
+  const failedAt = new Date();
+  const at = failedAt.toISOString();
   const [counted] = await db
     .insert(signInFailures)
     .select(
@@ -138,7 +141,7 @@ export async function countFailedSignIn(
       userId: signInFailures.userId,
       failures: signInFailures.failures,
     });
-  return counted ?? null;
+  return counted ? { ...counted, failedAt } : null;
 }
 
 // Counts the account's failed sign-ins from zero again, once a sign-in

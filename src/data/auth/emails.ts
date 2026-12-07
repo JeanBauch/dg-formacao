@@ -27,7 +27,7 @@ type LinkEmailData = { user: { email: string }; url: string };
 // message could carry the recipient (RNF-OBS-01). The server's adapter holds
 // the work in after() until it ends, so the request can finish first.
 function startSending(
-  kind: "verification" | "password reset" | "invite",
+  kind: "verification" | "password reset" | "invite" | "sign-in lock warning",
   email: Email,
 ) {
   void (async () => {
@@ -87,6 +87,50 @@ const inviteSends = new AsyncLocalStorage<true>();
 // goes out in the invite's e-mail (A4.16).
 export function asInviteSend<T>(send: () => Promise<T>) {
   return inviteSends.run(true, send);
+}
+
+// The time and the date of an instant in Brasília, which has kept UTC-3 all
+// year since 2019: "22:30" and "05/12/2026".
+const brasilia = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+function inBrasilia(at: Date) {
+  const part = Object.fromEntries(
+    brasilia.formatToParts(at).map(({ type, value }) => [type, value]),
+  );
+  return {
+    time: `${part.hour}:${part.minute}`,
+    date: `${part.day}/${part.month}/${part.year}`,
+  };
+}
+
+// The security warning of a lock, sent to the account's e-mail by the failure
+// that starts the first lock of a sequence of failures (B7.3). It says only
+// what its holder acts on: that wrong passwords in a row locked the sign-in,
+// when, in Brasília's time and saying so, and the way to a new password. No
+// IP, place, count of attempts or name (A3.10).
+export function sendSignInLockWarning({
+  to,
+  failedAt,
+  forgotPasswordUrl,
+}: {
+  to: string;
+  failedAt: Date;
+  forgotPasswordUrl: string;
+}) {
+  const { time, date } = inBrasilia(failedAt);
+  startSending("sign-in lock warning", {
+    to,
+    subject: "Aviso de segurança: login bloqueado",
+    text: `Houve falhas de senha seguidas ao entrar na sua conta, e o login dela foi bloqueado por um tempo, às ${time} de ${date}, horário de Brasília.\n\nSe não foi você, ou se esqueceu a senha, crie uma nova em "Esqueci minha senha":\n\n${forgotPasswordUrl}\n`,
+  });
 }
 
 // Better Auth's `emailAndPassword.sendResetPassword`, with the same content

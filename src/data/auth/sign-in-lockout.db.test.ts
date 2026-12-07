@@ -392,6 +392,189 @@ describe("failed sign-ins of one account at the same time (A2.18)", () => {
   });
 });
 
+// The subject of the security warning a lock sends its account's holder.
+const lockWarningSubject = "Aviso de segurança: login bloqueado";
+
+// The security warnings sent so far, once every send started has ended.
+async function lockWarnings() {
+  await fakeMailer.settled();
+  return fakeMailer.sent.filter(
+    ({ subject }) => subject === lockWarningSubject,
+  );
+}
+
+// This many more failures in a row, each once the lock before it has ended,
+// so each counts: an attempt during a lock counts none. 15 minutes is the
+// longest lock.
+async function failAfterEachLock(email: string, failures: number) {
+  for (let failure = 1; failure <= failures; failure += 1) {
+    vi.setSystemTime(Date.now() + 15 * 60_000 + 1_000);
+    await failSignIns(email, 1);
+  }
+}
+
+describe("the security warning of a lock, one per sequence of failures (B7.3)", () => {
+  test("7 failures in a row, with attempts refused during the locks, send exactly one warning, to the account's e-mail", async () => {
+    const { email, userId, password } = await holderUser();
+
+    await failSignIns(email, 5);
+    // Attempts refused during the lock count no failure and send nothing.
+    secondsLater(30);
+    expect((await signIn(email, password)).status).toBe(401);
+    expect((await signIn(email, wrongPassword)).status).toBe(401);
+    await failAfterEachLock(email, 2);
+
+    expect(await failuresOf(userId)).toEqual([{ failures: 7 }]);
+    expect((await lockWarnings()).map(({ to }) => to)).toEqual([email]);
+  });
+
+  describe("with two failures at the same time from 4", () => {
+    let gate: Gate | undefined;
+
+    afterEach(async () => {
+      await removeGate(owner, gate);
+      gate = undefined;
+    });
+
+    test("one gets the 5th back and the other the 6th, and exactly one warning is sent", async () => {
+      const { email, userId } = await holderUser();
+      await failSignIns(email, 4);
+      // The two counts wait at the counter's write together, then go on at
+      // once.
+      gate = await closedGate(owner, "insert", "sign_in_failures", userId);
+      const signingIn = Promise.all([
+        signIn(email, wrongPassword),
+        signIn(email, wrongPassword),
+      ]);
+      await gate.reached(2);
+
+      await gate.open();
+      const responses = await signingIn;
+
+      expect(responses.map(({ status }) => status)).toEqual([401, 401]);
+      expect(await failuresOf(userId)).toEqual([{ failures: 6 }]);
+      expect(await lockWarnings()).toHaveLength(1);
+    });
+  });
+
+  test("after a sign-in with the right password, 5 more failures send the 2nd warning", async () => {
+    const { email, password } = await holderUser();
+    await failSignIns(email, 5);
+    secondsLater(61);
+    expect((await signIn(email, password)).status).toBe(200);
+
+    await failSignIns(email, 5);
+
+    expect(await lockWarnings()).toHaveLength(2);
+  });
+
+  test("after a password reset, 5 more failures send the next warning", async () => {
+    const { email } = await holderUser();
+    await failSignIns(email, 5);
+    // Within the lock.
+    secondsLater(30);
+    await resetPassword(email, "senha-nova-de-teste-2");
+
+    await failSignIns(email, 5);
+
+    expect(await lockWarnings()).toHaveLength(2);
+  });
+
+  test("says when the 5th failure was, in Brasília's time and saying so, and the way to 'Esqueci minha senha', and nothing of the attempts or of the holder", async () => {
+    const { email } = await holderUser();
+    await failSignIns(email, 4);
+    const ip = nextTestIp();
+    vi.setSystemTime(new Date("2026-12-06T01:30:00.000Z"));
+
+    await signIn(email, wrongPassword, ip);
+
+    const [warning] = await lockWarnings();
+    expect(warning.to).toBe(email);
+    expect(warning.text).toContain(
+      "às 22:30 de 05/12/2026, horário de Brasília",
+    );
+    expect(warning.text).toContain('"Esqueci minha senha"');
+    expect(linkOf(warning)).toBe(`${testBaseUrl}/esqueci-a-senha`);
+    expect(warning.text).not.toContain(ip);
+    expect(warning.text).not.toContain("Navegador Fictício");
+    expect(warning.text).not.toMatch(/\b5\b|cinco|tentativas/);
+    expect(warning.text).not.toContain(email);
+  });
+
+  test("goes once the sign-in has answered: the answer does not wait for the send", async () => {
+    const { email } = await holderUser();
+    await failSignIns(email, 4);
+    fakeMailer.hold();
+
+    const response = await signIn(email, wrongPassword);
+
+    expect(response.status).toBe(401);
+    expect(fakeMailer.inFlight).toBe(1);
+    await fakeMailer.release();
+    expect(await lockWarnings()).toHaveLength(1);
+  });
+
+  test("whose send fails, leaves the sign-in's answer as it was, logs the failure as an error of the mailer without the recipient, and is not sent again", async () => {
+    const { email } = await holderUser();
+    await failSignIns(email, 4);
+    fakeMailer.failWith(new Error(`Daily limit reached sending to ${email}`));
+
+    const { result: response, printed } = await printedDuring(async () => {
+      const answer = await signIn(email, wrongPassword);
+      await fakeMailer.settled();
+      return answer;
+    });
+
+    expect(await answerOf(response)).toEqual({
+      status: 401,
+      body: {
+        code: "INVALID_EMAIL_OR_PASSWORD",
+        message: "Invalid email or password",
+      },
+    });
+    expect(printed).toMatch(
+      /^ERROR \[Mailer\]: Sending the sign-in lock warning e-mail failed: Error$/m,
+    );
+    expect(printed).not.toContain(email);
+    expect(fakeMailer.inFlight).toBe(0);
+    expect(await lockWarnings()).toEqual([]);
+  });
+
+  describe("when the security log's write fails at the 5th failure", () => {
+    afterEach(async () => {
+      await owner`grant insert, update on app.security_events to dg_app`;
+    });
+
+    test("the sign-in answers its failure, as a wrong password whose record fails does, and the warning still goes, with the 5th failure's date and time", async () => {
+      const { email, userId } = await holderUser();
+      await failSignIns(email, 4);
+      await owner`revoke insert, update on app.security_events from dg_app`;
+      vi.setSystemTime(new Date("2026-12-06T01:30:00.000Z"));
+
+      const { result: response, printed } = await printedDuring(() =>
+        signIn(email, wrongPassword),
+      );
+
+      expect(await answerOf(response)).toEqual({
+        status: 401,
+        body: {
+          code: "SIGN_IN_FAILED",
+          message: "Não foi possível entrar. Tente de novo.",
+        },
+      });
+      expect(printed).toMatch(
+        /Sign-in failed recording its security event: \w+ \(42501\)/,
+      );
+      expect(await failuresOf(userId)).toEqual([{ failures: 5 }]);
+      const warnings = await lockWarnings();
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0].text).toContain(
+        "às 22:30 de 05/12/2026, horário de Brasília",
+      );
+    });
+  });
+});
+
 // What a sign-in answers, as the client reads it.
 async function answerOf(response: Response) {
   return { status: response.status, body: (await response.json()) as unknown };
