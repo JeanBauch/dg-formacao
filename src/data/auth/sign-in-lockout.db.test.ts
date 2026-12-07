@@ -16,6 +16,7 @@ import { closedGate, type Gate, removeGate } from "@/test/db/write-gate";
 import { nextTestIp } from "@/test/ip";
 import { fakeMailer, linkOf, resetTokenOf } from "@/test/mailer";
 import { holderPassword, signedInHolder } from "@/test/request";
+import { holderName } from "@/test/sign-up";
 import { staffUser } from "@/test/staff";
 
 // Seam 1: the Better Auth HTTP handler, in the process, over the test database.
@@ -428,6 +429,14 @@ describe("the security warning of a lock, one per sequence of failures (B7.3)", 
     expect((await lockWarnings()).map(({ to }) => to)).toEqual([email]);
   });
 
+  test("sign-ins that type the e-mail in capitals warn the account's own e-mail", async () => {
+    const { email } = await holderUser();
+
+    await failSignIns(email.toUpperCase(), 5);
+
+    expect((await lockWarnings()).map(({ to }) => to)).toEqual([email]);
+  });
+
   describe("with two failures at the same time from 4", () => {
     let gate: Gate | undefined;
 
@@ -499,6 +508,7 @@ describe("the security warning of a lock, one per sequence of failures (B7.3)", 
     expect(warning.text).not.toContain("Navegador Fictício");
     expect(warning.text).not.toMatch(/\b5\b|cinco|tentativas/);
     expect(warning.text).not.toContain(email);
+    expect(warning.text).not.toContain(holderName);
   });
 
   test("goes once the sign-in has answered: the answer does not wait for the send", async () => {
@@ -538,6 +548,71 @@ describe("the security warning of a lock, one per sequence of failures (B7.3)", 
     expect(printed).not.toContain(email);
     expect(fakeMailer.inFlight).toBe(0);
     expect(await lockWarnings()).toEqual([]);
+    expect(
+      fakeMailer.attempted.filter(
+        ({ subject }) => subject === lockWarningSubject,
+      ),
+    ).toHaveLength(1);
+  });
+
+  // Better Auth leaves its base URL empty when none is configured, as may be
+  // so locally, and a call of its API with no request cannot tell it.
+  describe("when the warning's link cannot be built, as with no base URL", () => {
+    let configuredBaseUrl: string | undefined;
+
+    afterEach(async () => {
+      if (configuredBaseUrl === undefined) return;
+      (await auth.$context).baseURL = configuredBaseUrl;
+      configuredBaseUrl = undefined;
+    });
+
+    test("the 5th failure still answers as a wrong password, records its failure and its lock, and logs the warning's failure as the mailer's without the recipient, sending nothing", async () => {
+      const { email, userId } = await holderUser();
+      await failSignIns(email, 4);
+      await owner`truncate app.security_events`;
+      const context = await auth.$context;
+      configuredBaseUrl = context.baseURL;
+      context.baseURL = "";
+
+      const { result: refusal, printed } = await printedDuring(async () => {
+        const answer = await auth.api
+          .signInEmail({ body: { email, password: wrongPassword } })
+          .then(
+            () => null,
+            (error: unknown) => error,
+          );
+        await fakeMailer.settled();
+        return answer;
+      });
+
+      expect(refusal).toMatchObject({
+        statusCode: 401,
+        body: { code: "INVALID_EMAIL_OR_PASSWORD" },
+      });
+      expect(
+        (await securityEvents()).map(({ event, user_id, details }) => ({
+          event,
+          user_id,
+          details,
+        })),
+      ).toEqual([
+        {
+          event: "sign_in_failed",
+          user_id: userId,
+          details: { reason: "invalid_credentials" },
+        },
+        {
+          event: "account_locked",
+          user_id: userId,
+          details: { lockMinutes: 1 },
+        },
+      ]);
+      expect(printed).toMatch(
+        /^ERROR \[Mailer\]: Sending the sign-in lock warning e-mail failed: TypeError/m,
+      );
+      expect(printed).not.toContain(email);
+      expect(await lockWarnings()).toEqual([]);
+    });
   });
 
   describe("when the security log's write fails at the 5th failure", () => {

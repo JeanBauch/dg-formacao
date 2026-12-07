@@ -6,6 +6,7 @@ import {
   createAuthMiddleware,
   sendVerificationEmailFn,
 } from "better-auth/api";
+import { forgotPasswordPagePath } from "@/domain/auth";
 import { type Email, mailer } from "@/infra/mailer";
 import { loggable, printLog } from "./loggable";
 
@@ -26,21 +27,25 @@ type LinkEmailData = { user: { email: string }; url: string };
 // goes to the log as an error, with the failure's name and code only, as its
 // message could carry the recipient (RNF-OBS-01). The server's adapter holds
 // the work in after() until it ends, so the request can finish first.
-function startSending(
-  kind: "verification" | "password reset" | "invite" | "sign-in lock warning",
-  email: Email,
-) {
+type EmailKind =
+  "verification" | "password reset" | "invite" | "sign-in lock warning";
+
+function startSending(kind: EmailKind, email: Email) {
   void (async () => {
     try {
       await mailer.send(email);
     } catch (error) {
-      printLog(
-        "error",
-        "Mailer",
-        `Sending the ${kind} e-mail failed: ${loggable(error)}`,
-      );
+      printSendFailure(kind, error);
     }
   })();
+}
+
+function printSendFailure(kind: EmailKind, error: unknown) {
+  printLog(
+    "error",
+    "Mailer",
+    `Sending the ${kind} e-mail failed: ${loggable(error)}`,
+  );
 }
 
 // Better Auth's `emailVerification.sendVerificationEmail`: the message carries
@@ -115,22 +120,33 @@ function inBrasilia(at: Date) {
 // that starts the first lock of a sequence of failures (B7.3). It says only
 // what its holder acts on: that wrong passwords in a row locked the sign-in,
 // when, in Brasília's time and saying so, and the way to a new password. No
-// IP, place, count of attempts or name (A3.10).
+// IP, place, count of attempts or name (A3.10). The link is the app's base URL
+// with the page's path. Like any send, it never throws: a warning that cannot
+// even be written, as with no base URL, fails as a send that fails does, to
+// the log without its recipient, and is not tried again (A3.9).
 export function sendSignInLockWarning({
   to,
   failedAt,
-  forgotPasswordUrl,
+  baseUrl,
 }: {
   to: string;
   failedAt: Date;
-  forgotPasswordUrl: string;
+  baseUrl: string;
 }) {
-  const { time, date } = inBrasilia(failedAt);
-  startSending("sign-in lock warning", {
-    to,
-    subject: "Aviso de segurança: login bloqueado",
-    text: `Houve falhas de senha seguidas ao entrar na sua conta, e o login dela foi bloqueado por um tempo, às ${time} de ${date}, horário de Brasília.\n\nSe não foi você, ou se esqueceu a senha, crie uma nova em "Esqueci minha senha":\n\n${forgotPasswordUrl}\n`,
-  });
+  let email: Email;
+  try {
+    const { time, date } = inBrasilia(failedAt);
+    const forgotPasswordUrl = new URL(forgotPasswordPagePath, baseUrl).href;
+    email = {
+      to,
+      subject: "Aviso de segurança: login bloqueado",
+      text: `Houve falhas de senha seguidas ao entrar na sua conta, e o login dela foi bloqueado por um tempo, às ${time} de ${date}, horário de Brasília.\n\nSe não foi você, ou se esqueceu a senha, crie uma nova em "Esqueci minha senha":\n\n${forgotPasswordUrl}\n`,
+    };
+  } catch (error) {
+    printSendFailure("sign-in lock warning", error);
+    return;
+  }
+  startSending("sign-in lock warning", email);
 }
 
 // Better Auth's `emailAndPassword.sendResetPassword`, with the same content

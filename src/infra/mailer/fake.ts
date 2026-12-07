@@ -8,6 +8,8 @@ import type { Email, Mailer } from "./index";
 export function createFakeMailer() {
   // The messages whose send ended well, in order.
   const sent: Email[] = [];
+  // Every message a send started with, in order, whether it ended well or not.
+  const attempted: Email[] = [];
   const attempts: Promise<void>[] = [];
   let inFlight = 0;
   let gate: Promise<void> | null = null;
@@ -16,6 +18,7 @@ export function createFakeMailer() {
 
   const mailer: Mailer = {
     send(email) {
+      attempted.push(email);
       inFlight += 1;
       const attempt = (async () => {
         try {
@@ -47,6 +50,7 @@ export function createFakeMailer() {
   return {
     mailer,
     sent,
+    attempted,
     // How many sends have started and not ended.
     get inFlight() {
       return inFlight;
@@ -68,6 +72,7 @@ export function createFakeMailer() {
     async reset() {
       await release();
       sent.length = 0;
+      attempted.length = 0;
       attempts.length = 0;
       failure = null;
     },

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { forgotPasswordPagePath } from "@/domain/auth";
 import { SignInForm } from "@/ui/auth/sign-in-form";
 import { texts } from "@/ui/auth/texts";
 
@@ -29,7 +30,7 @@ export default function SignInPage({
       </Suspense>
       <SignInForm />
       <p>
-        <Link href="/esqueci-a-senha" className="underline">
+        <Link href={forgotPasswordPagePath} className="underline">
           {texts.signIn.forgotPasswordLink}
         </Link>
       </p>
