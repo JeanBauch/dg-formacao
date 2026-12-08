@@ -94,6 +94,9 @@ describe("the environment inventory (A1.7)", () => {
       SECURITY_EVENTS_DAILY_CAP: (value) => value === "1000",
       SIGN_IN_LOCK_WARNINGS_DAILY_BUDGET: (value) => value === "",
       VERCEL: (value) => value === "",
+      VERCEL_ENV: (value) => value === "",
+      VERCEL_URL: (value) => value === "",
+      VERCEL_BRANCH_URL: (value) => value === "",
       DATABASE_URL: isLocal,
       BETTER_AUTH_URL: (value) =>
         value === "" || new URL(value).hostname === "localhost",

@@ -17,7 +17,11 @@ export const e2eEnvironment = {
   // developer's shell exports.
   DATABASE_CA_CERT: "",
   MAILER_ADAPTER: "file",
+  // Outside any Vercel deployment, whatever the developer's shell exports.
   VERCEL: "",
+  VERCEL_ENV: "",
+  VERCEL_URL: "",
+  VERCEL_BRANCH_URL: "",
   // Better Auth starts the links of its e-mails with this address.
   BETTER_AUTH_URL: baseUrl,
 };
