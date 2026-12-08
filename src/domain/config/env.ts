@@ -13,10 +13,22 @@ const betterAuthDefaultSecret = "better-auth-secret-12345678901234567890";
 // ci take staging's.
 const lockWarningsDailyBudgetByDefault = { production: 30, other: 10 };
 
+// A header's value as the OpenTelemetry variables write it, URL-encoded, or
+// null when it is not, such as a `%` that starts no escape.
+function urlDecoded(value: string) {
+  try {
+    return decodeURIComponent(value);
+  } catch (error) {
+    if (error instanceof URIError) return null;
+    throw error;
+  }
+}
+
 // A signal's OTLP headers, as the OpenTelemetry variables write them: name=value
 // pairs separated by commas, such as
-// "Authorization=Bearer <token>,X-Axiom-Dataset=<dataset>". Empty counts as
-// absent.
+// "Authorization=Bearer <token>,X-Axiom-Dataset=<dataset>", each value
+// URL-encoded. Read as the headers themselves, each value decoded. Empty counts
+// as absent.
 const otlpHeaders = z
   .string()
   .optional()
@@ -28,6 +40,23 @@ const otlpHeaders = z
         /^\s*[^\s=,]+\s*=[^,]+(,\s*[^\s=,]+\s*=[^,]+)*$/,
         "must be name=value pairs separated by commas",
       )
+      .transform((value, ctx) => {
+        const headers: Record<string, string> = {};
+        for (const pair of value.split(",")) {
+          const separator = pair.indexOf("=");
+          const decoded = urlDecoded(pair.slice(separator + 1).trim());
+          if (decoded === null) {
+            ctx.issues.push({
+              code: "custom",
+              message: "must have each value URL-encoded",
+              input: value,
+            });
+            return z.NEVER;
+          }
+          headers[pair.slice(0, separator).trim()] = decoded;
+        }
+        return headers;
+      })
       .optional(),
   );
 
@@ -138,11 +167,11 @@ const envSchema = z
       .optional()
       .transform((value) => value || undefined),
     // Where the logs and the traces go by OTLP/HTTP (B4.3): the base URL, to
-    // which each signal adds its path, and each signal's headers, which carry
-    // the provider's token and dataset. All three, or none: without them
-    // nothing is exported (see the check below). The headers are secrets, so
-    // like every value they never reach the error's message. Empty counts as
-    // absent.
+    // which each signal adds its path, in https in the hosted environments,
+    // and each signal's headers, which carry the provider's token and dataset.
+    // All three, or none: without them nothing is exported (see the checks
+    // below). The headers are secrets, so like every value they never reach
+    // the error's message. Empty counts as absent.
     OTEL_EXPORTER_OTLP_ENDPOINT: z
       .string()
       .optional()
@@ -237,6 +266,23 @@ const envSchema = z
         path: ["VERCEL_GIT_COMMIT_SHA"],
         message: "is required when APP_ENV is staging or production",
         input: env.VERCEL_GIT_COMMIT_SHA,
+      });
+    }
+
+    // The headers carry the provider's token, which travels in clear over
+    // http. A malformed URL is already reported by the field itself.
+    const endpoint = env.OTEL_EXPORTER_OTLP_ENDPOINT;
+    if (
+      hosted &&
+      endpoint &&
+      URL.canParse(endpoint) &&
+      new URL(endpoint).protocol !== "https:"
+    ) {
+      ctx.issues.push({
+        code: "custom",
+        path: ["OTEL_EXPORTER_OTLP_ENDPOINT"],
+        message: "must be https when APP_ENV is staging or production",
+        input: endpoint,
       });
     }
 

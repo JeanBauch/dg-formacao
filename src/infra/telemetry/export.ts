@@ -6,11 +6,15 @@ import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
 import { resourceFromAttributes } from "@opentelemetry/resources";
 import {
   BatchLogRecordProcessor,
+  type LogRecordProcessor,
   LoggerProvider,
 } from "@opentelemetry/sdk-logs";
 import {
   BatchSpanProcessor,
+  type ReadableSpan,
+  type SpanExporter,
   type SpanProcessor,
+  type TimedEvent,
   TracerProvider,
 } from "@opentelemetry/sdk-trace";
 import { after } from "next/server";
@@ -24,34 +28,69 @@ import { logger } from "./logger";
 // the provider asks for one dataset per signal [F29]. Node only: the server's
 // instrumentation starts it.
 
-// A signal's headers as the variable writes them, name=value pairs separated
-// by commas, each value URL-decoded as OpenTelemetry's own variables are. The
-// configuration has checked the format.
-function headersOf(variable: string) {
-  return Object.fromEntries(
-    variable.split(",").map((pair) => {
-      const separator = pair.indexOf("=");
-      return [
-        pair.slice(0, separator).trim(),
-        decodeURIComponent(pair.slice(separator + 1).trim()),
-      ];
-    }),
-  );
+// A failure a span recorded, by its type alone (see `sendable`).
+function typeOnly(event: TimedEvent): TimedEvent {
+  if (event.name !== "exception") return event;
+  const type = event.attributes?.["exception.type"];
+  return {
+    ...event,
+    attributes: type === undefined ? {} : { "exception.type": type },
+  };
 }
 
-// Next.js names the span of each request by its URL, path and query
-// (`http.target`), and the links of a password reset and of an e-mail
-// verification carry their token there. The URL is left out of every span
-// before it is sent; the route's pattern (`http.route`) stays.
-const requestUrlLeftOut: SpanProcessor = {
-  onStart(span) {
-    if (span.attributes["http.target"] !== undefined)
-      span.setAttribute("http.target", "[redacted]");
-  },
-  onEnd() {},
-  forceFlush: () => Promise.resolve(),
-  shutdown: () => Promise.resolve(),
-};
+// What of a span may leave the server (RNF-OBS-01):
+// - Next.js puts each request's URL, path and query (`http.target`), on its
+//   span, when the span starts and, in its route handler, the path Vercel
+//   takes, once it has started. The links of a password reset and of an
+//   e-mail verification carry their token there, so the URL becomes a marker;
+//   the route's pattern (`http.route`) stays.
+// - Better Auth's and Next.js's spans record a failure they caught, with its
+//   message and stack, and take its message as their status. A failed query's
+//   message holds the values it sent, such as the e-mail, the name or the
+//   password hash, so a failure keeps its type alone and the status its code.
+// It is taken as the span is sent, when nothing can change it any more.
+function sendable(span: ReadableSpan): ReadableSpan {
+  const { attributes } = span;
+  return {
+    name: span.name,
+    kind: span.kind,
+    spanContext: () => span.spanContext(),
+    parentSpanContext: span.parentSpanContext,
+    startTime: span.startTime,
+    endTime: span.endTime,
+    duration: span.duration,
+    ended: span.ended,
+    resource: span.resource,
+    instrumentationScope: span.instrumentationScope,
+    links: span.links,
+    droppedAttributesCount: span.droppedAttributesCount,
+    droppedEventsCount: span.droppedEventsCount,
+    droppedLinksCount: span.droppedLinksCount,
+    attributes:
+      "http.target" in attributes
+        ? { ...attributes, "http.target": "[redacted]" }
+        : attributes,
+    events: span.events.map(typeOnly),
+    status: { code: span.status.code },
+  };
+}
+
+// An exporter that sends what `sendable` keeps of each span.
+function sendingWhatMayLeave(exporter: SpanExporter): SpanExporter {
+  return {
+    export: (spans, done) => exporter.export(spans.map(sendable), done),
+    shutdown: () => exporter.shutdown(),
+    forceFlush: () => exporter.forceFlush?.() ?? Promise.resolve(),
+  };
+}
+
+// Whether after() refused for being called outside a request: Next.js 16.5
+// throws an Error that says so.
+function isOutsideARequest(error: unknown) {
+  return (
+    error instanceof Error && error.message.includes("outside a request scope")
+  );
+}
 
 type Exporting = {
   // Sends what is waiting, and stops the export.
@@ -71,6 +110,39 @@ export function startTelemetryExport(): Exporting {
     return { shutdown: () => Promise.resolve() };
   }
 
+  // On Vercel the function can freeze once its response has gone, before the
+  // batches leave on their own timer. So a span or a record of a request holds
+  // a flush in after(), which keeps the function alive until the flush ends:
+  // the request's first one holds a flush that runs after the response, and
+  // one written once that flush has begun, as in an after() callback, holds
+  // another. The flushes run one after the other: a provider's flush asked
+  // for while another runs ends at once, without sending what came since.
+  let lastFlush: Promise<unknown> = Promise.resolve();
+  const flush = () => {
+    const send = () =>
+      Promise.all([loggerProvider.forceFlush(), tracerProvider.forceFlush()]);
+    lastFlush = lastFlush.then(send, send);
+    return lastFlush;
+  };
+  // The requests, by their trace, whose flush is held and has not begun.
+  const held = new Set<string>();
+  const holdFlush = (traceId: string | undefined) => {
+    if (traceId !== undefined && held.has(traceId)) return;
+    try {
+      after(() => {
+        if (traceId !== undefined) held.delete(traceId);
+        return flush();
+      });
+    } catch (error) {
+      // after() exists only in the scope of a request. Outside one, as at
+      // the start, there is no response to wait for, and the batch's timer
+      // sends what waits on a server that keeps running.
+      if (isOutsideARequest(error)) return;
+      throw error;
+    }
+    if (traceId !== undefined) held.add(traceId);
+  };
+
   // Every record and span names the environment and the release; the staging
   // and the production share the two datasets (B4.3).
   const resource = resourceFromAttributes({
@@ -79,57 +151,44 @@ export function startTelemetryExport(): Exporting {
     release: appRelease(env),
   });
   const base = endpoint.replace(/\/+$/, "");
+
+  // Each holds its flush after the batch has taken the record or the span.
+  const recordFlushHeld: LogRecordProcessor = {
+    onEmit: (record) => holdFlush(record.spanContext?.traceId),
+    forceFlush: () => Promise.resolve(),
+    shutdown: () => Promise.resolve(),
+  };
+  const spanFlushHeld: SpanProcessor = {
+    onStart: (span) => holdFlush(span.spanContext().traceId),
+    onEnd: (span) => holdFlush(span.spanContext().traceId),
+    forceFlush: () => Promise.resolve(),
+    shutdown: () => Promise.resolve(),
+  };
+
   const loggerProvider = new LoggerProvider({
     resource,
     processors: [
       new BatchLogRecordProcessor({
         exporter: new OTLPLogExporter({
           url: `${base}/v1/logs`,
-          headers: headersOf(logsHeaders),
+          headers: logsHeaders,
         }),
       }),
+      recordFlushHeld,
     ],
   });
-
-  const flush = () =>
-    Promise.all([
-      loggerProvider.forceFlush(),
-      tracerProvider.forceFlush(),
-    ]).then(() => undefined);
-
-  // On Vercel the function can freeze once its response has gone, before the
-  // batches leave on their own timer. So a request's first span holds a flush
-  // in after(), which keeps the function alive until it ends. after() exists
-  // only in the scope of a request: a span outside one, as at the start, is
-  // left to the batch's timer, which a server that keeps running reaches.
-  const flushing = new Set<string>();
-  const flushAfterResponse: SpanProcessor = {
-    onStart(span) {
-      const { traceId } = span.spanContext();
-      if (flushing.has(traceId)) return;
-      try {
-        after(() => flush().finally(() => flushing.delete(traceId)));
-        flushing.add(traceId);
-      } catch {
-        // Outside a request: no response to wait for (see above).
-      }
-    },
-    onEnd() {},
-    forceFlush: () => Promise.resolve(),
-    shutdown: () => Promise.resolve(),
-  };
-
   const tracerProvider = new TracerProvider({
     resource,
     spanProcessors: [
-      requestUrlLeftOut,
-      flushAfterResponse,
       new BatchSpanProcessor({
-        exporter: new OTLPTraceExporter({
-          url: `${base}/v1/traces`,
-          headers: headersOf(tracesHeaders),
-        }),
+        exporter: sendingWhatMayLeave(
+          new OTLPTraceExporter({
+            url: `${base}/v1/traces`,
+            headers: tracesHeaders,
+          }),
+        ),
       }),
+      spanFlushHeld,
     ],
   });
 

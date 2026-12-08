@@ -1,8 +1,13 @@
 // @vitest-environment node
 import { afterEach, expect, test, vi } from "vitest";
 
+// A test's first import of the configuration, OpenTelemetry and Next.js is
+// slow under the load of the whole suite, so the bound is generous.
+vi.setConfig({ testTimeout: 60_000 });
+
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   vi.resetModules();
 });
 
@@ -57,5 +62,4 @@ test("a server on Node starts the export of logs and traces", async () => {
   ).toContainEqual(
     expect.objectContaining({ level: "info", event: "telemetry-export-off" }),
   );
-  printed.mockRestore();
 });

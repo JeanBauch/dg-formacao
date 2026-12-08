@@ -630,10 +630,14 @@ describe("the export of logs and traces (B4.3)", () => {
   test("is read with its endpoint and each signal's headers", () => {
     expect(parseEnv(exportSource)).toMatchObject({
       OTEL_EXPORTER_OTLP_ENDPOINT: "https://otlp.example.test",
-      OTEL_EXPORTER_OTLP_LOGS_HEADERS:
-        exportSource.OTEL_EXPORTER_OTLP_LOGS_HEADERS,
-      OTEL_EXPORTER_OTLP_TRACES_HEADERS:
-        exportSource.OTEL_EXPORTER_OTLP_TRACES_HEADERS,
+      OTEL_EXPORTER_OTLP_LOGS_HEADERS: {
+        Authorization: `Bearer ${token}`,
+        "X-Axiom-Dataset": "dg-logs",
+      },
+      OTEL_EXPORTER_OTLP_TRACES_HEADERS: {
+        Authorization: `Bearer ${token}`,
+        "X-Axiom-Dataset": "dg-traces",
+      },
     });
   });
 
@@ -687,6 +691,66 @@ describe("the export of logs and traces (B4.3)", () => {
 
     expect(message).toContain("OTEL_EXPORTER_OTLP_ENDPOINT");
     expect(message).not.toContain(token);
+  });
+
+  // OpenTelemetry's variables URL-encode each value, which the export decodes
+  // when it starts.
+  test.each([
+    "OTEL_EXPORTER_OTLP_LOGS_HEADERS",
+    "OTEL_EXPORTER_OTLP_TRACES_HEADERS",
+  ] as const)(
+    "%s with a value that is not URL-encoded is refused by that name, with no value printed",
+    (name) => {
+      const message = messageOf({
+        ...exportSource,
+        [name]: `Authorization=Bearer ${token}%zz,X-Axiom-Dataset=dg-logs`,
+      });
+
+      expect(message).toContain(name);
+      expect(message).not.toContain(token);
+    },
+  );
+
+  test("each header's value is read URL-decoded", () => {
+    const source = {
+      ...exportSource,
+      OTEL_EXPORTER_OTLP_LOGS_HEADERS: `Authorization=Bearer%20${token}, X-Axiom-Dataset = dg-logs`,
+    };
+
+    expect(parseEnv(source).OTEL_EXPORTER_OTLP_LOGS_HEADERS).toEqual({
+      Authorization: `Bearer ${token}`,
+      "X-Axiom-Dataset": "dg-logs",
+    });
+  });
+
+  // The headers carry the provider's token.
+  test.each(["staging", "production"])(
+    "%s with an http endpoint is refused by its name, with no value printed",
+    (appEnv) => {
+      const message = messageOf({
+        ...exportSource,
+        APP_ENV: appEnv,
+        OTEL_EXPORTER_OTLP_ENDPOINT: "http://otlp.example.test",
+      });
+
+      expect(message).toContain(
+        "OTEL_EXPORTER_OTLP_ENDPOINT: must be https when APP_ENV is staging or production",
+      );
+      expect(message).not.toContain("otlp.example.test");
+    },
+  );
+
+  test.each(["local", "ci"])("%s takes an http endpoint", (appEnv) => {
+    const source = {
+      ...exportSource,
+      ...localEnv,
+      APP_ENV: appEnv,
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:4318",
+    };
+
+    expect(parseEnv(source).OTEL_EXPORTER_OTLP_ENDPOINT).toBe(
+      "http://127.0.0.1:4318",
+    );
   });
 
   test("an endpoint that is no http or https URL is refused by its name", () => {
