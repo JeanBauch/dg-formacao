@@ -41,7 +41,7 @@ vi.mock("@/infra/telemetry", async (importOriginal) => ({
 const owner = connect(testDatabase.migrationsUrl);
 
 beforeAll(async () => {
-  await owner`truncate app."user", app.verification, app.rate_limit, app.security_events cascade`;
+  await owner`truncate app."user", app.verification, app.rate_limit cascade`;
 });
 
 afterAll(async () => {
@@ -53,8 +53,12 @@ afterAll(async () => {
 // keeps its real timers.
 const instant = new Date("2026-11-24T13:05:30.000Z");
 
+// Each test starts with no warning taken and an empty security log: the log
+// warns through the same telemetry once its own daily cap is reached, and every
+// test runs on the same UTC day, so rows left by earlier tests would count
+// toward that cap.
 beforeEach(async () => {
-  await owner`truncate app.daily_counts`;
+  await owner`truncate app.daily_counts, app.security_events`;
   fakeTelemetry.warnings.length = 0;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(instant);

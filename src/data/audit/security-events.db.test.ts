@@ -33,6 +33,7 @@ const instant = new Date("2026-11-24T13:05:30.000Z");
 
 beforeEach(async () => {
   await owner`truncate app.security_events`;
+  fakeTelemetry.warnings.length = 0;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(instant);
 });
@@ -614,7 +615,6 @@ describe("two simultaneous occurrences with the same key (A5.10)", () => {
 
 describe("the daily cap of new rows (A5.14)", () => {
   test("is 1,000 by default: the 1,000th new row of the day is a row, and the next one goes to overflow", async () => {
-    fakeTelemetry.warnings.length = 0;
     // One failed sign-in from each of 1,001 IPv6 /64 networks of the range
     // reserved for documentation (RFC 3849).
     const attempt = (range: number) =>
