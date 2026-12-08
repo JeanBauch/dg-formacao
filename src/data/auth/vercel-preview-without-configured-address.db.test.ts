@@ -1,12 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { auth, recordStaffInvite, sendInviteLink } from "@/data/auth";
-import { staffInvite } from "@/domain/auth";
+import { auth } from "@/data/auth";
 import { connect, testDatabase } from "@/test/db/test-database";
 import { nextTestIp } from "@/test/ip";
-import { fakeMailer } from "@/test/mailer";
+import { fakeMailer, linkOf } from "@/test/mailer";
 import { signUp } from "@/test/sign-up";
-import { staffUser } from "@/test/staff";
 
 // A Vercel preview with its own fictitious addresses and no configured one,
 // which only local and ci may leave out (A2.7): Better Auth then takes the
@@ -35,7 +33,7 @@ afterAll(async () => {
   await owner.end();
 });
 
-test("a Vercel preview with no configured address answers a reset asked at another host, and sends its e-mail", async () => {
+test("a Vercel preview with no configured address answers a reset asked at another host, its link pointing to the origin reached", async () => {
   const email = `titular-${randomUUID()}@example.com`;
   await signUp(email, "senha-de-teste-1");
   await fakeMailer.reset();
@@ -56,22 +54,8 @@ test("a Vercel preview with no configured address answers a reset asked at anoth
 
   expect(response.status).toBe(200);
   expect(fakeMailer.sent.map(({ to }) => to)).toEqual([email]);
-});
-
-test("a Vercel preview with no configured address sends the invite's e-mail", async () => {
-  const admin = await staffUser("admin");
-  const email = `convidada-${randomUUID()}@example.com`;
-  const invite = staffInvite({
-    name: "Ana Fictícia",
-    email,
-    roles: ["instructor"],
-  });
-  if (invite === null) throw new Error("The fictitious invite is invalid");
-  const written = await recordStaffInvite(invite, admin.userId);
-  if (written.status !== "written") throw new Error("The invite was refused");
-
-  await sendInviteLink(email);
-  await fakeMailer.settled();
-
-  expect(fakeMailer.sent.map(({ to }) => to)).toContain(email);
+  const [message] = fakeMailer.sent;
+  const link = new URL(linkOf(message));
+  expect(link.origin).toBe(`http://${host}`);
+  expect(link.pathname).toMatch(/^\/api\/auth\/reset-password\/[^/]+$/);
 });

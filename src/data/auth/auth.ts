@@ -28,15 +28,17 @@ import {
 } from "./sign-up";
 import { usedConfirmationLink } from "./used-confirmation-link";
 
-// The base URL of a Vercel preview's links: the address the request reached
-// when it is one of the deployment's own, as Vercel names them, and otherwise
-// the configured one, whatever host the request names (B7.7). The forwarded
-// host is not read, as Better Auth reads it only when told to trust it.
+// The base URL of a Vercel preview's links, when BETTER_AUTH_URL is set
+// (always in staging and production): the address the request reached when
+// it is one of the deployment's own, as Vercel names them, and otherwise the
+// configured one, whatever host the request names (B7.7). The forwarded host
+// is not read, as Better Auth reads it only when told to trust it.
 // Anywhere else, Better Auth reads BETTER_AUTH_URL itself, and so it does in
 // a preview with no own address (a build on the developer's machine with
-// Vercel's configuration) or no configured one (local or ci): Better Auth
-// refuses to start with a dynamic base URL that allows no host, and with no
-// fallback it fails every request at another host and the server's links.
+// Vercel's configuration) or no configured one (local or ci only), where the
+// links take each request's origin: Better Auth refuses to start with a
+// dynamic base URL that allows no host, and with no fallback it fails every
+// request at another host and the server's links.
 function vercelPreviewBaseUrl() {
   if (env.VERCEL_ENV !== "preview") return undefined;
   const allowedHosts = [env.VERCEL_BRANCH_URL, env.VERCEL_URL].filter(

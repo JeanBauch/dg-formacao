@@ -87,9 +87,11 @@ const envSchema = z
     VERCEL: z.string().optional(),
     // Vercel defines these at build and run time too: the kind of deployment
     // (production, preview or development) and, with no protocol, the address
-    // of the deployment itself and of its Git branch. A preview's own
-    // addresses are the only hosts its auth links may take from a request
-    // (B7.7). Empty counts as absent.
+    // of the deployment itself and of its Git branch. With BETTER_AUTH_URL set
+    // (always in staging and production), a preview's own addresses are the
+    // only hosts its auth links may take from a request (B7.7); without it
+    // (local and ci only), the links take each request's origin. Empty counts
+    // as absent.
     VERCEL_ENV: z
       .string()
       .optional()
