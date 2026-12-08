@@ -11,9 +11,9 @@ import {
 } from "vitest";
 import { recordSecurityEvent } from "@/data/audit";
 import type { SecurityEvent } from "@/domain/audit";
-import { createFakeTelemetry } from "@/infra/telemetry/fake";
 import { connect, testDatabase } from "@/test/db/test-database";
 import { nextTestIp } from "@/test/ip";
+import { fakeTelemetry } from "@/test/telemetry";
 
 // The cap of this file is 3 new rows a day, so a few events reach it (A5.14).
 // The configuration is read when the code under test loads, so it is set before
@@ -22,6 +22,12 @@ import { nextTestIp } from "@/test/ip";
 vi.hoisted(() => {
   vi.stubEnv("SECURITY_EVENTS_DAILY_CAP", "3");
 });
+
+// The cap's warning goes to the fake telemetry, in place of the application's.
+vi.mock("@/infra/telemetry", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/infra/telemetry")>()),
+  telemetry: (await import("@/test/telemetry")).fakeTelemetry.telemetry,
+}));
 
 // Seam 2: the audit module's public interface, over the test database, as the
 // application role. This file reads the rows, adds accounts and cleans up as
@@ -52,16 +58,10 @@ afterAll(async () => {
   await owner.end();
 });
 
-// The fake the cap's warning goes to, new for each test.
-let fake = createFakeTelemetry();
-
+// Each test starts with no warning of the cap.
 beforeEach(() => {
-  fake = createFakeTelemetry();
+  fakeTelemetry.warnings.length = 0;
 });
-
-function record(occurrence: SecurityEvent) {
-  return recordSecurityEvent(occurrence, fake.telemetry);
-}
 
 type StoredEvent = {
   dedupe_key: string;
@@ -118,7 +118,7 @@ function newRow(change: Partial<SecurityEvent> = {}) {
 // Records new rows until the day's cap of 3 is reached.
 async function reachTheCap() {
   for (let row = 0; row < 3; row += 1) {
-    await record(newRow());
+    await recordSecurityEvent(newRow());
   }
 }
 
@@ -126,7 +126,7 @@ describe("above the day's cap (A5.14)", () => {
   test("an event that would create a row goes to the overflow row of its event and hour, with only a counter", async () => {
     await reachTheCap();
 
-    await record(newRow());
+    await recordSecurityEvent(newRow());
 
     expect(await storedEvents()).toHaveLength(4);
     expect(await overflowRows()).toEqual([
@@ -147,12 +147,12 @@ describe("above the day's cap (A5.14)", () => {
 
   test("an event that sums to an existing row keeps summing, whatever the cap", async () => {
     const first = newRow();
-    await record(first);
-    await record(newRow());
-    await record(newRow());
+    await recordSecurityEvent(first);
+    await recordSecurityEvent(newRow());
+    await recordSecurityEvent(newRow());
 
-    await record(first);
-    await record(first);
+    await recordSecurityEvent(first);
+    await recordSecurityEvent(first);
 
     expect(await overflowRows()).toEqual([]);
     expect(
@@ -165,13 +165,13 @@ describe("above the day's cap (A5.14)", () => {
     await reachTheCap();
 
     for (let row = 0; row < 5; row += 1) {
-      await record(newRow());
+      await recordSecurityEvent(newRow());
     }
     vi.setSystemTime(new Date("2026-11-24T13:59:59.999Z"));
-    await record(newRow());
-    await record(newRow({ event: "rate_limited" }));
+    await recordSecurityEvent(newRow());
+    await recordSecurityEvent(newRow({ event: "rate_limited" }));
     vi.setSystemTime(new Date("2026-11-24T14:00:00.000Z"));
-    await record(newRow());
+    await recordSecurityEvent(newRow());
 
     expect(
       (await overflowRows()).map(
@@ -206,13 +206,13 @@ describe("above the day's cap (A5.14)", () => {
 
   test("the cap is of the UTC day: the next day records new rows as usual again", async () => {
     await reachTheCap();
-    await record(newRow());
+    await recordSecurityEvent(newRow());
     vi.setSystemTime(new Date("2026-11-24T23:59:59.999Z"));
-    await record(newRow());
+    await recordSecurityEvent(newRow());
 
     vi.setSystemTime(new Date("2026-11-25T00:00:00.000Z"));
     const nextDay = newRow();
-    await record(nextDay);
+    await recordSecurityEvent(nextDay);
 
     expect(
       (await overflowRows()).map(({ dedupe_key, count }) => ({
@@ -238,7 +238,7 @@ describe("above the day's cap (A5.14)", () => {
     await reachTheCap();
 
     const staff = await insertUser("instructor");
-    await record(newRow({ ...change, userId: staff }));
+    await recordSecurityEvent(newRow({ ...change, userId: staff }));
 
     expect(await overflowRows()).toEqual([]);
     expect(await storedEvents()).toHaveLength(4);
@@ -262,7 +262,9 @@ describe("above the day's cap (A5.14)", () => {
       async (role) => {
         await reachTheCap();
 
-        await record(newRow({ ...change, userId: await insertUser(role) }));
+        await recordSecurityEvent(
+          newRow({ ...change, userId: await insertUser(role) }),
+        );
 
         expect(await overflowRows()).toEqual([]);
         expect(await storedEvents()).toHaveLength(4);
@@ -277,7 +279,7 @@ describe("above the day's cap (A5.14)", () => {
     ])("of %s goes to overflow, with no account", async (__, userId) => {
       await reachTheCap();
 
-      await record(newRow({ ...change, userId: await userId() }));
+      await recordSecurityEvent(newRow({ ...change, userId: await userId() }));
 
       expect(
         (await overflowRows()).map(({ dedupe_key, user_id, count }) => ({
@@ -314,9 +316,9 @@ describe("above the day's cap (A5.14)", () => {
       const otherStaff = await insertUser("admin");
 
       for (let range = 0; range < 4; range += 1) {
-        await record(newRow({ ...change, userId: staff }));
+        await recordSecurityEvent(newRow({ ...change, userId: staff }));
       }
-      await record(newRow({ ...change, userId: otherStaff }));
+      await recordSecurityEvent(newRow({ ...change, userId: otherStaff }));
 
       // Largest first: the order of two account IDs is the database's.
       expect(
@@ -351,8 +353,8 @@ describe("above the day's cap (A5.14)", () => {
       await reachTheCap();
       const student = await insertUser("user");
 
-      await record(newRow({ ...change, userId: student }));
-      await record(newRow({ ...change, userId: null }));
+      await recordSecurityEvent(newRow({ ...change, userId: student }));
+      await recordSecurityEvent(newRow({ ...change, userId: null }));
 
       expect(
         (await overflowRows()).map(({ dedupe_key, user_id, count }) => ({
@@ -379,44 +381,46 @@ describe("the warning of the cap (A5.14)", () => {
 
   test("does not go out while the day's rows are at the cap or below it", async () => {
     await reachTheCap();
-    await record(newRow({ event: "staff_sign_in_succeeded" }));
-    await record(
+    await recordSecurityEvent(newRow({ event: "staff_sign_in_succeeded" }));
+    await recordSecurityEvent(
       newRow({
         event: "account_locked",
         lockMinutes: 1,
       } as Partial<SecurityEvent>),
     );
 
-    expect(fake.warnings).toEqual([]);
+    expect(fakeTelemetry.warnings).toEqual([]);
   });
 
   test("goes out once the day, when the first new row goes to overflow", async () => {
     await reachTheCap();
-    expect(fake.warnings).toEqual([]);
+    expect(fakeTelemetry.warnings).toEqual([]);
 
-    await record(newRow());
-    expect(fake.warnings).toEqual([reached]);
+    await recordSecurityEvent(newRow());
+    expect(fakeTelemetry.warnings).toEqual([reached]);
 
     // Neither more of that overflow row, nor another event, nor another hour,
     // nor a staff account's own overflow row warns again.
-    await record(newRow());
-    await record(newRow({ event: "rate_limited" }));
+    await recordSecurityEvent(newRow());
+    await recordSecurityEvent(newRow({ event: "rate_limited" }));
     vi.setSystemTime(new Date("2026-11-24T20:00:00.000Z"));
-    await record(newRow());
-    await record(
+    await recordSecurityEvent(newRow());
+    await recordSecurityEvent(
       newRow({
         event: "sign_in_failed",
         reason: "invalid_credentials",
         userId: await insertUser("admin"),
       } as Partial<SecurityEvent>),
     );
-    expect(fake.warnings).toEqual([reached]);
+    expect(fakeTelemetry.warnings).toEqual([reached]);
   });
 
   test("goes out once the day when many events reach the first overflow together, as in a sign-in flood, and again the next day", async () => {
     // 40 events at once, each of which would create a new row.
     const flood = () =>
-      Promise.all(Array.from({ length: 40 }, () => record(newRow())));
+      Promise.all(
+        Array.from({ length: 40 }, () => recordSecurityEvent(newRow())),
+      );
 
     await reachTheCap();
     await flood();
@@ -424,7 +428,7 @@ describe("the warning of the cap (A5.14)", () => {
     await reachTheCap();
     await flood();
 
-    expect(fake.warnings).toEqual([
+    expect(fakeTelemetry.warnings).toEqual([
       reached,
       { ...reached, context: { day: "2026-11-25" } },
     ]);
@@ -442,13 +446,13 @@ describe("the warning of the cap (A5.14)", () => {
 
   test("goes out again on the next day, when its cap is reached and exceeded", async () => {
     await reachTheCap();
-    await record(newRow());
+    await recordSecurityEvent(newRow());
 
     vi.setSystemTime(new Date("2026-11-25T00:00:00.000Z"));
     await reachTheCap();
-    await record(newRow());
+    await recordSecurityEvent(newRow());
 
-    expect(fake.warnings).toEqual([
+    expect(fakeTelemetry.warnings).toEqual([
       reached,
       { ...reached, context: { day: "2026-11-25" } },
     ]);
@@ -469,7 +473,7 @@ describe("a sign-in attack on a staff account above the cap (A5.14)", () => {
           new Date("2026-11-24T13:00:00.000Z").getTime() + range * 3_600,
         ),
       );
-      await record(
+      await recordSecurityEvent(
         newRow({
           event: "sign_in_failed",
           reason: "invalid_credentials",
@@ -478,7 +482,7 @@ describe("a sign-in attack on a staff account above the cap (A5.14)", () => {
         } as Partial<SecurityEvent>),
       );
       if (range % 300 === 299) {
-        await record(
+        await recordSecurityEvent(
           newRow({
             event: "account_locked",
             lockMinutes: lockouts[Math.floor(range / 300)],
@@ -512,6 +516,6 @@ describe("a sign-in attack on a staff account above the cap (A5.14)", () => {
       { details: { lockMinutes: 5 }, count: 1 },
       { details: { lockMinutes: 15 }, count: 1 },
     ]);
-    expect(fake.warnings).toHaveLength(1);
+    expect(fakeTelemetry.warnings).toHaveLength(1);
   }, 60_000);
 });

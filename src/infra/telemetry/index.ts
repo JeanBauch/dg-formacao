@@ -8,7 +8,7 @@ export type Telemetry = {
   warn(name: string, context: Record<string, string | number>): void;
 };
 
-export const consoleTelemetry: Telemetry = {
+const consoleTelemetry: Telemetry = {
   warn(name, context) {
     console.warn(JSON.stringify({ level: "warn", name, context }));
   },

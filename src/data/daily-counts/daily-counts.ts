@@ -2,12 +2,8 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/data/db/client";
 import { dailyCounts } from "@/data/db/schema";
+import { utcDay } from "@/domain/time";
 import { telemetry } from "@/infra/telemetry";
-
-// The UTC day of an instant, as in 2026-11-24.
-function utcDay(at: Date) {
-  return at.toISOString().slice(0, 10);
-}
 
 // Adds one to the count of this name in the UTC day of this instant, and
 // returns the count it reached. One statement adds and returns, so counts

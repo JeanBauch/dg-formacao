@@ -98,6 +98,16 @@ async function lockedHolder() {
   return { email, userId, fifth };
 }
 
+// A locked holder whose warning has been sent or refused before the next
+// sequence starts. The budget is taken after the 5th failure's answer, so a
+// test about which sequences the budget warns waits for it: otherwise a slow
+// count could take its place after the next sequence's.
+async function lockedHolderInTurn() {
+  const holder = await lockedHolder();
+  await fakeMailer.settled();
+  return holder;
+}
+
 const lockWarningSubject = "Aviso de segurança: login bloqueado";
 
 // The security warnings sent so far, once every send started has ended, by
@@ -128,9 +138,9 @@ const budgetReached = (day: string) => ({
 
 describe("the daily budget of lock warnings (NF-B3, B7.3)", () => {
   test("with a budget of 2, three sequences send 2 warnings and not the 3rd, the sign-in answers the same in the three, and the budget reached is one telemetry event", async () => {
-    const first = await lockedHolder();
-    const second = await lockedHolder();
-    const third = await lockedHolder();
+    const first = await lockedHolderInTurn();
+    const second = await lockedHolderInTurn();
+    const third = await lockedHolderInTurn();
 
     expect(await warnedEmails()).toEqual([first.email, second.email]);
     expect(third.fifth).toEqual(first.fifth);
@@ -149,7 +159,7 @@ describe("the daily budget of lock warnings (NF-B3, B7.3)", () => {
   });
 
   test("with one warning left, two warnings at the same time take it once: exactly one is sent", async () => {
-    await lockedHolder();
+    await lockedHolderInTurn();
     fakeMailer.hold();
     const second = await lockedHolder();
     const third = await lockedHolder();
@@ -221,18 +231,17 @@ describe("the daily budget of lock warnings (NF-B3, B7.3)", () => {
   });
 
   test("is reached once a UTC day, however many warnings it refuses, and starts again the next UTC day", async () => {
-    await lockedHolder();
-    await lockedHolder();
-    await lockedHolder();
-    await lockedHolder();
-    await fakeMailer.settled();
+    await lockedHolderInTurn();
+    await lockedHolderInTurn();
+    await lockedHolderInTurn();
+    await lockedHolderInTurn();
     expect(fakeTelemetry.warnings).toEqual([budgetReached("2026-11-24")]);
 
     vi.setSystemTime(new Date("2026-11-25T00:00:01.000Z"));
     const nextDay = [
-      await lockedHolder(),
-      await lockedHolder(),
-      await lockedHolder(),
+      await lockedHolderInTurn(),
+      await lockedHolderInTurn(),
+      await lockedHolderInTurn(),
     ];
 
     expect((await warnedEmails()).slice(2)).toEqual([
@@ -246,17 +255,16 @@ describe("the daily budget of lock warnings (NF-B3, B7.3)", () => {
   });
 
   test("a sequence whose warning the budget refused stays without one after midnight UTC, while a new sequence that day is warned (SEG-6d)", async () => {
-    await lockedHolder();
-    await lockedHolder();
-    const refused = await lockedHolder();
-    await fakeMailer.settled();
+    await lockedHolderInTurn();
+    await lockedHolderInTurn();
+    const refused = await lockedHolderInTurn();
 
     // Past midnight UTC and past each lock, the refused sequence goes on.
     vi.setSystemTime(new Date("2026-11-25T00:00:01.000Z"));
     expect((await signIn(refused.email, wrongPassword)).status).toBe(401);
     vi.setSystemTime(new Date("2026-11-25T00:30:00.000Z"));
     expect((await signIn(refused.email, wrongPassword)).status).toBe(401);
-    const newSequence = await lockedHolder();
+    const newSequence = await lockedHolderInTurn();
 
     expect(await warnedEmails()).not.toContain(refused.email);
     expect((await warnedEmails()).at(-1)).toBe(newSequence.email);

@@ -10,10 +10,16 @@ import {
 } from "vitest";
 import { recordSecurityEvent } from "@/data/audit";
 import type { SecurityEvent } from "@/domain/audit";
-import { createFakeTelemetry } from "@/infra/telemetry/fake";
 import { columnTypes } from "@/test/db/column-types";
 import { connect, testDatabase } from "@/test/db/test-database";
 import { nextTestIp } from "@/test/ip";
+import { fakeTelemetry } from "@/test/telemetry";
+
+// The cap's warning goes to the fake telemetry, in place of the application's.
+vi.mock("@/infra/telemetry", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/infra/telemetry")>()),
+  telemetry: (await import("@/test/telemetry")).fakeTelemetry.telemetry,
+}));
 
 // Seam 2: the audit module's public interface, over the test database, as the
 // application role. This file reads the rows and cleans up as the migrations
@@ -608,21 +614,18 @@ describe("two simultaneous occurrences with the same key (A5.10)", () => {
 
 describe("the daily cap of new rows (A5.14)", () => {
   test("is 1,000 by default: the 1,000th new row of the day is a row, and the next one goes to overflow", async () => {
-    const { telemetry, warnings } = createFakeTelemetry();
+    fakeTelemetry.warnings.length = 0;
     // One failed sign-in from each of 1,001 IPv6 /64 networks of the range
     // reserved for documentation (RFC 3849).
     const attempt = (range: number) =>
-      recordSecurityEvent(
-        {
-          event: "sign_in_failed",
-          reason: "invalid_credentials",
-          userId: null,
-          ip: `2001:db8:0:${range.toString(16)}::1`,
-          userAgent: null,
-          route: "/sign-in/email",
-        },
-        telemetry,
-      );
+      recordSecurityEvent({
+        event: "sign_in_failed",
+        reason: "invalid_credentials",
+        userId: null,
+        ip: `2001:db8:0:${range.toString(16)}::1`,
+        userAgent: null,
+        route: "/sign-in/email",
+      });
 
     for (let range = 0; range < 1_000; range += 1) {
       await attempt(range);
@@ -630,7 +633,7 @@ describe("the daily cap of new rows (A5.14)", () => {
     expect(
       await owner`select count(*)::int as rows from app.security_events`,
     ).toEqual([{ rows: 1_000 }]);
-    expect(warnings).toEqual([]);
+    expect(fakeTelemetry.warnings).toEqual([]);
 
     await attempt(1_000);
 
@@ -641,6 +644,6 @@ describe("the daily cap of new rows (A5.14)", () => {
     ).toEqual([
       { dedupe_key: "overflow:sign_in_failed:2026-11-24T13", count: 1 },
     ]);
-    expect(warnings).toHaveLength(1);
+    expect(fakeTelemetry.warnings).toHaveLength(1);
   }, 60_000);
 });

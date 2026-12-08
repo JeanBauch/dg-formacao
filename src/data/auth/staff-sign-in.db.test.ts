@@ -26,7 +26,9 @@ import { staffUser } from "@/test/staff";
 const owner = connect(testDatabase.migrationsUrl);
 
 beforeAll(async () => {
-  await owner`truncate app."user", app.verification, app.rate_limit, app.security_events cascade`;
+  // The lockout's test locks a sign-in, and its warning takes from the day's
+  // budget of lock warnings.
+  await owner`truncate app."user", app.verification, app.rate_limit, app.security_events, app.daily_counts cascade`;
 });
 
 afterAll(async () => {
