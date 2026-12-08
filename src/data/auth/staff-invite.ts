@@ -1,4 +1,5 @@
 import "server-only";
+import { loggable, logger } from "@/infra/telemetry/logger";
 import { randomBytes } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { sql } from "drizzle-orm";
@@ -7,7 +8,6 @@ import { recordAuditEntry } from "@/data/audit";
 import { db } from "@/data/db/client";
 import { account, profiles, user } from "@/data/db/schema";
 import type { StaffInvite } from "@/domain/auth";
-import { loggable, printLog } from "./loggable";
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -89,11 +89,7 @@ async function runInviteWrite<T>(write: (tx: Transaction) => Promise<T>) {
   try {
     return await db.transaction(write);
   } catch (error) {
-    printLog(
-      "error",
-      "Staff invite",
-      `Writing the staff invite failed: ${loggable(error)}`,
-    );
+    logger.error("staff-invite-write-failed", { error: loggable(error) });
     throw new Error("Writing the staff invite failed");
   }
 }

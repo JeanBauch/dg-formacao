@@ -1,7 +1,6 @@
 import "server-only";
 import { recordSecurityEvent } from "@/data/audit";
-import { routePattern } from "@/domain/audit";
-import { type ErrorLogger, loggable } from "./loggable";
+import { loggable, logger } from "@/infra/telemetry/logger";
 import { requesterOf } from "./requester";
 
 // Where Better Auth's router serves its routes.
@@ -113,19 +112,13 @@ function blockedByRateLimit(response: Response) {
 
 type Handler = (request: Request) => Promise<Response>;
 
-// What this module needs of a Better Auth instance: its HTTP handler, and the
-// logger of its context.
-type BetterAuthHttp = {
-  handler: Handler;
-  $context: Promise<{ logger: ErrorLogger }>;
-};
-
-type LogError = (message: string) => Promise<void>;
+// What this module needs of a Better Auth instance: its HTTP handler.
+type BetterAuthHttp = { handler: Handler };
 
 // Records a request the rate limit refused: a rate_limited row with the route
 // and the requester as the request sent itself, and no account, since nothing
 // of the request was read (A5.1, A5.2).
-async function recordRateLimited(request: Request, logError: LogError) {
+async function recordRateLimited(request: Request) {
   try {
     await recordSecurityEvent({
       event: "rate_limited",
@@ -137,9 +130,9 @@ async function recordRateLimited(request: Request, logError: LogError) {
     // The request stays refused: a refusal the log missed is still a refusal.
     // Only the failure's name and code reach the log, as the failed query's
     // values hold the full IP and the user agent (RNF-SEG-15).
-    await logError(
-      `Rate limit refusal failed recording its security event: ${loggable(error)}`,
-    );
+    logger.error("rate-limit-refusal-record-failed", {
+      error: loggable(error),
+    });
   }
 }
 
@@ -152,10 +145,7 @@ async function recordRateLimited(request: Request, logError: LogError) {
 // another site makes its visitors' browsers send is refused here, before the
 // rate limit, or that page could use up the counter of their shared IP and
 // block their own sign-ins. Only the links of an e-mail open from another site.
-export function servedOverHttp({ handler, $context }: BetterAuthHttp): Handler {
-  const logError: LogError = async (message) => {
-    (await $context).logger.error(message);
-  };
+export function servedOverHttp({ handler }: BetterAuthHttp): Handler {
   return async (request) => {
     const route = routeOf(request);
     if (isSocialCallback(route)) return notFound();
@@ -170,21 +160,17 @@ export function servedOverHttp({ handler, $context }: BetterAuthHttp): Handler {
       // message holds the failed query's values, such as the e-mail, the name,
       // the password hash or a token. Only its name and code reach the log, and
       // the answer is the one the router gives it (RNF-OBS-01).
-      await logError(`An auth request failed: ${loggable(error)}`);
+      logger.error("auth-request-failed", { error: loggable(error) });
       return new Response(null, {
         status: 500,
         statusText: "Internal Server Error",
       });
     }
     // A server error Better Auth answers itself (an APIError) is no longer
-    // logged by its router, which `onAPIError.throw` skips. Its route is named
-    // by its pattern: a path such as the password reset's link carries a token.
-    if (response.status >= 500)
-      await logError(
-        `An auth request to ${routePattern(route)} answered ${response.status}`,
-      );
-    if (blockedByRateLimit(response))
-      await recordRateLimited(request, logError);
+    // logged by its router, which `onAPIError.throw` skips. The record names
+    // no route, which is no key of the log's: the request's trace has it.
+    if (response.status >= 500) logger.error("auth-request-server-error");
+    if (blockedByRateLimit(response)) await recordRateLimited(request);
     return response;
   };
 }

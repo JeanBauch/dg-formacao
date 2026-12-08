@@ -15,6 +15,7 @@ import { inviteStaff } from "@/actions/auth/invite-staff";
 import { auth, recordStaffInvite } from "@/data/auth";
 import { testBaseUrl } from "@/test/base-url";
 import { printedDuring } from "@/test/console";
+import { logged, logRecordsIn } from "@/test/log";
 import { connect, testDatabase } from "@/test/db/test-database";
 import { nextTestIp } from "@/test/ip";
 import { fakeMailer, linkOf, openLink } from "@/test/mailer";
@@ -470,7 +471,9 @@ describe("an invite whose write fails in the database (A4.5)", () => {
     expect(await auditRows()).toEqual([]);
     await fakeMailer.settled();
     expect(fakeMailer.sent).toEqual([]);
-    expect(printed).toMatch(/Writing the staff invite failed: \w+ \(42501\)/);
+    expect(logRecordsIn(printed)).toContainEqual(
+      logged("staff-invite-write-failed", { error: /^\w+ \(42501\)$/ }),
+    );
     for (const text of [printed, inspect(failure)]) {
       expect(text).not.toContain(email);
       expect(text).not.toContain("Bia Fictícia");
@@ -507,8 +510,8 @@ describe("an invite whose link Better Auth fails to make", () => {
     expect(await auditRows()).toMatchObject([{ entity_id: invited.id }]);
     await fakeMailer.settled();
     expect(fakeMailer.sent).toEqual([]);
-    expect(printed).toMatch(
-      /Sending the staff invite's link failed: \w+ \(42501\)/,
+    expect(logRecordsIn(printed)).toContainEqual(
+      logged("staff-invite-link-send-failed", { error: /^\w+ \(42501\)$/ }),
     );
     expect(printed).not.toContain(email);
   });

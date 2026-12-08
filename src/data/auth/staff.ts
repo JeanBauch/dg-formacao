@@ -1,10 +1,9 @@
 import "server-only";
+import { loggable, logger } from "@/infra/telemetry/logger";
 import { headers } from "next/headers";
 import { recordSecurityEvent } from "@/data/audit";
 import type { SecurityLogRoute } from "@/domain/audit";
 import { type Capability, can, isRecentSignIn, isStaff } from "@/domain/auth";
-import { auth } from "./auth";
-import { loggable } from "./loggable";
 import { requesterOf } from "./requester";
 import { verifySession } from "./session";
 
@@ -36,9 +35,9 @@ async function recordRefusal(
     // Only the failure's name and code reach the log, as the failed query's
     // values hold the full IP and the user agent, and Next.js would print a
     // thrown error whole (RNF-SEG-15, RNF-OBS-01).
-    (await auth.$context).logger.error(
-      `Staff gate refusal failed recording its security event: ${loggable(error)}`,
-    );
+    logger.error("staff-gate-refusal-record-failed", {
+      error: loggable(error),
+    });
   }
 }
 

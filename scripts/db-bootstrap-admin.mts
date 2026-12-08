@@ -27,7 +27,7 @@ registerSourceHooks({ "server-only": "@/test/empty" });
 // the command here, and its message, which names each invalid variable and
 // never a value, reaches the technician whole.
 await import("@/env");
-const { loggable } = await import("@/data/auth/loggable");
+const { loggable } = await import("@/infra/telemetry/logger");
 const { signUpNameMaxLength, staffInvite } = await import("@/domain/auth");
 
 // A refusal of the command, whose message is safe to print: it names what

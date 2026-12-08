@@ -10,6 +10,7 @@ import {
 import { auth } from "@/data/auth";
 import { testBaseUrl } from "@/test/base-url";
 import { printedDuring } from "@/test/console";
+import { logged, logRecordsIn } from "@/test/log";
 import { connect, testDatabase } from "@/test/db/test-database";
 import { nextTestIp } from "@/test/ip";
 import { signedInHolder } from "@/test/request";
@@ -202,6 +203,8 @@ describe("a route that answers with a server error", () => {
     );
 
     expect(response.status).toBe(500);
-    expect(printed).toMatch(/An auth request to \/get-session answered 500/);
+    expect(logRecordsIn(printed)).toContainEqual(
+      logged("auth-request-server-error", { level: "error" }),
+    );
   });
 });

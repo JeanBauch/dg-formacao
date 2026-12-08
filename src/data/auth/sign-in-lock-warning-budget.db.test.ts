@@ -12,6 +12,7 @@ import {
 import { auth } from "@/data/auth";
 import { testBaseUrl } from "@/test/base-url";
 import { printedDuring } from "@/test/console";
+import { logged, logRecordsIn } from "@/test/log";
 import { statementsSentDuring } from "@/test/db/statements";
 import { connect, testDatabase } from "@/test/db/test-database";
 import { nextTestIp } from "@/test/ip";
@@ -220,8 +221,12 @@ describe("the daily budget of lock warnings (NF-B3, B7.3)", () => {
           message: "Invalid email or password",
         },
       });
-      expect(printed).toMatch(
-        /^ERROR \[Mailer\]: Sending the sign-in lock warning e-mail failed: \w+ \(42501\)$/m,
+      expect(logRecordsIn(printed)).toContainEqual(
+        logged("email-send-failed", {
+          level: "error",
+          email_kind: "sign-in lock warning",
+          error: /^\w+ \(42501\)$/,
+        }),
       );
       expect(printed).not.toContain(email);
       expect(await warnedEmails()).toEqual([]);

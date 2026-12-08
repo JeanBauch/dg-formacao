@@ -11,6 +11,7 @@ import {
 import { auth } from "@/data/auth";
 import { testBaseUrl } from "@/test/base-url";
 import { printedDuring } from "@/test/console";
+import { logged, logRecordsIn } from "@/test/log";
 import { connect, testDatabase } from "@/test/db/test-database";
 import { nextTestIp } from "@/test/ip";
 import { fakeMailer, linkOf } from "@/test/mailer";
@@ -152,12 +153,13 @@ describe("a request whose e-mail fails to send (A3.9)", () => {
       const { result: response, printed } = await askWithSendFailing(ask, form);
 
       expect(response.status).toBe(200);
-      // The app's own mailer failed, not Better Auth: the line says so.
-      expect(printed).toMatch(
-        new RegExp(
-          `^ERROR \\[Mailer\\]: Sending the ${kind} e-mail failed: ProviderLimitError$`,
-          "m",
-        ),
+      // The app's own mailer failed, not Better Auth: the record says so.
+      expect(logRecordsIn(printed)).toContainEqual(
+        logged("email-send-failed", {
+          level: "error",
+          email_kind: kind,
+          error: "ProviderLimitError",
+        }),
       );
       expect(printed).not.toContain(form.email);
       expect(printed).not.toContain(form.email.split("@")[0]);

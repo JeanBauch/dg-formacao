@@ -1,7 +1,7 @@
 import "server-only";
+import { loggable, logger } from "@/infra/telemetry/logger";
 import { passwordMinLengthFor, rolesOf } from "@/domain/auth";
 import { auth } from "./auth";
-import { loggable } from "./loggable";
 import { linkUser } from "./password-definition";
 
 // What the "Redefinir senha" screen asks of the person who opens a password
@@ -22,7 +22,7 @@ export async function resetLinkRequirements(token: string) {
   try {
     linked = await linkUser(context, token);
   } catch (error) {
-    context.logger.error(`Reading the reset link failed: ${loggable(error)}`);
+    logger.error("reset-link-read-failed", { error: loggable(error) });
     throw new Error("Reading the reset link failed");
   }
   if (linked === null) return null;

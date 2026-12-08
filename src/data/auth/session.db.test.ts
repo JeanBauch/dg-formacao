@@ -12,6 +12,7 @@ import {
 import { auth, verifySession } from "@/data/auth";
 import { testBaseUrl } from "@/test/base-url";
 import { printedDuring } from "@/test/console";
+import { logged, logRecordsIn } from "@/test/log";
 import { cookiesOf } from "@/test/cookies";
 import { statementsSentDuring } from "@/test/db/statements";
 import { connect, testDatabase } from "@/test/db/test-database";
@@ -116,7 +117,9 @@ describe("the session gate when the database fails the session read", () => {
     expect(thrown).toBeInstanceOf(Error);
     expect((thrown as Error).cause).toBeUndefined();
     expect(inspect(thrown, { depth: null })).not.toContain(token);
-    expect(printed).toMatch(/Reading the session failed: APIError \(42501\)/);
+    expect(logRecordsIn(printed)).toContainEqual(
+      logged("session-read-failed", { error: "APIError (42501)" }),
+    );
     expect(printed).not.toContain(token);
   });
 });
