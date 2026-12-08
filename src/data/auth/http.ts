@@ -168,7 +168,12 @@ export function servedOverHttp({ handler }: BetterAuthHttp): Handler {
     }
     // A server error Better Auth answers itself (an APIError) is no longer
     // logged by its router, which `onAPIError.throw` skips. The record names
-    // no route, which is no key of the log's: the request's trace has it.
+    // neither the route nor the status, which are no keys of the log's. With
+    // the export on, its trace_id leads to the request's trace: Next.js's span
+    // of the request has the status, but names only this handler's catch-all
+    // route, its URL being left out of what is sent; Better Auth's span of the
+    // endpoint, when the request reached one, names the endpoint's route
+    // pattern. With the export off, nothing names the route.
     if (response.status >= 500) logger.error("auth-request-server-error");
     if (blockedByRateLimit(response)) await recordRateLimited(request);
     return response;
