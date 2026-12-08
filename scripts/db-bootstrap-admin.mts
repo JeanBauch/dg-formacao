@@ -17,10 +17,23 @@
 // It prints no e-mail nor name (RNF-OBS-01). It runs as a plain Node script,
 // outside Next.js, and loads the app's source through the scripts' module
 // hooks, with `server-only` as an empty module.
+//
+// Staging and production require the release, the commit Vercel built
+// (VERCEL_GIT_COMMIT_SHA), which the technician's machine does not have. When
+// it is absent or empty, the command takes the commit of its own checkout, as
+// `git rev-parse HEAD` gives it: the bootstrap runs from a clone of the
+// repository.
+import { execFileSync } from "node:child_process";
 import { parseArgs } from "node:util";
 import { registerSourceHooks } from "./source-hooks.mts";
 
 registerSourceHooks({ "server-only": "@/test/empty" });
+
+process.env.VERCEL_GIT_COMMIT_SHA ||= execFileSync(
+  "git",
+  ["rev-parse", "HEAD"],
+  { cwd: import.meta.dirname, encoding: "utf8" },
+).trim();
 
 // The app's own modules load from here on, through the hooks. The
 // configuration loads first, outside the `try` below: an invalid one stops

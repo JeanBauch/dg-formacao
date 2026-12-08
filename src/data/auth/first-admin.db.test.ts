@@ -309,6 +309,32 @@ describe("the bootstrap refused (A4.21)", () => {
     expect(await everyRow()).toMatchObject({ users: [], audit: [] });
   });
 
+  // The technician's machine has the variables of production, which Vercel
+  // gives the commit it built, but no such commit: the command names the
+  // release by its own checkout's. It gets past the configuration up to the
+  // arguments, which are missing here, so it connects to nothing.
+  test("with the configuration of production and no commit SHA, the configuration is accepted", async () => {
+    const { exitCode, printed } = await runBootstrap(["--name", "Admin"], {
+      APP_ENV: "production",
+      DATABASE_URL: `${testDatabase.appUrl}?sslmode=verify-full`,
+      DATABASE_CA_CERT:
+        "-----BEGIN CERTIFICATE-----\nZmljdGljaW91cy1jYQ==\n-----END CERTIFICATE-----\n",
+      MAILER_ADAPTER: "resend",
+      RESEND_API_KEY: "chave-ficticia-do-resend",
+      MAILER_FROM: "DG Formação <nao-responda@dg-formacao.test>",
+      BETTER_AUTH_URL: "https://dg-formacao.test",
+      BETTER_AUTH_SECRET: "s".repeat(32),
+      VERCEL_GIT_COMMIT_SHA: "",
+      OTEL_EXPORTER_OTLP_ENDPOINT: "",
+      OTEL_EXPORTER_OTLP_LOGS_HEADERS: "",
+      OTEL_EXPORTER_OTLP_TRACES_HEADERS: "",
+    });
+
+    expect(exitCode).toBe(1);
+    expect(printed).not.toContain("VERCEL_GIT_COMMIT_SHA");
+    expect(printed).toContain("Bootstrap refused");
+  });
+
   test.each([
     ["no e-mail", ["--name", firstAdmin.name]],
     ["an e-mail that is not one", ["--email", "admin", "--name", "Admin"]],
