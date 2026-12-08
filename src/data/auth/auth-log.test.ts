@@ -29,7 +29,7 @@ const someEmail = () => `pessoa.${Date.now()}@exemplo.test`;
 
 test("a line of Better Auth's is the better-auth-log event at its level, without Better Auth's text", async () => {
   const printed = vi.spyOn(console, "warn").mockImplementation(() => {});
-  const { printAuthLog } = await import("./loggable");
+  const { printAuthLog } = await import("./auth-log");
   const email = someEmail();
 
   // Better Auth 1.7.29 interpolates values in its messages, as here.
@@ -48,7 +48,7 @@ test("a line of Better Auth's is the better-auth-log event at its level, without
 
 test("an error Better Auth hands its logger becomes the record's error, by its name and code", async () => {
   const printed = vi.spyOn(console, "error").mockImplementation(() => {});
-  const { printAuthLog } = await import("./loggable");
+  const { printAuthLog } = await import("./auth-log");
   const failedQuery = Object.assign(
     new Error(`insert into "user" values ('${someEmail()}')`),
     { name: "PostgresError", code: "42501" },
@@ -68,7 +68,7 @@ test("an error Better Auth hands its logger becomes the record's error, by its n
 
 test("an error handed as the message is the record's error too", async () => {
   const printed = vi.spyOn(console, "error").mockImplementation(() => {});
-  const { printAuthLog } = await import("./loggable");
+  const { printAuthLog } = await import("./auth-log");
 
   printAuthLog("error", new TypeError(`bad ${someEmail()}`));
 

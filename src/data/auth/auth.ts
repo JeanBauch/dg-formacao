@@ -17,7 +17,7 @@ import {
   verificationLinkLifetime,
 } from "./emails";
 import { authBasePath, disabledPaths, servedOverHttp } from "./http";
-import { printAuthLog } from "./loggable";
+import { printAuthLog } from "./auth-log";
 import { passwordDefinition } from "./password-definition";
 import { afterPasswordReset, passwordResetRequest } from "./password-reset";
 import { afterSignIn } from "./sign-in";
