@@ -43,6 +43,27 @@ const firstAdmin = {
   email: "primeira-admin@example.com",
 };
 
+// The variables of production as the technician exports them, without the
+// commit Vercel builds. The secrets are fictitious and made at run time.
+function productionConfiguration() {
+  const madeNow = Date.now().toString(36);
+  return {
+    APP_ENV: "production",
+    DATABASE_URL: `${testDatabase.appUrl}?sslmode=verify-full`,
+    DATABASE_CA_CERT:
+      "-----BEGIN CERTIFICATE-----\nZmljdGljaW91cy1jYQ==\n-----END CERTIFICATE-----\n",
+    MAILER_ADAPTER: "resend",
+    RESEND_API_KEY: `re_${madeNow}`,
+    MAILER_FROM: "DG Formação <nao-responda@dg-formacao.test>",
+    BETTER_AUTH_URL: "https://dg-formacao.test",
+    BETTER_AUTH_SECRET: madeNow.padEnd(32, madeNow),
+    VERCEL_GIT_COMMIT_SHA: "",
+    OTEL_EXPORTER_OTLP_ENDPOINT: "",
+    OTEL_EXPORTER_OTLP_LOGS_HEADERS: "",
+    OTEL_EXPORTER_OTLP_TRACES_HEADERS: "",
+  };
+}
+
 function bootstrap({ name, email } = firstAdmin) {
   return runBootstrap(["--email", email, "--name", name]);
 }
@@ -314,25 +335,43 @@ describe("the bootstrap refused (A4.21)", () => {
   // release by its own checkout's. It gets past the configuration up to the
   // arguments, which are missing here, so it connects to nothing.
   test("with the configuration of production and no commit SHA, the configuration is accepted", async () => {
-    const { exitCode, printed } = await runBootstrap(["--name", "Admin"], {
-      APP_ENV: "production",
-      DATABASE_URL: `${testDatabase.appUrl}?sslmode=verify-full`,
-      DATABASE_CA_CERT:
-        "-----BEGIN CERTIFICATE-----\nZmljdGljaW91cy1jYQ==\n-----END CERTIFICATE-----\n",
-      MAILER_ADAPTER: "resend",
-      RESEND_API_KEY: "chave-ficticia-do-resend",
-      MAILER_FROM: "DG Formação <nao-responda@dg-formacao.test>",
-      BETTER_AUTH_URL: "https://dg-formacao.test",
-      BETTER_AUTH_SECRET: "s".repeat(32),
-      VERCEL_GIT_COMMIT_SHA: "",
-      OTEL_EXPORTER_OTLP_ENDPOINT: "",
-      OTEL_EXPORTER_OTLP_LOGS_HEADERS: "",
-      OTEL_EXPORTER_OTLP_TRACES_HEADERS: "",
-    });
+    const { exitCode, printed } = await runBootstrap(
+      ["--name", "Admin"],
+      productionConfiguration(),
+    );
 
     expect(exitCode).toBe(1);
     expect(printed).not.toContain("VERCEL_GIT_COMMIT_SHA");
     expect(printed).toContain("Bootstrap refused");
+  });
+
+  // git gives no commit when it is missing, when the folder is no checkout or
+  // when it refuses the checkout; a GIT_DIR that names no repository makes it
+  // fail the same way.
+  const noCommit = { GIT_DIR: "no-such-repository" };
+
+  test("where git gives no commit, in ci, the command runs as usual", async () => {
+    const { exitCode, printed } = await runBootstrap(
+      ["--name", "Admin"],
+      noCommit,
+    );
+
+    expect(exitCode).toBe(1);
+    expect(printed).toContain("Bootstrap refused");
+    expect(printed).not.toContain("rev-parse");
+  });
+
+  test("where git gives no commit, with the configuration of production and no commit SHA, the configuration names the variable", async () => {
+    const { exitCode, printed } = await runBootstrap(["--name", "Admin"], {
+      ...productionConfiguration(),
+      ...noCommit,
+    });
+
+    expect(exitCode).toBe(1);
+    expect(printed).toContain(
+      "VERCEL_GIT_COMMIT_SHA: is required when APP_ENV is staging or production",
+    );
+    expect(printed).not.toContain("rev-parse");
   });
 
   test.each([

@@ -3,9 +3,12 @@ import { AsyncLocalStorage } from "node:async_hooks";
 // A stand-in for Next.js's `after()` and the request it runs in, for code that
 // must outlive a response, such as the export's flush. It follows Next.js
 // 16.5's own (its AfterContext): a callback registered while the request is
-// served waits for the response; then the callbacks run together, one that a
-// callback registers runs at once, and the function ends once every one of
-// them has settled. Outside a request, `after()` throws Next.js's own error.
+// served waits for the response; then the callbacks run together. One
+// registered once they run, as by another callback, starts inside the
+// `after()` call itself, before it returns, as Next.js's started queue runs a
+// task the moment it is added. The function ends once every callback has
+// settled, and a callback's failure, thrown or rejected, is Next.js's to
+// report. Outside a request, `after()` throws Next.js's own error.
 
 type ServedRequest = {
   responded: boolean;
@@ -14,6 +17,12 @@ type ServedRequest = {
 };
 
 const requestScope = new AsyncLocalStorage<ServedRequest>();
+
+// A callback started now, its failure a rejection, as Next.js's async task
+// wrapper makes it.
+async function started(callback: () => unknown) {
+  await callback();
+}
 
 export function fakeAfter(callback: () => unknown) {
   const request = requestScope.getStore();
@@ -24,7 +33,7 @@ export function fakeAfter(callback: () => unknown) {
   }
   // As in Next.js, the callback runs in the context it was registered in.
   const bound = AsyncLocalStorage.bind(callback);
-  if (request.responded) request.running.push(Promise.resolve().then(bound));
+  if (request.responded) request.running.push(started(bound));
   else request.waiting.push(bound);
 }
 

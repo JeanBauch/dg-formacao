@@ -711,6 +711,39 @@ describe("the export of logs and traces (B4.3)", () => {
     },
   );
 
+  // Each pair becomes an HTTP header of every export, which Node refuses
+  // there, so the export would fail at each send and say nothing.
+  test.each(
+    [
+      "OTEL_EXPORTER_OTLP_LOGS_HEADERS",
+      "OTEL_EXPORTER_OTLP_TRACES_HEADERS",
+    ].flatMap((name) =>
+      [
+        [
+          "a line break in a value",
+          `Authorization=Bearer ${token}%0D%0AX-Evil=1`,
+        ],
+        ["a control character in a value", `Authorization=Bearer ${token}%00`],
+        ["an empty value", `Authorization=Bearer ${token},X-Axiom-Dataset= `],
+        [
+          "a value of spaces alone",
+          `Authorization=Bearer ${token},X-Axiom-Dataset=%20`,
+        ],
+        ["a name that is no header name", `Author(ization)=Bearer ${token}`],
+      ].map(([what, value]) => [name, what, value] as const),
+    ),
+  )(
+    "%s with %s is refused by that name, with no value printed",
+    (name, _, value) => {
+      const message = messageOf({ ...exportSource, [name]: value });
+
+      expect(message).toContain(
+        `${name}: must be HTTP headers, each name a token and each value not empty, without control characters`,
+      );
+      expect(message).not.toContain(token);
+    },
+  );
+
   test("each header's value is read URL-decoded", () => {
     const source = {
       ...exportSource,

@@ -24,11 +24,25 @@ function urlDecoded(value: string) {
   }
 }
 
+// What HTTP allows of a header (RFC 9110), as Node checks it when it sends one:
+// a name that is a token, and a value of visible characters, spaces and tabs.
+const headerName = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+const notInHeaderValue = /[^\t\x20-\x7e\x80-\xff]/;
+
+function isHttpHeader(name: string, value: string) {
+  return (
+    headerName.test(name) &&
+    value.trim() !== "" &&
+    !notInHeaderValue.test(value)
+  );
+}
+
 // A signal's OTLP headers, as the OpenTelemetry variables write them: name=value
 // pairs separated by commas, such as
 // "Authorization=Bearer <token>,X-Axiom-Dataset=<dataset>", each value
-// URL-encoded. Read as the headers themselves, each value decoded. Empty counts
-// as absent.
+// URL-encoded. Read as the headers themselves, each value decoded, and refused
+// when one is no HTTP header, which every send would then fail on without a
+// word. Empty counts as absent.
 const otlpHeaders = z
   .string()
   .optional()
@@ -53,7 +67,17 @@ const otlpHeaders = z
             });
             return z.NEVER;
           }
-          headers[pair.slice(0, separator).trim()] = decoded;
+          const name = pair.slice(0, separator).trim();
+          if (!isHttpHeader(name, decoded)) {
+            ctx.issues.push({
+              code: "custom",
+              message:
+                "must be HTTP headers, each name a token and each value not empty, without control characters",
+              input: value,
+            });
+            return z.NEVER;
+          }
+          headers[name] = decoded;
         }
         return headers;
       })

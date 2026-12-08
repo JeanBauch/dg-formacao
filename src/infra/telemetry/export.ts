@@ -20,7 +20,7 @@ import {
 import { after } from "next/server";
 import { appRelease } from "@/domain/config/env";
 import { env } from "@/env";
-import { logger } from "./logger";
+import { loggable, logger } from "./logger";
 
 // The export of logs and traces by OTLP/HTTP, in JSON (B4.3, ADR-009 item 7):
 // the provider is its endpoint and headers, so another one is a change of
@@ -85,7 +85,8 @@ function sendingWhatMayLeave(exporter: SpanExporter): SpanExporter {
 }
 
 // Whether after() refused for being called outside a request: Next.js 16.5
-// throws an Error that says so.
+// throws an Error that says so, and offers no other way to know it. Its own
+// source holds the wording as one that may change.
 function isOutsideARequest(error: unknown) {
   return (
     error instanceof Error && error.message.includes("outside a request scope")
@@ -116,31 +117,65 @@ export function startTelemetryExport(): Exporting {
   // the request's first one holds a flush that runs after the response, and
   // one written once that flush has begun, as in an after() callback, holds
   // another. The flushes run one after the other: a provider's flush asked
-  // for while another runs ends at once, without sending what came since.
-  let lastFlush: Promise<unknown> = Promise.resolve();
-  const flush = () => {
-    const send = () =>
-      Promise.all([loggerProvider.forceFlush(), tracerProvider.forceFlush()]);
-    lastFlush = lastFlush.then(send, send);
-    return lastFlush;
+  // for while another runs ends at once, without sending what came since. So
+  // one asked for while a flush runs is the next one, which starts once both
+  // providers have finished the running one, and takes all that came since.
+  // Every later ask before it starts joins it: while the provider does not
+  // answer, a request waits for two flushes at most, not for each one asked
+  // for before it.
+  let running: Promise<void> | undefined;
+  let next: Promise<void> | undefined;
+  const start = () => {
+    running = Promise.allSettled([
+      loggerProvider.forceFlush(),
+      tracerProvider.forceFlush(),
+    ]).then(() => {
+      running = undefined;
+    });
+    return running;
   };
-  // The requests, by their trace, whose flush is held and has not begun.
+  const flush = () => {
+    if (running === undefined) return start();
+    next ??= running.then(() => {
+      next = undefined;
+      return start();
+    });
+    return next;
+  };
+  // The requests, by their trace, whose flush is held and has not begun. A
+  // callback may never run, as in next dev's validation render, so only the
+  // last ones are kept: a request let go holds one more flush, no harm.
   const held = new Set<string>();
+  const heldAtMost = 1000;
+  let afterFailureReported = false;
+  // The trace is marked before after() is called: in the after phase,
+  // Next.js starts the callback, which unmarks it, inside the call itself.
   const holdFlush = (traceId: string | undefined) => {
-    if (traceId !== undefined && held.has(traceId)) return;
+    if (traceId !== undefined) {
+      if (held.has(traceId)) return;
+      if (held.size === heldAtMost) {
+        held.delete(held.values().next().value as string);
+      }
+      held.add(traceId);
+    }
     try {
       after(() => {
         if (traceId !== undefined) held.delete(traceId);
         return flush();
       });
     } catch (error) {
+      if (traceId !== undefined) held.delete(traceId);
       // after() exists only in the scope of a request. Outside one, as at
       // the start, there is no response to wait for, and the batch's timer
       // sends what waits on a server that keeps running.
-      if (isOutsideARequest(error)) return;
-      throw error;
+      if (isOutsideARequest(error) || afterFailureReported) return;
+      // Any other failure leaves the batch's timer to send too, and the log
+      // says so, once. A processor never throws: the span or the record is
+      // taken where the request is served, and its failure would fail the
+      // request. The record holds another flush, which this flag ends.
+      afterFailureReported = true;
+      logger.warn("telemetry-flush-not-held", { error: loggable(error) });
     }
-    if (traceId !== undefined) held.add(traceId);
   };
 
   // Every record and span names the environment and the release; the staging

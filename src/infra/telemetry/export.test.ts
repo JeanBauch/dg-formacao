@@ -135,6 +135,22 @@ function spansOf(body: unknown) {
   );
 }
 
+// The attributes of every log record the OTLP server got, in order.
+function sentRecords() {
+  return server.requests
+    .filter((request) => request.path === "/v1/logs")
+    .flatMap((request) => logRecordsOf(request.body))
+    .flatMap(({ scope }) => scope)
+    .map((record) => valuesOf(record.attributes));
+}
+
+// Resolves once the condition holds; the test's own timeout bounds the wait.
+async function until(condition: () => boolean) {
+  while (!condition()) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
 describe("the export (B4.3)", () => {
   test("sends a log record and a span to the OTLP server, each to its own dataset, both with env and release", async ({
     signal,
@@ -313,25 +329,191 @@ describe("within a request", () => {
     await exporting.shutdown();
   });
 
-  test("a failure of after() other than being outside a request is not swallowed", async ({
+  // Next.js starts a callback registered in the after phase inside the after()
+  // call itself, so the flush it holds may run before after() returns.
+  test("two records written in an after() callback, the second once the first was sent, are both sent before the function ends", async ({
     signal,
   }) => {
-    const failure = new Error(
-      "`after()` will not work correctly, because `waitUntil` is not available in the current environment.",
+    vi.doMock("next/server", () => ({ after: fakeAfter }));
+    const { startTelemetryExport, logger } = await load(signal);
+    const exporting = startTelemetryExport();
+
+    await serveRequest(() =>
+      trace
+        .getTracer("test")
+        .startActiveSpan("POST /api/auth/[...all]", (span) => {
+          fakeAfter(async () => {
+            logger.error("email-send-failed", { email_kind: "verification" });
+            await until(() => sentRecords().length === 1);
+            logger.error("email-send-failed", { email_kind: "invite" });
+          });
+          span.end();
+        }),
     );
+
+    expect(sentRecords()).toMatchObject([
+      { event: "email-send-failed", email_kind: "verification" },
+      { event: "email-send-failed", email_kind: "invite" },
+    ]);
+    await exporting.shutdown();
+  });
+
+  // A provider's flush asked for while another runs ends at once, without
+  // sending, so the next flush must wait for both of the last one's.
+  test("when the spans fail to send, the next request's records are still sent before its function ends", async ({
+    signal,
+  }) => {
+    vi.doMock("next/server", () => ({ after: fakeAfter }));
+    let releaseLogs = () => {};
+    const logsReleased = new Promise<void>((resolve) => {
+      releaseLogs = resolve;
+    });
+    server.answerWith(async (path) => {
+      if (path === "/v1/traces") return 400;
+      await logsReleased;
+      return 200;
+    });
+    const { startTelemetryExport, logger } = await load(signal);
+    const exporting = startTelemetryExport();
+    const tracer = trace.getTracer("test");
+    const serveFailedSend = (emailKind: string) =>
+      serveRequest(() =>
+        tracer.startActiveSpan("POST /api/auth/[...all]", (span) => {
+          logger.error("email-send-failed", { email_kind: emailKind });
+          span.end();
+        }),
+      );
+
+    const first = serveFailedSend("verification");
+    await until(() => server.requests.length === 2);
+    const second = serveFailedSend("invite");
+    const sentWhenSecondEnded = second.then(() =>
+      sentRecords().map((record) => record.email_kind),
+    );
+    // Long enough for the spans' refusal to reach the export.
+    await Promise.race([
+      second,
+      new Promise((resolve) => setTimeout(resolve, 500)),
+    ]);
+    releaseLogs();
+    await first;
+
+    expect(await sentWhenSecondEnded).toEqual(["verification", "invite"]);
+    await exporting.shutdown();
+  });
+
+  // While the provider does not answer, requests keep coming: a request whose
+  // records wait for one flush must not wait for every flush asked for before.
+  test("while the provider does not answer, a request waits at most for the flush that runs and the one that sends its records", async ({
+    signal,
+  }) => {
+    vi.doMock("next/server", () => ({ after: fakeAfter }));
+    const unanswered: (() => void)[] = [];
+    server.answerWith(
+      () =>
+        new Promise<number>((resolve) => unanswered.push(() => resolve(200))),
+    );
+    // Answers the oldest request the provider holds, once it has one.
+    const answerOne = async () => {
+      await until(() => unanswered.length > 0);
+      unanswered.shift()?.();
+    };
+    const { startTelemetryExport, logger } = await load(signal);
+    const exporting = startTelemetryExport();
+    const ended = new Set<string>();
+    const serveFailedSend = (emailKind: string) =>
+      serveRequest(() => {
+        logger.error("email-send-failed", { email_kind: emailKind });
+      }).then(() => ended.add(emailKind));
+
+    const served = [serveFailedSend("verification")];
+    await until(() => unanswered.length === 1);
+    // Two more requests come while the first one's flush waits.
+    served.push(serveFailedSend("invite"), serveFailedSend("reset"));
+    await new Promise((resolve) => setImmediate(resolve));
+    await answerOne();
+    // Their records leave together; one more request comes meanwhile.
+    await until(() => unanswered.length === 1);
+    served.push(serveFailedSend("lock-warning"));
+    await new Promise((resolve) => setImmediate(resolve));
+    await answerOne();
+    await until(() => unanswered.length === 1);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect([...ended].sort()).toEqual(["invite", "reset", "verification"]);
+    expect(sentRecords().map((record) => record.email_kind)).toEqual([
+      "verification",
+      "invite",
+      "reset",
+      "lock-warning",
+    ]);
+    await answerOne();
+    await Promise.all(served);
+    await exporting.shutdown();
+  });
+
+  // In next dev with Cache Components, the validation render's after() never
+  // runs its callbacks. The export keeps the requests whose flush it holds
+  // up to the last 1,000.
+  test("a request whose after() callback never runs is let go once 1,000 later requests hold their flush", async ({
+    signal,
+  }) => {
+    const after = vi.fn();
+    vi.doMock("next/server", () => ({ after }));
+    const { startTelemetryExport, logger } = await load(signal);
+    const exporting = startTelemetryExport();
+    const tracer = trace.getTracer("test");
+
+    const validationRender = tracer.startSpan("GET /");
+    for (let request = 0; request < 1000; request += 1) {
+      tracer.startSpan("GET /").end();
+    }
+    expect(after).toHaveBeenCalledTimes(1001);
+    context.with(trace.setSpan(context.active(), validationRender), () => {
+      logger.info("inside-the-validation-render");
+    });
+
+    expect(after).toHaveBeenCalledTimes(1002);
+    validationRender.end();
+    await exporting.shutdown();
+  });
+
+  // The span and the record are taken where the request is served: a failure
+  // of the telemetry must not fail it.
+  test("a failure of after() other than being outside a request fails neither the span nor the log, and the log says so once", async ({
+    signal,
+  }) => {
     vi.doMock("next/server", () => ({
       after: () => {
-        throw failure;
+        throw new Error(
+          "`after()` will not work correctly, because `waitUntil` is not available in the current environment.",
+        );
       },
     }));
     const { startTelemetryExport, logger } = await load(signal);
     const exporting = startTelemetryExport();
 
-    expect(() => trace.getTracer("test").startSpan("a request")).toThrow(
-      failure,
-    );
-    expect(() => logger.error("some-failure")).toThrow(failure);
+    expect(() => {
+      trace.getTracer("test").startSpan("a request").end();
+      logger.error("some-failure");
+      trace.getTracer("test").startSpan("another request").end();
+    }).not.toThrow();
     await exporting.shutdown();
+
+    expect(
+      printed
+        .map((line) => JSON.parse(line) as Record<string, unknown>)
+        .filter((record) => record.event === "telemetry-flush-not-held"),
+    ).toEqual([
+      {
+        level: "warn",
+        event: "telemetry-flush-not-held",
+        trace_id: null,
+        release: commitSha,
+        env: "ci",
+        error: "Error",
+      },
+    ]);
   });
 });
 

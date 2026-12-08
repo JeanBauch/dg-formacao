@@ -19,21 +19,39 @@
 // hooks, with `server-only` as an empty module.
 //
 // Staging and production require the release, the commit Vercel built
-// (VERCEL_GIT_COMMIT_SHA), which the technician's machine does not have. When
-// it is absent or empty, the command takes the commit of its own checkout, as
-// `git rev-parse HEAD` gives it: the bootstrap runs from a clone of the
-// repository.
+// (VERCEL_GIT_COMMIT_SHA), which the technician's machine does not have. There,
+// when it is absent or empty, the command takes the commit of its own
+// checkout, as `git rev-parse HEAD` gives it: the bootstrap runs from a clone
+// of the repository. When git gives none, the variable stays empty and the
+// configuration names it as missing.
 import { execFileSync } from "node:child_process";
 import { parseArgs } from "node:util";
 import { registerSourceHooks } from "./source-hooks.mts";
 
 registerSourceHooks({ "server-only": "@/test/empty" });
 
-process.env.VERCEL_GIT_COMMIT_SHA ||= execFileSync(
-  "git",
-  ["rev-parse", "HEAD"],
-  { cwd: import.meta.dirname, encoding: "utf8" },
-).trim();
+// The commit of this checkout, or "" when git gives none: git is missing,
+// the folder is no checkout, or git refuses it. The configuration then
+// reports the variable as missing, as it does for any other.
+function checkoutCommit() {
+  try {
+    return execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: import.meta.dirname,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return "";
+  }
+}
+
+const { hostedEnvironments } = await import("@/domain/config/env");
+if (
+  hostedEnvironments.includes(process.env.APP_ENV ?? "") &&
+  !process.env.VERCEL_GIT_COMMIT_SHA
+) {
+  process.env.VERCEL_GIT_COMMIT_SHA = checkoutCommit();
+}
 
 // The app's own modules load from here on, through the hooks. The
 // configuration loads first, outside the `try` below: an invalid one stops
