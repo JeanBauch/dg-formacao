@@ -85,6 +85,14 @@ const envSchema = z
     BETTER_AUTH_SECRET: z.string().optional(),
     // Vercel defines it at build and run time; it only exists to refuse local and ci.
     VERCEL: z.string().optional(),
+    // Vercel defines these at build and run time too: the kind of deployment
+    // (production, preview or development) and, with no protocol, the address
+    // of the deployment itself and of its Git branch. A preview's own
+    // addresses are the only hosts its auth links may take from a request
+    // (B7.7). Empty counts as absent.
+    VERCEL_ENV: z.string().optional(),
+    VERCEL_URL: z.string().optional(),
+    VERCEL_BRANCH_URL: z.string().optional(),
   })
   .check((ctx) => {
     const env = ctx.value;

@@ -28,9 +28,26 @@ import {
 } from "./sign-up";
 import { usedConfirmationLink } from "./used-confirmation-link";
 
+// The base URL of a Vercel preview's links: the address the request reached
+// when it is one of the deployment's own, as Vercel names them, and otherwise
+// the configured one, whatever host the request names (B7.7). The forwarded
+// host is not read, as Better Auth reads it only when told to trust it.
+// Anywhere else, Better Auth reads BETTER_AUTH_URL itself.
+function previewBaseUrl() {
+  if (env.VERCEL_ENV !== "preview") return undefined;
+  return {
+    allowedHosts: [env.VERCEL_BRANCH_URL, env.VERCEL_URL].filter(
+      (host): host is string => host !== undefined && host !== "",
+    ),
+    fallback: env.BETTER_AUTH_URL,
+    protocol: "https" as const,
+  };
+}
+
 // Better Auth (ADR-008), configured as the skill auth-identity describes.
 const betterAuthInstance = betterAuth({
   basePath: authBasePath,
+  baseURL: previewBaseUrl(),
   // With the transaction on, the after-hook of user creation runs after the
   // user's commit and is skipped when it rolls back (A2.12).
   database: drizzleAdapter(db, {
