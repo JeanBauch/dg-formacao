@@ -261,6 +261,16 @@ Linha do registro de segurança que só conta os eventos que criariam uma linha 
 _No código_: `overflowRow`, com a chave começando por `overflow:`.
 _Evitar_: excedente, linha de overflow
 
+**Log da aplicação**:
+Registros que a aplicação escreve sobre o que aconteceu no servidor, cada um uma linha em JSON com o nível, o nome do evento, o trace, a release e o ambiente, e só com chaves de uma lista fechada de no máximo 50. Uma falha entra só pelo nome e pelo código do erro, nunca pela mensagem. Nenhum registro leva e-mail, telefone, nome, senha, token, corpo de requisição nem IP. Vai ao console e, quando o export está configurado, ao Axiom por OTLP, com os traces num dataset à parte.
+_No código_: `logger`, `logKeys`, `LogFields`, `LoggableError` (feito só por `loggable()`), `startTelemetryExport`.
+_Evitar_: log (sozinho, que também nomeia os registros de auditoria e de segurança)
+
+**Release**:
+A versão do código em execução, que todo registro do log da aplicação e todo trace nomeiam: o commit do deploy em staging e produção, onde é obrigatória, e "unversioned" em local e ci.
+_No código_: `appRelease`, a partir de `VERCEL_GIT_COMMIT_SHA`.
+_Evitar_: versão, build
+
 **Cota gratuita**:
 Limite de uso de um plano gratuito de provedor, por dia ou por mês.
 
