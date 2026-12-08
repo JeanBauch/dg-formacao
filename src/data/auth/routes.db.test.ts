@@ -197,7 +197,7 @@ describe("a route that answers with a server error", () => {
     await owner`grant select on app.session to dg_app`;
   });
 
-  test("is logged with the status and the route (RNF-OBS-01)", async () => {
+  test("is logged as a server error of an auth request, with no route (RNF-OBS-01)", async () => {
     const { result: response, printed } = await printedDuring(() =>
       request("GET", "/get-session", { cookie }),
     );
