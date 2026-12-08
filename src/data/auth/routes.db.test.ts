@@ -10,6 +10,7 @@ import {
 import { auth } from "@/data/auth";
 import { testBaseUrl } from "@/test/base-url";
 import { printedDuring } from "@/test/console";
+import { logged, logRecordsIn } from "@/test/log";
 import { connect, testDatabase } from "@/test/db/test-database";
 import { nextTestIp } from "@/test/ip";
 import { signedInHolder } from "@/test/request";
@@ -196,12 +197,14 @@ describe("a route that answers with a server error", () => {
     await owner`grant select on app.session to dg_app`;
   });
 
-  test("is logged with the status and the route (RNF-OBS-01)", async () => {
+  test("is logged as a server error of an auth request, with no route (RNF-OBS-01)", async () => {
     const { result: response, printed } = await printedDuring(() =>
       request("GET", "/get-session", { cookie }),
     );
 
     expect(response.status).toBe(500);
-    expect(printed).toMatch(/An auth request to \/get-session answered 500/);
+    expect(logRecordsIn(printed)).toContainEqual(
+      logged("auth-request-server-error", { level: "error" }),
+    );
   });
 });

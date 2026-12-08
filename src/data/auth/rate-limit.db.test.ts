@@ -11,6 +11,7 @@ import {
 import { auth } from "@/data/auth";
 import { testBaseUrl } from "@/test/base-url";
 import { printedDuring } from "@/test/console";
+import { logged, logRecordsIn } from "@/test/log";
 import { connect, testDatabase } from "@/test/db/test-database";
 import { nextTestIp, nextTestIpv6Network } from "@/test/ip";
 
@@ -428,8 +429,8 @@ describe("a request the rate limit blocks, when its security log write fails", (
     );
 
     expect(response.status).toBe(429);
-    expect(printed).toMatch(
-      /Rate limit refusal failed recording its security event: \w+ \(42501\)/,
+    expect(logRecordsIn(printed)).toContainEqual(
+      logged("rate-limit-refusal-record-failed", { error: /^\w+ \(42501\)$/ }),
     );
     expect(printed).not.toContain(ip);
     expect(printed).not.toContain("Navegador Fictício");

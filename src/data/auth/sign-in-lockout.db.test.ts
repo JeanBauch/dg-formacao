@@ -11,6 +11,7 @@ import {
 import { auth } from "@/data/auth";
 import { testBaseUrl } from "@/test/base-url";
 import { printedDuring } from "@/test/console";
+import { logged, logRecordsIn } from "@/test/log";
 import { connect, testDatabase } from "@/test/db/test-database";
 import { closedGate, type Gate, removeGate } from "@/test/db/write-gate";
 import { nextTestIp } from "@/test/ip";
@@ -549,8 +550,12 @@ describe("the security warning of a lock, one per sequence of failures (B7.3)", 
         message: "Invalid email or password",
       },
     });
-    expect(printed).toMatch(
-      /^ERROR \[Mailer\]: Sending the sign-in lock warning e-mail failed: Error$/m,
+    expect(logRecordsIn(printed)).toContainEqual(
+      logged("email-send-failed", {
+        level: "error",
+        email_kind: "sign-in lock warning",
+        error: "Error",
+      }),
     );
     expect(printed).not.toContain(email);
     expect(fakeMailer.inFlight).toBe(0);
@@ -614,8 +619,12 @@ describe("the security warning of a lock, one per sequence of failures (B7.3)", 
           details: { lockMinutes: 1 },
         },
       ]);
-      expect(printed).toMatch(
-        /^ERROR \[Mailer\]: Sending the sign-in lock warning e-mail failed: TypeError/m,
+      expect(logRecordsIn(printed)).toContainEqual(
+        logged("email-send-failed", {
+          level: "error",
+          email_kind: "sign-in lock warning",
+          error: "TypeError (ERR_INVALID_URL)",
+        }),
       );
       expect(printed).not.toContain(email);
       expect(await lockWarnings()).toEqual([]);
@@ -644,8 +653,8 @@ describe("the security warning of a lock, one per sequence of failures (B7.3)", 
           message: "Não foi possível entrar. Tente de novo.",
         },
       });
-      expect(printed).toMatch(
-        /Sign-in failed recording its security event: \w+ \(42501\)/,
+      expect(logRecordsIn(printed)).toContainEqual(
+        logged("sign-in-record-failed", { error: /^\w+ \(42501\)$/ }),
       );
       expect(await failuresOf(userId)).toEqual([{ failures: 5 }]);
       const warnings = await lockWarnings();
@@ -860,8 +869,10 @@ describe("a sign-in whose update of the failed sign-ins fails", () => {
       expect(await response.json()).toMatchObject({ code: "SIGN_IN_FAILED" });
       expect(response.headers.getSetCookie()).toEqual([]);
       expect(await recordsOf(userId)).toEqual(before);
-      expect(printed).toMatch(
-        /Sign-in failed updating its account's failed sign-ins: \w+ \(42501\)/,
+      expect(logRecordsIn(printed)).toContainEqual(
+        logged("sign-in-failed-sign-ins-update-failed", {
+          error: /^\w+ \(42501\)$/,
+        }),
       );
       expect(printed).not.toContain(email);
     },
@@ -901,10 +912,11 @@ describe("a sign-in to a locked account whose record in the security log fails",
       },
     });
     expect(await failuresAndLastOf(userId)).toEqual(failuresBefore);
-    const logLine =
-      /Sign-in failed recording its security event: \w+ \(42501\)/;
-    expect(wrong.printed).toMatch(logLine);
-    expect(printed).toMatch(logLine);
+    const record = logged("sign-in-record-failed", {
+      error: /^\w+ \(42501\)$/,
+    });
+    expect(logRecordsIn(wrong.printed)).toContainEqual(record);
+    expect(logRecordsIn(printed)).toContainEqual(record);
     expect(printed).not.toContain(email);
   });
 });
@@ -931,7 +943,9 @@ describe("a sign-in whose read of the lockout fails", () => {
     expect(response.status).toBe(500);
     expect(response.headers.getSetCookie()).toEqual([]);
     expect(await recordsOf(userId)).toEqual(before);
-    expect(printed).toMatch(/An auth request failed: \w+ \(42501\)/);
+    expect(logRecordsIn(printed)).toContainEqual(
+      logged("auth-request-failed", { error: /^\w+ \(42501\)$/ }),
+    );
     expect(printed).not.toContain(email);
   });
 });
@@ -955,8 +969,10 @@ describe("a password reset whose count of the failed sign-ins from zero fails", 
       resetPassword(email, "senha-nova-de-teste-2"),
     );
 
-    expect(printed).toMatch(
-      /Password reset failed counting the failed sign-ins from zero: \w+ \(42501\)/,
+    expect(logRecordsIn(printed)).toContainEqual(
+      logged("password-reset-failed-sign-ins-clear-failed", {
+        error: /^\w+ \(42501\)$/,
+      }),
     );
     expect(printed).not.toContain(email);
     expect(await failuresOf(userId)).toEqual([{ failures: 1 }]);

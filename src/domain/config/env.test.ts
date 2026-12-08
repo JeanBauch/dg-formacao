@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
-import { parseEnv } from "./env";
+import { appRelease, parseEnv } from "./env";
 
 // Seam 3: pure domain functions. The source is a plain object, never process.env.
 const localEnv = {
@@ -26,6 +26,7 @@ const stagingEnv = {
   MAILER_FROM: "DG Formação <nao-responda@dg-formacao.test>",
   BETTER_AUTH_URL: "https://dg-formacao.test",
   BETTER_AUTH_SECRET: "fake-better-auth-secret-of-32-characters",
+  VERCEL_GIT_COMMIT_SHA: "fedcba9876543210fedcba9876543210fedcba98",
 };
 
 describe("a valid configuration", () => {
@@ -573,6 +574,226 @@ describe("the Vercel deployment's kind and addresses (B7.7)", () => {
       expect(parseEnv({ ...vercelSource, [name]: "" })[name]).toBeUndefined();
     },
   );
+});
+
+describe("the release (B4.2)", () => {
+  const commitSha = "0123456789abcdef0123456789abcdef01234567";
+
+  test.each(["staging", "production"])(
+    "%s without the commit's SHA, absent or empty, is refused by that name",
+    (appEnv) => {
+      const absent: Record<string, string | undefined> = {
+        ...stagingEnv,
+        APP_ENV: appEnv,
+      };
+      delete absent.VERCEL_GIT_COMMIT_SHA;
+
+      for (const source of [absent, { ...absent, VERCEL_GIT_COMMIT_SHA: "" }]) {
+        expect(messageOf(source)).toContain("VERCEL_GIT_COMMIT_SHA");
+      }
+    },
+  );
+
+  test.each(["staging", "production"])("%s is the commit's SHA", (appEnv) => {
+    const source = {
+      ...stagingEnv,
+      APP_ENV: appEnv,
+      VERCEL_GIT_COMMIT_SHA: commitSha,
+    };
+
+    expect(appRelease(parseEnv(source))).toBe(commitSha);
+  });
+
+  test.each(["local", "ci"])(
+    "%s without the commit's SHA is unversioned",
+    (appEnv) => {
+      const source = { ...localEnv, APP_ENV: appEnv };
+
+      expect(appRelease(parseEnv(source))).toBe("unversioned");
+      expect(
+        appRelease(parseEnv({ ...source, VERCEL_GIT_COMMIT_SHA: "" })),
+      ).toBe("unversioned");
+    },
+  );
+});
+
+describe("the export of logs and traces (B4.3)", () => {
+  // The Axiom token is fictitious and made at run time, never a literal.
+  const token = `xaat-${"f".repeat(8)}-${Date.now().toString(36)}`;
+  const exportSource = {
+    ...stagingEnv,
+    OTEL_EXPORTER_OTLP_ENDPOINT: "https://otlp.example.test",
+    OTEL_EXPORTER_OTLP_LOGS_HEADERS: `Authorization=Bearer ${token},X-Axiom-Dataset=dg-logs`,
+    OTEL_EXPORTER_OTLP_TRACES_HEADERS: `Authorization=Bearer ${token},X-Axiom-Dataset=dg-traces`,
+  };
+
+  test("is read with its endpoint and each signal's headers", () => {
+    expect(parseEnv(exportSource)).toMatchObject({
+      OTEL_EXPORTER_OTLP_ENDPOINT: "https://otlp.example.test",
+      OTEL_EXPORTER_OTLP_LOGS_HEADERS: {
+        Authorization: `Bearer ${token}`,
+        "X-Axiom-Dataset": "dg-logs",
+      },
+      OTEL_EXPORTER_OTLP_TRACES_HEADERS: {
+        Authorization: `Bearer ${token}`,
+        "X-Axiom-Dataset": "dg-traces",
+      },
+    });
+  });
+
+  test.each(["local", "ci", "staging", "production"])(
+    "%s runs without it, absent or empty",
+    (appEnv) => {
+      const source = { ...stagingEnv, APP_ENV: appEnv };
+      const empty = {
+        ...source,
+        OTEL_EXPORTER_OTLP_ENDPOINT: "",
+        OTEL_EXPORTER_OTLP_LOGS_HEADERS: "",
+        OTEL_EXPORTER_OTLP_TRACES_HEADERS: "",
+      };
+
+      expect(parseEnv(source).OTEL_EXPORTER_OTLP_ENDPOINT).toBeUndefined();
+      expect(parseEnv(empty).OTEL_EXPORTER_OTLP_ENDPOINT).toBeUndefined();
+    },
+  );
+
+  test.each([
+    "OTEL_EXPORTER_OTLP_LOGS_HEADERS",
+    "OTEL_EXPORTER_OTLP_TRACES_HEADERS",
+  ] as const)(
+    "%s that is no list of name=value pairs is refused by that name, with no value printed",
+    (name) => {
+      const message = messageOf({
+        ...exportSource,
+        [name]: `Authorization: Bearer ${token}`,
+      });
+
+      expect(message).toContain(name);
+      expect(message).not.toContain(token);
+    },
+  );
+
+  test.each([
+    "OTEL_EXPORTER_OTLP_LOGS_HEADERS",
+    "OTEL_EXPORTER_OTLP_TRACES_HEADERS",
+  ] as const)("the endpoint without %s is refused by that name", (name) => {
+    const message = messageOf({ ...exportSource, [name]: "" });
+
+    expect(message).toContain(name);
+    expect(message).not.toContain(token);
+  });
+
+  test("headers without the endpoint are refused by its name, with no value printed", () => {
+    const message = messageOf({
+      ...exportSource,
+      OTEL_EXPORTER_OTLP_ENDPOINT: "",
+    });
+
+    expect(message).toContain("OTEL_EXPORTER_OTLP_ENDPOINT");
+    expect(message).not.toContain(token);
+  });
+
+  // OpenTelemetry's variables URL-encode each value, which the export decodes
+  // when it starts.
+  test.each([
+    "OTEL_EXPORTER_OTLP_LOGS_HEADERS",
+    "OTEL_EXPORTER_OTLP_TRACES_HEADERS",
+  ] as const)(
+    "%s with a value that is not URL-encoded is refused by that name, with no value printed",
+    (name) => {
+      const message = messageOf({
+        ...exportSource,
+        [name]: `Authorization=Bearer ${token}%zz,X-Axiom-Dataset=dg-logs`,
+      });
+
+      expect(message).toContain(name);
+      expect(message).not.toContain(token);
+    },
+  );
+
+  // Each pair becomes an HTTP header of every export, which Node refuses
+  // there, so the export would fail at each send and say nothing.
+  test.each(
+    [
+      "OTEL_EXPORTER_OTLP_LOGS_HEADERS",
+      "OTEL_EXPORTER_OTLP_TRACES_HEADERS",
+    ].flatMap((name) =>
+      [
+        [
+          "a line break in a value",
+          `Authorization=Bearer ${token}%0D%0AX-Evil=1`,
+        ],
+        ["a control character in a value", `Authorization=Bearer ${token}%00`],
+        ["an empty value", `Authorization=Bearer ${token},X-Axiom-Dataset= `],
+        [
+          "a value of spaces alone",
+          `Authorization=Bearer ${token},X-Axiom-Dataset=%20`,
+        ],
+        ["a name that is no header name", `Author(ization)=Bearer ${token}`],
+      ].map(([what, value]) => [name, what, value] as const),
+    ),
+  )(
+    "%s with %s is refused by that name, with no value printed",
+    (name, _, value) => {
+      const message = messageOf({ ...exportSource, [name]: value });
+
+      expect(message).toContain(
+        `${name}: must be HTTP headers, each name a token and each value not empty, without control characters`,
+      );
+      expect(message).not.toContain(token);
+    },
+  );
+
+  test("each header's value is read URL-decoded", () => {
+    const source = {
+      ...exportSource,
+      OTEL_EXPORTER_OTLP_LOGS_HEADERS: `Authorization=Bearer%20${token}, X-Axiom-Dataset = dg-logs`,
+    };
+
+    expect(parseEnv(source).OTEL_EXPORTER_OTLP_LOGS_HEADERS).toEqual({
+      Authorization: `Bearer ${token}`,
+      "X-Axiom-Dataset": "dg-logs",
+    });
+  });
+
+  // The headers carry the provider's token.
+  test.each(["staging", "production"])(
+    "%s with an http endpoint is refused by its name, with no value printed",
+    (appEnv) => {
+      const message = messageOf({
+        ...exportSource,
+        APP_ENV: appEnv,
+        OTEL_EXPORTER_OTLP_ENDPOINT: "http://otlp.example.test",
+      });
+
+      expect(message).toContain(
+        "OTEL_EXPORTER_OTLP_ENDPOINT: must be https when APP_ENV is staging or production",
+      );
+      expect(message).not.toContain("otlp.example.test");
+    },
+  );
+
+  test.each(["local", "ci"])("%s takes an http endpoint", (appEnv) => {
+    const source = {
+      ...exportSource,
+      ...localEnv,
+      APP_ENV: appEnv,
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:4318",
+    };
+
+    expect(parseEnv(source).OTEL_EXPORTER_OTLP_ENDPOINT).toBe(
+      "http://127.0.0.1:4318",
+    );
+  });
+
+  test("an endpoint that is no http or https URL is refused by its name", () => {
+    expect(
+      messageOf({
+        ...exportSource,
+        OTEL_EXPORTER_OTLP_ENDPOINT: "otlp.example.test",
+      }),
+    ).toContain("OTEL_EXPORTER_OTLP_ENDPOINT");
+  });
 });
 
 function messageOf(source: Record<string, string | undefined>) {

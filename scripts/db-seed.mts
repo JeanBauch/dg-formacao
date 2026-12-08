@@ -43,7 +43,7 @@ const baseUrl = (process.env.BETTER_AUTH_URL ||= "http://localhost:3000");
 // below, only the configuration and modules that connect to nothing load.
 const { env } = await import("@/env");
 const { hostedEnvironments } = await import("@/domain/config/env");
-const { loggable } = await import("@/data/auth/loggable");
+const { loggable } = await import("@/infra/telemetry/logger");
 
 // A seed's own failure, whose message is safe to print: it names what failed
 // and never a value, such as an e-mail, a password or a link (RNF-OBS-01).

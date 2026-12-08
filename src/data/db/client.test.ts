@@ -19,6 +19,7 @@ const hostedConfiguration = {
   BETTER_AUTH_URL: "https://dg-formacao.test",
   BETTER_AUTH_SECRET: "fake-better-auth-secret-of-32-characters",
   VERCEL: "1",
+  VERCEL_GIT_COMMIT_SHA: "fedcba9876543210fedcba9876543210fedcba98",
 };
 
 const localConfiguration = {

@@ -11,8 +11,8 @@ import {
   staffPasswordMinLength,
   warnsOfTheLock,
 } from "@/domain/auth";
+import { loggable, logger } from "@/infra/telemetry/logger";
 import { sendSignInLockWarning } from "./emails";
-import { loggable } from "./loggable";
 import { requesterOf } from "./requester";
 import {
   clearFailedSignIns,
@@ -78,20 +78,18 @@ export const afterSignIn = createAuthMiddleware(async (ctx) => {
   // its own. Only the failure's name and code reach the log: the failed
   // query's values hold the full IP, the user agent and, for a refused
   // sign-in, the e-mail it tried (RNF-SEG-15, RNF-OBS-01).
-  const failure = async (step: string, error: unknown) => {
-    let outcome = "";
+  const failure = async (event: string, error: unknown) => {
+    logger.error(event, { error: loggable(error) });
     if (created) {
-      outcome = "; the new session was deleted";
       try {
         await ctx.context.internalAdapter.deleteSession(created.session.token);
       } catch (deletionError) {
-        outcome = `; deleting the new session failed too: ${loggable(deletionError)}`;
+        logger.error("sign-in-session-delete-failed", {
+          error: loggable(deletionError),
+        });
       }
       ctx.context.responseHeaders?.delete("set-cookie");
     }
-    ctx.context.logger.error(
-      `Sign-in failed ${step}: ${loggable(error)}${outcome}`,
-    );
     // No cause, which a log of the error would print whole. A refused sign-in
     // keeps the status of its refusal, as Better Auth answers an after-hook's
     // error with the endpoint's status.
@@ -131,7 +129,7 @@ export const afterSignIn = createAuthMiddleware(async (ctx) => {
         ctx.context.responseHeaders?.delete("set-cookie");
       }
     } catch (error) {
-      throw await failure("checking its password again", error);
+      throw await failure("sign-in-password-recheck-failed", error);
     }
   }
   const signedIn = refusal === null ? created : null;
@@ -150,7 +148,7 @@ export const afterSignIn = createAuthMiddleware(async (ctx) => {
       if (carried) await ctx.context.internalAdapter.deleteSession(carried);
     }
   } catch (error) {
-    throw await failure("ending the session its request carried", error);
+    throw await failure("sign-in-carried-session-end-failed", error);
   }
 
   // A wrong password counts toward the account's lockout (A2.15), and names
@@ -164,7 +162,7 @@ export const afterSignIn = createAuthMiddleware(async (ctx) => {
     else if (refusal === "invalid_credentials")
       failed = await countFailedSignIn(email);
   } catch (error) {
-    throw await failure("updating its account's failed sign-ins", error);
+    throw await failure("sign-in-failed-sign-ins-update-failed", error);
   }
 
   // The failure that gets the 5th back warns the account's holder, once per
@@ -210,7 +208,7 @@ export const afterSignIn = createAuthMiddleware(async (ctx) => {
         ...requester,
       });
   } catch (error) {
-    throw await failure("recording its security event", error);
+    throw await failure("sign-in-record-failed", error);
   }
 
   // The endpoint itself succeeded, so Better Auth answers with each error's

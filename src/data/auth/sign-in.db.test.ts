@@ -12,6 +12,7 @@ import { auth } from "@/data/auth";
 import { isEmailAddress } from "@/domain/auth";
 import { testBaseUrl } from "@/test/base-url";
 import { printedDuring } from "@/test/console";
+import { logged, logRecordsIn } from "@/test/log";
 import { cookiesOf } from "@/test/cookies";
 import { columnTypes } from "@/test/db/column-types";
 import { statementsSentDuring } from "@/test/db/statements";
@@ -279,7 +280,9 @@ describe("a sign-out (A2.8)", () => {
         post("/sign-out", {}, { cookie: cookiesOf(signIn) }),
       );
 
-      expect(printed).toMatch(/\w+ \(42501\)/);
+      expect(
+        logRecordsIn(printed).map((record) => record.error),
+      ).toContainEqual(expect.stringMatching(/^\w+ \(42501\)$/));
       expect(printed).not.toContain(token);
     });
   });
@@ -751,8 +754,8 @@ describe("a sign-in whose security log write fails", () => {
       );
 
       expect(await response.json()).toMatchObject({ code: "SIGN_IN_FAILED" });
-      expect(printed).toMatch(
-        /Sign-in failed recording its security event: \w+ \(42501\)/,
+      expect(logRecordsIn(printed)).toContainEqual(
+        logged("sign-in-record-failed", { error: /^\w+ \(42501\)$/ }),
       );
       expect(printed).not.toContain(ip);
       expect(printed).not.toContain("Navegador Fictício");
@@ -790,8 +793,11 @@ describe("a sign-in whose second check of the password fails", () => {
     expect(await response.json()).toMatchObject({ code: "SIGN_IN_FAILED" });
     expect(response.headers.getSetCookie()).toEqual([]);
     expect(await recordsOf(userId)).toEqual(before);
-    expect(printed).toMatch(
-      /Sign-in failed checking its password again: \w+ \(42501\); the new session was deleted/,
+    expect(logRecordsIn(printed)).toContainEqual(
+      logged("sign-in-password-recheck-failed", { error: /^\w+ \(42501\)$/ }),
+    );
+    expect(logRecordsIn(printed)).not.toContainEqual(
+      logged("sign-in-session-delete-failed"),
     );
     expect(printed).not.toContain(email);
   });

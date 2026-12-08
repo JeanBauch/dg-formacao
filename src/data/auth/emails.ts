@@ -1,4 +1,5 @@
 import "server-only";
+import { loggable, logger } from "@/infra/telemetry/logger";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { BetterAuthPlugin } from "better-auth";
 import {
@@ -8,7 +9,6 @@ import {
 } from "better-auth/api";
 import { forgotPasswordPagePath } from "@/domain/auth";
 import { type Email, mailer, type SendOptions } from "@/infra/mailer";
-import { loggable, printLog } from "./loggable";
 import { takeFromLockWarningsBudget } from "./sign-in-lockout";
 
 // How long each link lasts: the seconds Better Auth gives its token, and the
@@ -42,11 +42,10 @@ function startSending(kind: EmailKind, email: Email, options?: SendOptions) {
 }
 
 function printSendFailure(kind: EmailKind, error: unknown) {
-  printLog(
-    "error",
-    "Mailer",
-    `Sending the ${kind} e-mail failed: ${loggable(error)}`,
-  );
+  logger.error("email-send-failed", {
+    email_kind: kind,
+    error: loggable(error),
+  });
 }
 
 // Better Auth's `emailVerification.sendVerificationEmail`: the message carries

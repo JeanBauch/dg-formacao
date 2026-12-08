@@ -17,17 +17,48 @@
 // It prints no e-mail nor name (RNF-OBS-01). It runs as a plain Node script,
 // outside Next.js, and loads the app's source through the scripts' module
 // hooks, with `server-only` as an empty module.
+//
+// Staging and production require the release, the commit Vercel built
+// (VERCEL_GIT_COMMIT_SHA), which the technician's machine does not have. There,
+// when it is absent or empty, the command takes the commit of its own
+// checkout, as `git rev-parse HEAD` gives it: the bootstrap runs from a clone
+// of the repository. When git gives none, the variable stays empty and the
+// configuration names it as missing.
+import { execFileSync } from "node:child_process";
 import { parseArgs } from "node:util";
 import { registerSourceHooks } from "./source-hooks.mts";
 
 registerSourceHooks({ "server-only": "@/test/empty" });
+
+// The commit of this checkout, or "" when git gives none: git is missing,
+// the folder is no checkout, or git refuses it. The configuration then
+// reports the variable as missing, as it does for any other.
+function checkoutCommit() {
+  try {
+    return execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: import.meta.dirname,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return "";
+  }
+}
+
+const { hostedEnvironments } = await import("@/domain/config/env");
+if (
+  hostedEnvironments.includes(process.env.APP_ENV ?? "") &&
+  !process.env.VERCEL_GIT_COMMIT_SHA
+) {
+  process.env.VERCEL_GIT_COMMIT_SHA = checkoutCommit();
+}
 
 // The app's own modules load from here on, through the hooks. The
 // configuration loads first, outside the `try` below: an invalid one stops
 // the command here, and its message, which names each invalid variable and
 // never a value, reaches the technician whole.
 await import("@/env");
-const { loggable } = await import("@/data/auth/loggable");
+const { loggable } = await import("@/infra/telemetry/logger");
 const { signUpNameMaxLength, staffInvite } = await import("@/domain/auth");
 
 // A refusal of the command, whose message is safe to print: it names what

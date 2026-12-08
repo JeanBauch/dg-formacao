@@ -12,6 +12,7 @@ import {
 import { auth, requireStaff } from "@/data/auth";
 import { testBaseUrl } from "@/test/base-url";
 import { printedDuring } from "@/test/console";
+import { logged, logRecordsIn } from "@/test/log";
 import { connect, testDatabase } from "@/test/db/test-database";
 import { nextTestIp } from "@/test/ip";
 import { serveRequestWith, signedInHolder } from "@/test/request";
@@ -249,8 +250,8 @@ describe("the staff gate's refusal, when its security log write fails", () => {
     );
 
     expect(result).toEqual({ status: "not_found" });
-    expect(printed).toMatch(
-      /Staff gate refusal failed recording its security event: \w+ \(42501\)/,
+    expect(logRecordsIn(printed)).toContainEqual(
+      logged("staff-gate-refusal-record-failed", { error: /^\w+ \(42501\)$/ }),
     );
     expect(printed).not.toContain(ip);
     expect(printed).not.toContain("Navegador Fictício");

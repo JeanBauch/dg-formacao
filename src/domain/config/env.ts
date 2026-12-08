@@ -13,6 +13,84 @@ const betterAuthDefaultSecret = "better-auth-secret-12345678901234567890";
 // ci take staging's.
 const lockWarningsDailyBudgetByDefault = { production: 30, other: 10 };
 
+// A header's value as the OpenTelemetry variables write it, URL-encoded, or
+// null when it is not, such as a `%` that starts no escape.
+function urlDecoded(value: string) {
+  try {
+    return decodeURIComponent(value);
+  } catch (error) {
+    if (error instanceof URIError) return null;
+    throw error;
+  }
+}
+
+// What HTTP allows of a header (RFC 9110), as Node checks it when it sends one:
+// a name that is a token, and a value of visible characters, spaces and tabs.
+const headerName = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+const notInHeaderValue = /[^\t\x20-\x7e\x80-\xff]/;
+
+function isHttpHeader(name: string, value: string) {
+  return (
+    headerName.test(name) &&
+    value.trim() !== "" &&
+    !notInHeaderValue.test(value)
+  );
+}
+
+// A signal's OTLP headers, as the OpenTelemetry variables write them: name=value
+// pairs separated by commas, such as
+// "Authorization=Bearer <token>,X-Axiom-Dataset=<dataset>", each value
+// URL-encoded. Read as the headers themselves, each value decoded, and refused
+// when one is no HTTP header, which every send would then fail on without a
+// word. Empty counts as absent.
+const otlpHeaders = z
+  .string()
+  .optional()
+  .transform((value) => value || undefined)
+  .pipe(
+    z
+      .string()
+      .regex(
+        /^\s*[^\s=,]+\s*=[^,]+(,\s*[^\s=,]+\s*=[^,]+)*$/,
+        "must be name=value pairs separated by commas",
+      )
+      .transform((value, ctx) => {
+        const headers: Record<string, string> = {};
+        for (const pair of value.split(",")) {
+          const separator = pair.indexOf("=");
+          const decoded = urlDecoded(pair.slice(separator + 1).trim());
+          if (decoded === null) {
+            ctx.issues.push({
+              code: "custom",
+              message: "must have each value URL-encoded",
+              input: value,
+            });
+            return z.NEVER;
+          }
+          const name = pair.slice(0, separator).trim();
+          if (!isHttpHeader(name, decoded)) {
+            ctx.issues.push({
+              code: "custom",
+              message:
+                "must be HTTP headers, each name a token and each value not empty, without control characters",
+              input: value,
+            });
+            return z.NEVER;
+          }
+          headers[name] = decoded;
+        }
+        return headers;
+      })
+      .optional(),
+  );
+
+// The names of the variables of the export, which go together.
+const exportVariables = [
+  "OTEL_EXPORTER_OTLP_ENDPOINT",
+  "OTEL_EXPORTER_OTLP_LOGS_HEADERS",
+  "OTEL_EXPORTER_OTLP_TRACES_HEADERS",
+] as const;
+
 const envSchema = z
   .object({
     APP_ENV: z.enum(["local", "ci", "staging", "production"]),
@@ -104,6 +182,27 @@ const envSchema = z
       .string()
       .optional()
       .transform((value) => value || undefined),
+    // The commit Vercel built, which names the release in every log record
+    // (B4.2). Required in the hosted environments (see the check below); local
+    // and ci leave it out, and their release is "unversioned". Empty counts as
+    // absent.
+    VERCEL_GIT_COMMIT_SHA: z
+      .string()
+      .optional()
+      .transform((value) => value || undefined),
+    // Where the logs and the traces go by OTLP/HTTP (B4.3): the base URL, to
+    // which each signal adds its path, in https in the hosted environments,
+    // and each signal's headers, which carry the provider's token and dataset.
+    // All three, or none: without them nothing is exported (see the checks
+    // below). The headers are secrets, so like every value they never reach
+    // the error's message. Empty counts as absent.
+    OTEL_EXPORTER_OTLP_ENDPOINT: z
+      .string()
+      .optional()
+      .transform((value) => value || undefined)
+      .pipe(z.url({ protocol: /^https?$/ }).optional()),
+    OTEL_EXPORTER_OTLP_LOGS_HEADERS: otlpHeaders,
+    OTEL_EXPORTER_OTLP_TRACES_HEADERS: otlpHeaders,
   })
   .check((ctx) => {
     const env = ctx.value;
@@ -185,6 +284,48 @@ const envSchema = z
       });
     }
 
+    if (hosted && !env.VERCEL_GIT_COMMIT_SHA) {
+      ctx.issues.push({
+        code: "custom",
+        path: ["VERCEL_GIT_COMMIT_SHA"],
+        message: "is required when APP_ENV is staging or production",
+        input: env.VERCEL_GIT_COMMIT_SHA,
+      });
+    }
+
+    // The headers carry the provider's token, which travels in clear over
+    // http. A malformed URL is already reported by the field itself.
+    const endpoint = env.OTEL_EXPORTER_OTLP_ENDPOINT;
+    if (
+      hosted &&
+      endpoint &&
+      URL.canParse(endpoint) &&
+      new URL(endpoint).protocol !== "https:"
+    ) {
+      ctx.issues.push({
+        code: "custom",
+        path: ["OTEL_EXPORTER_OTLP_ENDPOINT"],
+        message: "must be https when APP_ENV is staging or production",
+        input: endpoint,
+      });
+    }
+
+    // A variable of the export that is set asks for the others: an export
+    // with half its variables would send nothing, or send without the token.
+    if (exportVariables.some((name) => env[name] !== undefined)) {
+      for (const name of exportVariables) {
+        if (env[name] === undefined) {
+          ctx.issues.push({
+            code: "custom",
+            path: [name],
+            message:
+              "is required when another variable of the OTLP export is set",
+            input: env[name],
+          });
+        }
+      }
+    }
+
     const baseUrlIssue = issueOfBaseUrl(env.BETTER_AUTH_URL, hosted);
     if (baseUrlIssue) {
       ctx.issues.push({
@@ -234,6 +375,12 @@ const configurationSchema = envSchema.transform((env) => ({
 }));
 
 export type Env = z.output<typeof configurationSchema>;
+
+// The release every log record and span names (B4.2): the commit Vercel built,
+// which the hosted environments require, or "unversioned" locally and in ci.
+export function appRelease(env: Pick<Env, "VERCEL_GIT_COMMIT_SHA">) {
+  return env.VERCEL_GIT_COMMIT_SHA ?? "unversioned";
+}
 
 // The source parsed by the schema, or an error whose message lists each
 // invalid variable by name and the reason, which never carries the value: a

@@ -1,9 +1,9 @@
 import "server-only";
+import { loggable, logger } from "@/infra/telemetry/logger";
 import { headers } from "next/headers";
 import { cache } from "react";
 import { needsReauth, rolesOf } from "@/domain/auth";
 import { auth } from "./auth";
-import { loggable } from "./loggable";
 
 // The session of these request headers as Better Auth reads it, without
 // renewing it. When the database fails the read, Better Auth throws an error
@@ -18,9 +18,7 @@ async function sessionOf(requestHeaders: Headers) {
       query: { disableRefresh: true },
     });
   } catch (error) {
-    (await auth.$context).logger.error(
-      `Reading the session failed: ${loggable(error)}`,
-    );
+    logger.error("session-read-failed", { error: loggable(error) });
     throw new Error("Reading the session failed");
   }
 }

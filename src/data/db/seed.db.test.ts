@@ -311,6 +311,7 @@ describe("the seed (A1.8)", () => {
         MAILER_FROM: "nao-responda@dg-formacao.test",
         BETTER_AUTH_URL: "https://dg-formacao.test",
         BETTER_AUTH_SECRET: "fake-better-auth-secret-of-32-characters",
+        VERCEL_GIT_COMMIT_SHA: "fedcba9876543210fedcba9876543210fedcba98",
       }),
     ).rejects.toThrow("The seed runs only with APP_ENV local or ci");
 

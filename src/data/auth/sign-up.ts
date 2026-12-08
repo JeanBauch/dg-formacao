@@ -1,4 +1,5 @@
 import "server-only";
+import { loggable, logger } from "@/infra/telemetry/logger";
 import type { GenericEndpointContext, User } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { eq } from "drizzle-orm";
@@ -10,7 +11,6 @@ import {
   signUpNameMaxLength,
   signUpRefusal,
 } from "@/domain/auth";
-import { loggable } from "./loggable";
 
 // What the sign-up answers when it is refused: a code the form maps to its
 // field, and a message that says what to do (A2.3).
@@ -75,18 +75,17 @@ export async function recordHolderProfileAndConsents(
     // database deletes its login identity and session with it (A2.13). The
     // cleanup of A2.14 covers a process that dies before this point, and a
     // deletion that fails too.
-    let deletion = "the new user was deleted";
+    logger.error("sign-up-profile-write-failed", { error: loggable(error) });
     try {
       await db.delete(user).where(eq(user.id, newUser.id));
     } catch (deletionError) {
-      deletion = `deleting the new user failed too: ${loggable(deletionError)}`;
+      logger.error("sign-up-user-delete-failed", {
+        error: loggable(deletionError),
+      });
     }
     // The sign-up already set the cookie of that session; the error answer
     // carries the response headers, so the cookie goes too.
     context?.responseHeaders?.delete("set-cookie");
-    context?.context.logger.error(
-      `Sign-up failed recording the holder's profile and consents: ${loggable(error)}; ${deletion}`,
-    );
     throw APIError.from("INTERNAL_SERVER_ERROR", {
       code: "SIGN_UP_FAILED",
       message: "Não foi possível criar a conta. Tente de novo.",

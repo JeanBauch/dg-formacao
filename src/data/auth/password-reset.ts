@@ -1,9 +1,9 @@
 import "server-only";
+import { loggable, logger } from "@/infra/telemetry/logger";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { z } from "zod";
 import { recordSecurityEvent } from "@/data/audit";
-import { type ErrorLogger, loggable } from "./loggable";
 import { requesterOf } from "./requester";
 import { clearFailedSignIns } from "./sign-in-lockout";
 
@@ -66,9 +66,9 @@ export const passwordResetRequest = {
           } catch (error) {
             // The request keeps its answer, the same with or without an
             // account (A3.5): the link has gone out already.
-            ctx.context.logger.error(
-              `Password reset request failed recording its security event: ${loggable(error)}`,
-            );
+            logger.error("password-reset-request-record-failed", {
+              error: loggable(error),
+            });
           }
         }),
       },
@@ -82,7 +82,6 @@ type ResetFollowUpContext = {
     deleteUserSessions(userId: string): Promise<unknown>;
     updateUser(userId: string, data: { emailVerified: true }): Promise<unknown>;
   };
-  logger: ErrorLogger;
 };
 
 // Runs as Better Auth's `emailAndPassword.onPasswordReset`, with the request
@@ -112,24 +111,24 @@ export async function afterPasswordReset(
   { user }: { user: { id: string; emailVerified: boolean } },
   request: Request | undefined,
 ) {
-  const { internalAdapter, logger } = await context;
+  const { internalAdapter } = await context;
   try {
     await internalAdapter.deleteUserSessions(user.id);
   } catch (error) {
     // The transaction's own revocation stands: only a session that a sign-in
     // wrote in the window above would stay.
-    logger.error(
-      `Password reset failed revoking the sessions again: ${loggable(error)}`,
-    );
+    logger.error("password-reset-sessions-revoke-failed", {
+      error: loggable(error),
+    });
   }
   try {
     await clearFailedSignIns(user.id);
   } catch (error) {
     // The failures in a row stay as they were, and so does a lock: it ends on
     // its own, and the new password signs in once it has.
-    logger.error(
-      `Password reset failed counting the failed sign-ins from zero: ${loggable(error)}`,
-    );
+    logger.error("password-reset-failed-sign-ins-clear-failed", {
+      error: loggable(error),
+    });
   }
   if (!user.emailVerified) {
     try {
@@ -137,9 +136,9 @@ export async function afterPasswordReset(
     } catch (error) {
       // Only the failure's name and code reach the log: the failed query's
       // values could hold the e-mail (RNF-OBS-01).
-      logger.error(
-        `Password reset failed marking the e-mail verified: ${loggable(error)}`,
-      );
+      logger.error("password-reset-email-verify-failed", {
+        error: loggable(error),
+      });
     }
   }
   try {
@@ -152,8 +151,6 @@ export async function afterPasswordReset(
   } catch (error) {
     // The failed query's values hold the full IP and the user agent
     // (RNF-SEG-15).
-    logger.error(
-      `Password reset failed recording its security event: ${loggable(error)}`,
-    );
+    logger.error("password-reset-record-failed", { error: loggable(error) });
   }
 }

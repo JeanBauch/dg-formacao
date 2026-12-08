@@ -19,6 +19,7 @@ import {
 import { staffInvite } from "@/domain/auth";
 import { testBaseUrl } from "@/test/base-url";
 import { printedDuring } from "@/test/console";
+import { logged, logRecordsIn } from "@/test/log";
 import { connect, testDatabase } from "@/test/db/test-database";
 import {
   closedGate,
@@ -419,7 +420,9 @@ describe("a definition whose acceptance fails to be recorded", () => {
     );
 
     expect(failed.status).toBe(500);
-    expect(printed).toMatch(/An auth request failed: \w+ \(42501\)/);
+    expect(logRecordsIn(printed)).toContainEqual(
+      logged("auth-request-failed", { error: /^\w+ \(42501\)$/ }),
+    );
     expect(printed).not.toContain(token);
     expect(printed).not.toContain(person.email);
     expect(await consentsOf(person.userId)).toEqual([]);
@@ -636,7 +639,9 @@ describe("what a reset's link asks of the person who opens it", () => {
       expect(thrown).toBeInstanceOf(Error);
       expect((thrown as Error).cause).toBeUndefined();
       expect(inspect(thrown, { depth: null })).not.toContain(token);
-      expect(printed).toMatch(/Reading the reset link failed: \w+ \(42501\)/);
+      expect(logRecordsIn(printed)).toContainEqual(
+        logged("reset-link-read-failed", { error: /^\w+ \(42501\)$/ }),
+      );
       expect(printed).not.toContain(token);
     });
   });

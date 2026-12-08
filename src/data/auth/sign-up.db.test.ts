@@ -11,6 +11,7 @@ import {
 } from "vitest";
 import { auth } from "@/data/auth";
 import { printedDuring } from "@/test/console";
+import { logged, logRecordsIn } from "@/test/log";
 import { columnTypes } from "@/test/db/column-types";
 import { statementsSentDuring } from "@/test/db/statements";
 import { connect, testDatabase } from "@/test/db/test-database";
@@ -353,7 +354,9 @@ describe("a sign-up whose login identity write fails", () => {
     } = await statementsSentDuring(() => signUpLogged(form));
 
     expect(response.ok).toBe(false);
-    expect(log).toMatch(/An auth request failed: \w+ \(42501\)/);
+    expect(logRecordsIn(log)).toContainEqual(
+      logged("auth-request-failed", { error: /^\w+ \(42501\)$/ }),
+    );
     const hash = await hashOf(form.password, values);
     expect(hash).toBeDefined();
     expect(log).not.toContain(form.email);
@@ -383,7 +386,9 @@ describe("a sign-up whose user write fails", () => {
     } = await statementsSentDuring(() => signUpLogged(form));
 
     expect(response.ok).toBe(false);
-    expect(log).toMatch(/Failed to create user: \w+ \(42501\)/);
+    expect(logRecordsIn(log)).toContainEqual(
+      logged("better-auth-log", { error: /^\w+ \(42501\)$/ }),
+    );
     // The failed write sent both, so the log could have carried them.
     expect(values).toEqual(expect.arrayContaining([form.email, form.name]));
     expect(log).not.toContain(form.email);
@@ -614,8 +619,8 @@ describe("the after-hook of user creation", () => {
         expect(response.headers.getSetCookie()).toEqual([]);
         expect(await storedRows()).toEqual(before);
         // The log records the failure without personal data (RNF-OBS-01).
-        expect(log).toMatch(
-          /recording the holder's profile and consents: \w+ \(P0001\)/,
+        expect(logRecordsIn(log)).toContainEqual(
+          logged("sign-up-profile-write-failed", { error: /^\w+ \(P0001\)$/ }),
         );
         expect(log).not.toContain(form.email);
         expect(log).not.toContain(form.name);
@@ -631,10 +636,12 @@ describe("the after-hook of user creation", () => {
         expect(response.status).toBe(500);
         expect(await response.json()).toMatchObject({ code: "SIGN_UP_FAILED" });
         expect(response.headers.getSetCookie()).toEqual([]);
-        expect(log).toMatch(
-          /recording the holder's profile and consents: \w+ \(P0001\)/,
+        expect(logRecordsIn(log)).toContainEqual(
+          logged("sign-up-profile-write-failed", { error: /^\w+ \(P0001\)$/ }),
         );
-        expect(log).toMatch(/deleting the new user failed too: \w+ \(P0001\)/);
+        expect(logRecordsIn(log)).toContainEqual(
+          logged("sign-up-user-delete-failed", { error: /^\w+ \(P0001\)$/ }),
+        );
         expect(log).not.toContain(form.email);
         expect(log).not.toContain(form.name);
       } finally {

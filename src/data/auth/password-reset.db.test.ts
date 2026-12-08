@@ -11,6 +11,7 @@ import {
 import { auth } from "@/data/auth";
 import { testBaseUrl } from "@/test/base-url";
 import { printedDuring } from "@/test/console";
+import { logged, logRecordsIn } from "@/test/log";
 import { cookiesOf } from "@/test/cookies";
 import { connect, testDatabase } from "@/test/db/test-database";
 import { closedGate, type Gate, removeGate } from "@/test/db/write-gate";
@@ -276,8 +277,10 @@ describe("a password reset by the e-mail's link (A3.6)", () => {
         );
 
         expect(response.status).toBe(200);
-        expect(printed).toMatch(
-          /Password reset failed marking the e-mail verified: \w+ \(42501\)/,
+        expect(logRecordsIn(printed)).toContainEqual(
+          logged("password-reset-email-verify-failed", {
+            error: /^\w+ \(42501\)$/,
+          }),
         );
         expect(printed).not.toContain(account.email);
         expect(printed).not.toContain(account.email.split("@")[0]);
@@ -428,8 +431,10 @@ describe("a password reset whose revocation after its commit fails", () => {
     const { result: response, printed } = await resetting;
 
     expect(response.status).toBe(200);
-    expect(printed).toMatch(
-      /Password reset failed revoking the sessions again: \w+ \(42501\)/,
+    expect(logRecordsIn(printed)).toContainEqual(
+      logged("password-reset-sessions-revoke-failed", {
+        error: /^\w+ \(42501\)$/,
+      }),
     );
     expect(printed).not.toContain(account.email);
     expect(printed).not.toContain(account.email.split("@")[0]);
@@ -458,7 +463,9 @@ describe("the e-mail's link of a password reset whose database read fails", () =
     );
 
     expect(response.status).toBe(500);
-    expect(printed).toMatch(/An auth request failed: \w+ \(42501\)/);
+    expect(logRecordsIn(printed)).toContainEqual(
+      logged("auth-request-failed", { error: /^\w+ \(42501\)$/ }),
+    );
     expect(token).toHaveLength(24);
     expect(printed).not.toContain(token);
   });
@@ -652,8 +659,10 @@ describe("a password reset whose security log write fails", () => {
 
     expect(unknownAnswer.status).toBe(200);
     expect(await answerOf(response)).toEqual(unknownAnswer);
-    expect(printed).toMatch(
-      /Password reset request failed recording its security event: \w+ \(42501\)/,
+    expect(logRecordsIn(printed)).toContainEqual(
+      logged("password-reset-request-record-failed", {
+        error: /^\w+ \(42501\)$/,
+      }),
     );
     expectNoRequesterNorEmail(printed, { ip, email: account.email });
     await fakeMailer.settled();
@@ -673,8 +682,8 @@ describe("a password reset whose security log write fails", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(printed).toMatch(
-      /Password reset failed recording its security event: \w+ \(42501\)/,
+    expect(logRecordsIn(printed)).toContainEqual(
+      logged("password-reset-record-failed", { error: /^\w+ \(42501\)$/ }),
     );
     expectNoRequesterNorEmail(printed, { ip, email: account.email });
     expect(await emailVerified(account.userId)).toBe(true);

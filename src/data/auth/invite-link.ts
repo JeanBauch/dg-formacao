@@ -1,8 +1,8 @@
 import "server-only";
+import { loggable, logger } from "@/infra/telemetry/logger";
 import { passwordResetPagePath } from "@/domain/auth";
 import { auth } from "./auth";
 import { asInviteSend } from "./emails";
-import { loggable } from "./loggable";
 
 // The send of an invite, a step apart from its write and after its commit
 // (A4.2): Better Auth itself makes the link that sets the password, a
@@ -21,8 +21,6 @@ export async function sendInviteLink(email: string) {
       }),
     );
   } catch (error) {
-    (await auth.$context).logger.error(
-      `Sending the staff invite's link failed: ${loggable(error)}`,
-    );
+    logger.error("staff-invite-link-send-failed", { error: loggable(error) });
   }
 }
