@@ -90,9 +90,18 @@ const envSchema = z
     // of the deployment itself and of its Git branch. A preview's own
     // addresses are the only hosts its auth links may take from a request
     // (B7.7). Empty counts as absent.
-    VERCEL_ENV: z.string().optional(),
-    VERCEL_URL: z.string().optional(),
-    VERCEL_BRANCH_URL: z.string().optional(),
+    VERCEL_ENV: z
+      .string()
+      .optional()
+      .transform((value) => value || undefined),
+    VERCEL_URL: z
+      .string()
+      .optional()
+      .transform((value) => value || undefined),
+    VERCEL_BRANCH_URL: z
+      .string()
+      .optional()
+      .transform((value) => value || undefined),
   })
   .check((ctx) => {
     const env = ctx.value;

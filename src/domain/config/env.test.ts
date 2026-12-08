@@ -550,6 +550,31 @@ describe("the daily budget of lock warnings (NF-B3)", () => {
   });
 });
 
+describe("the Vercel deployment's kind and addresses (B7.7)", () => {
+  const vercelSource = {
+    ...stagingEnv,
+    VERCEL: "1",
+    VERCEL_ENV: "preview",
+    VERCEL_URL: "dg-formacao-a1b2c3d4e-equipe.vercel.app",
+    VERCEL_BRANCH_URL: "dg-formacao-git-feat-x-equipe.vercel.app",
+  };
+
+  test("are read as Vercel defines them", () => {
+    expect(parseEnv(vercelSource)).toMatchObject({
+      VERCEL_ENV: "preview",
+      VERCEL_URL: "dg-formacao-a1b2c3d4e-equipe.vercel.app",
+      VERCEL_BRANCH_URL: "dg-formacao-git-feat-x-equipe.vercel.app",
+    });
+  });
+
+  test.each(["VERCEL_ENV", "VERCEL_URL", "VERCEL_BRANCH_URL"] as const)(
+    "%s empty counts as absent",
+    (name) => {
+      expect(parseEnv({ ...vercelSource, [name]: "" })[name]).toBeUndefined();
+    },
+  );
+});
+
 function messageOf(source: Record<string, string | undefined>) {
   try {
     parseEnv(source);

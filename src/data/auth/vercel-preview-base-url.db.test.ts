@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
-import { auth } from "@/data/auth";
+import { auth, recordStaffInvite, sendInviteLink } from "@/data/auth";
+import { staffInvite } from "@/domain/auth";
 import { connect, testDatabase } from "@/test/db/test-database";
 import { nextTestIp } from "@/test/ip";
 import { fakeMailer, linkOf } from "@/test/mailer";
 import { signUp } from "@/test/sign-up";
+import { staffUser } from "@/test/staff";
 
 // The configuration of a Vercel preview of the staging, with fictitious
 // addresses: the one the project's configuration gives Better Auth (B1.9),
@@ -28,11 +30,11 @@ const preview = vi.hoisted(() => {
 // Seam 1: the Better Auth HTTP handler, in the process, over the test database,
 // with the e-mail going through the in-process adapter. The code under test
 // connects as the application role; this file cleans up as the migrations
-// role, which owns the tables.
+// role, which owns the tables and may delete audit rows.
 const owner = connect(testDatabase.migrationsUrl);
 
 beforeAll(async () => {
-  await owner`truncate app."user", app.verification, app.rate_limit, app.security_events cascade`;
+  await owner`truncate app."user", app.verification, app.rate_limit, app.security_events, app.audit_log cascade`;
 });
 
 afterAll(async () => {
@@ -102,6 +104,56 @@ describe("the base URL of a Vercel preview's links (B7.7)", () => {
       });
 
       expect(link.origin).toBe(`https://${own}`);
+    },
+  );
+
+  // The invite's link is asked for by the server, outside any request: it has
+  // no address reached to take.
+  test("the invite's link, sent by the server, points to the project's configured address", async () => {
+    const admin = await staffUser("admin");
+    const email = `convidada-${randomUUID()}@example.com`;
+    const invite = staffInvite({
+      name: "Ana Fictícia",
+      email,
+      roles: ["instructor"],
+    });
+    if (invite === null) throw new Error("The fictitious invite is invalid");
+    const written = await recordStaffInvite(invite, admin.userId);
+    if (written.status !== "written") throw new Error("The invite was refused");
+
+    await sendInviteLink(email);
+    await fakeMailer.settled();
+
+    const [message] = fakeMailer.sent.filter(({ to }) => to === email);
+    expect(new URL(linkOf(message)).origin).toBe(preview.configured);
+  });
+});
+
+describe("a browser on a Vercel preview's own address", () => {
+  // Better Auth checks the origin a browser sends with a sign-in against the
+  // app's own. On a preview, the deployment's own addresses are the app's. The
+  // browser still holds the cookies of the holder's sign-up.
+  test.each([preview.branchHost, preview.deploymentHost])(
+    "signs in at %s, the origin it sends being the address reached",
+    async (own) => {
+      const email = `titular-${randomUUID()}@example.com`;
+      const { cookie } = await signUp(email, "senha-de-teste-1");
+
+      const response = await auth.handler(
+        new Request(`https://${own}/api/auth/sign-in/email`, {
+          method: "POST",
+          headers: {
+            host: own,
+            origin: `https://${own}`,
+            cookie,
+            "content-type": "application/json",
+            "x-forwarded-for": nextTestIp(),
+          },
+          body: JSON.stringify({ email, password: "senha-de-teste-1" }),
+        }),
+      );
+
+      expect(response.status).toBe(200);
     },
   );
 });
