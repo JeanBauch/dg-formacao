@@ -1,7 +1,16 @@
 // @vitest-environment node
 import { context, trace, TraceFlags } from "@opentelemetry/api";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  test,
+  vi,
+} from "vitest";
+import type { LogFields } from "./logger";
 
 // Seam 3 (B4.2): the application's logger, read from what it prints to the
 // console. Its configuration is the local one, stubbed before it loads.
@@ -155,6 +164,30 @@ describe("the closed list of keys (B4.2, NF-B4)", () => {
     for (const record of [...records("error"), ...records("warn")]) {
       expect(logKeys).toEqual(expect.arrayContaining(Object.keys(record)));
     }
+  });
+
+  // The list is the one source of the keys: one that joins it reaches the
+  // record, without a second list to keep in step.
+  test("every key of the list a record may add reaches the record", async () => {
+    const { records } = spyOnConsole();
+    const { logger, logKeys } = await loadLogger();
+    const everyRecordsKeys = ["level", "event", "trace_id", "release", "env"];
+    const addedKeys = logKeys.filter((key) => !everyRecordsKeys.includes(key));
+    const fields = Object.fromEntries(
+      addedKeys.map((key) => [key, `value-of-${key}`]),
+    ) as LogFields;
+
+    logger.info("every-field", fields);
+
+    expect(addedKeys).toEqual(["error", "email_kind", "day"]);
+    expect(records("log")).toEqual([
+      expect.objectContaining(
+        Object.fromEntries(addedKeys.map((key) => [key, `value-of-${key}`])),
+      ),
+    ]);
+    expectTypeOf<keyof LogFields>().toEqualTypeOf<
+      "error" | "email_kind" | "day"
+    >();
   });
 
   test("a key off the list is refused by the type and dropped at run time", async () => {

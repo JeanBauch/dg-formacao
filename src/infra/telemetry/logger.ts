@@ -1,3 +1,4 @@
+import "server-only";
 import {
   type Attributes,
   isSpanContextValid,
@@ -12,19 +13,30 @@ import { env } from "@/env";
 // and, once the export has started (`startTelemetryExport`), a log record sent
 // by OTLP. A record holds only the keys of a closed list, so no personal data
 // reaches it (RNF-OBS-01, RNF-SEG-15) and the provider's dataset stays far
-// from its 256 fields [F29]. A new key joins the list here, up to 50 (NF-B4).
-export const logKeys = [
-  // In every record.
+// from its 256 fields [F29].
+
+// The keys of every record, which the logger fills itself.
+const everyRecordsKeys = [
   "level",
   "event",
   "trace_id",
   "release",
   "env",
-  // What a record may add.
+] as const;
+
+// The keys a record may add, the one place a new key joins the list, up to 50
+// keys in all (NF-B4). Its value is a text, unless `NarrowerValues` says
+// otherwise.
+const addedKeys = [
+  // What `loggable()` made of the failure.
   "error",
+  // The kind of e-mail a send was of, such as "verification".
   "email_kind",
+  // A UTC day, as 2026-12-08.
   "day",
 ] as const;
+
+export const logKeys = [...everyRecordsKeys, ...addedKeys] as const;
 
 export type LogKey = (typeof logKeys)[number];
 
@@ -36,15 +48,17 @@ declare const loggableBrand: unique symbol;
 // only text `loggable()` makes of it.
 export type LoggableError = string & { readonly [loggableBrand]: true };
 
+// The added keys whose value is narrower than a text.
+type NarrowerValues = { error: LoggableError };
+
+type AddedKey = (typeof addedKeys)[number];
+
 // The fields a record may add to those of every record. A key off this type
 // is refused by the compiler, and dropped at run time.
 export type LogFields = {
-  // What `loggable()` made of the failure.
-  error?: LoggableError;
-  // The kind of e-mail a send was of, such as "verification".
-  email_kind?: string;
-  // A UTC day, as 2026-12-08.
-  day?: string;
+  [Key in AddedKey]?: Key extends keyof NarrowerValues
+    ? NarrowerValues[Key]
+    : string;
 };
 
 // The database's error code of a failure: that of its innermost cause with
@@ -76,7 +90,8 @@ export function loggable(error: unknown) {
   ) as LoggableError;
 }
 
-const addedKeys = new Set<string>(["error", "email_kind", "day"]);
+const isAddedKey = (key: string): key is AddedKey =>
+  (addedKeys as readonly string[]).includes(key);
 
 const severity: Record<LogLevel, SeverityNumber> = {
   debug: SeverityNumber.DEBUG,
@@ -104,7 +119,7 @@ function write(level: LogLevel, event: string, fields: LogFields = {}) {
     env: env.APP_ENV,
   };
   for (const [key, value] of Object.entries(fields)) {
-    if (addedKeys.has(key) && typeof value === "string") record[key] = value;
+    if (isAddedKey(key) && typeof value === "string") record[key] = value;
   }
 
   const line = JSON.stringify(record);
