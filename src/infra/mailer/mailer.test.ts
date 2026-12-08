@@ -82,6 +82,7 @@ const hostedWithResend = {
   BETTER_AUTH_URL: "https://dg-formacao.test",
   BETTER_AUTH_SECRET: "fake-better-auth-secret-of-32-characters",
   VERCEL: "",
+  VERCEL_GIT_COMMIT_SHA: "fedcba9876543210fedcba9876543210fedcba98",
 };
 
 // The adapter the configuration chooses, seen by where a message goes. Resend's

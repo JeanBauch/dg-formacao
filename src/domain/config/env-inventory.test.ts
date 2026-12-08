@@ -97,6 +97,10 @@ describe("the environment inventory (A1.7)", () => {
       VERCEL_ENV: (value) => value === "",
       VERCEL_URL: (value) => value === "",
       VERCEL_BRANCH_URL: (value) => value === "",
+      VERCEL_GIT_COMMIT_SHA: (value) => value === "",
+      OTEL_EXPORTER_OTLP_ENDPOINT: (value) => value === "",
+      OTEL_EXPORTER_OTLP_LOGS_HEADERS: (value) => value === "",
+      OTEL_EXPORTER_OTLP_TRACES_HEADERS: (value) => value === "",
       DATABASE_URL: isLocal,
       BETTER_AUTH_URL: (value) =>
         value === "" || new URL(value).hostname === "localhost",

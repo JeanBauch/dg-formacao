@@ -52,3 +52,8 @@ delete process.env.DATABASE_CA_CERT;
 delete process.env.VERCEL_ENV;
 delete process.env.VERCEL_URL;
 delete process.env.VERCEL_BRANCH_URL;
+// Nor do they name a release or export logs and traces.
+delete process.env.VERCEL_GIT_COMMIT_SHA;
+delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+delete process.env.OTEL_EXPORTER_OTLP_LOGS_HEADERS;
+delete process.env.OTEL_EXPORTER_OTLP_TRACES_HEADERS;
