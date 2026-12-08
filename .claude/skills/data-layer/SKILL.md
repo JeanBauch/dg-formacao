@@ -50,7 +50,17 @@ The decisions behind these rules are in ADR-007 and ADR-009 (`docs/adr/`), and t
 
 ## Failures that carry values
 
-A read or a write whose values hold a secret or personal data, and whose error can reach Next.js's log, catches the failure and logs only its name and code (`loggable`, in `src/data/auth/loggable.ts`). It then throws a new error with no cause: the failed query's error holds its values, and Next.js prints a thrown error with its causes (RNF-OBS-01). Three cases so far: the session gate's read (`src/data/auth/session.ts`), the invite's write (`runInviteWrite`, `src/data/auth/staff-invite.ts`) and the read by a password reset link's token (`resetLinkRequirements`, `src/data/auth/reset-link.ts`, skill `auth-identity`). Tests: `session.db.test.ts` and `password-definition.db.test.ts` check that the thrown error has no `cause` and that neither it nor the log carries the value; the invite's write (`invite-staff.db.test.ts`, "an invite whose write fails in the database (A4.5)") checks that neither the error nor the log carries the e-mail or the name, and no test of it reads `cause`.
+A read or a write whose values hold a secret or personal data, and whose error can reach Next.js's log, catches the failure and logs only its name and code (`loggable`, in the app's logger, see Logs below). It then throws a new error with no cause: the failed query's error holds its values, and Next.js prints a thrown error with its causes (RNF-OBS-01). Three cases so far: the session gate's read (`src/data/auth/session.ts`), the invite's write (`runInviteWrite`, `src/data/auth/staff-invite.ts`) and the read by a password reset link's token (`resetLinkRequirements`, `src/data/auth/reset-link.ts`, skill `auth-identity`). Tests: `session.db.test.ts` and `password-definition.db.test.ts` check that the thrown error has no `cause` and that neither it nor the log carries the value; the invite's write (`invite-staff.db.test.ts`, "an invite whose write fails in the database (A4.5)") checks that neither the error nor the log carries the e-mail or the name, and no test of it reads `cause`.
+
+## Logs
+
+- **Every log record goes through the app's logger** (`logger`, in the telemetry's infrastructure), never straight to the console or through a library's own logger: each record is one line of JSON and, with the export on, an OTLP log record (B4.2).
+- **A record names its event in kebab-case**, such as `email-send-failed`. A convention: no test checks the spelling, and every event in `src` today follows it.
+- **A record holds only the keys of the closed list** (`logKeys`): the five the logger fills itself (`level`, `event`, `trace_id`, `release`, `env`) and the ones a record may add. A key off the list is refused by the type and dropped at run time, so no personal data reaches the log (RNF-OBS-01, RNF-SEG-15).
+- **A new field joins the list, and the seam 3 test of the logger** ("the closed list of keys (B4.2, NF-B4)"), with the list at 50 keys at most: the provider's dataset takes up to 256 fields.
+- **The `error` key takes only what `loggable` makes of a failure.** `loggable` is the one function that produces its type: the failure's name and the database's error code, never its message, which for a failed query carries the values it sent.
+
+Tests: `src/infra/telemetry/logger.test.ts`, "the closed list of keys (B4.2, NF-B4)" > "has at most 50 keys, and every record's keys are in it", "every key of the list a record may add reaches the record", "a key off the list is refused by the type and dropped at run time" and "the error key takes only what loggable() made of a failure".
 
 ## Schema changes
 

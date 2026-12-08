@@ -256,6 +256,11 @@ Número máximo de linhas novas que o registro de segurança ganha num dia UTC, 
 _No código_: `SECURITY_EVENTS_DAILY_CAP`.
 _Evitar_: limite, cota
 
+**Orçamento diário de avisos**:
+Número máximo de avisos de bloqueio de login enviados por e-mail num dia UTC, por ambiente, configurável de 1 a 100, com padrão 30 em produção e 10 nos outros ambientes. Acima dele o aviso não sai, nem fica para depois, e a primeira recusa do dia avisa a equipe.
+_No código_: `SIGN_IN_LOCK_WARNINGS_DAILY_BUDGET`.
+_Evitar_: limite, cota
+
 **Linha de transbordo**:
 Linha do registro de segurança que só conta os eventos que criariam uma linha nova acima do teto diário: uma por evento e hora, sem IP, user agent nem detalhes. A falha de login e o pedido de redefinição contra conta de equipe têm a sua, com a conta.
 _No código_: `overflowRow`, com a chave começando por `overflow:`.

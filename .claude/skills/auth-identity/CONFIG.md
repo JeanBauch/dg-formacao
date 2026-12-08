@@ -3,8 +3,20 @@
 Read before changing `src/data/auth/auth.ts` or any Better Auth option. This file keeps the option excerpt, the tests that cover each option and the reasons that belong to no topic of their own. The topics have files of their own: [PASSWORD-RESET.md](PASSWORD-RESET.md), [SIGN-IN.md](SIGN-IN.md), [EMAIL-LINKS.md](EMAIL-LINKS.md), [HTTP-HANDLER.md](HTTP-HANDLER.md) and [PRIVATE-AREA.md](PRIVATE-AREA.md). Each option carries the reason a doc example will not give you. The excerpts follow the code of `src/data/auth/`, with its comments shortened. Test files are in that folder unless a path says otherwise. In an excerpt, what is not in the code yet appears only as a comment that names the ticket bringing it; a reason may already describe such a piece. The `mailer` interface and the server's adapters live in `src/infra/mailer`.
 
 ```ts
+// Only in a Vercel preview with its own addresses and a configured one (see Reasons)
+function vercelPreviewBaseUrl() {
+  if (env.VERCEL_ENV !== "preview") return undefined;
+  const allowedHosts = [env.VERCEL_BRANCH_URL, env.VERCEL_URL].filter(
+    (host) => host !== undefined,
+  );
+  const fallback = env.BETTER_AUTH_URL;
+  if (allowedHosts.length === 0 || !fallback) return undefined;
+  return { allowedHosts, fallback, protocol: "https" as const };
+}
+
 const betterAuthInstance = betterAuth({
   basePath: authBasePath, // "/api/auth" (see HTTP-HANDLER.md, Errors and logs)
+  baseURL: vercelPreviewBaseUrl(), // B7.7 (see Reasons)
   database: drizzleAdapter(db, {
     provider: "pg",
     schema,
@@ -81,6 +93,7 @@ export const auth = { ...betterAuthInstance, handler, fetch: handler };
 
 Covered by:
 
+- `baseURL`: `vercel-preview-base-url.db.test.ts`, "the base URL of a Vercel preview's links (B7.7)" and "a browser on a Vercel preview's own address"; a preview where it stays unset, `vercel-preview-without-own-addresses.db.test.ts`, "a Vercel preview with no own address answers, and the reset's link points to the project's configured address", and `vercel-preview-without-configured-address.db.test.ts`, "a Vercel preview with no configured address answers a reset asked at another host, its link pointing to the origin reached".
 - `database`: `sign-up.db.test.ts`, "Better Auth's tables in the app schema (A2.5)"; `transaction`: "the after-hook of user creation".
 - `minPasswordLength`: `sign-up.db.test.ts`, "the password of a sign-up (A2.4)"; the shared value, `src/domain/auth/password-strength.test.ts`, "the strength of a password (A2.4)".
 - `session`: `sign-in.db.test.ts`, "a sign-in with the right e-mail and password (A2.7)".
@@ -96,7 +109,13 @@ Covered by:
 
 - **Only the R0 routes answer; everything else is in `disabledPaths`.** On: sign-up, sign-in, sign-out and `/get-session`; the password-reset request and completion (including the e-mail link); sending and confirming the e-mail verification. Everything else, the admin plugin's endpoints and the account's own (update user, change password or e-mail, revoke sessions) included, answers 404. A test walks the endpoints the installed version exposes, so a new endpoint after an upgrade breaks it and forces a decision. `disabledPaths` is checked only by the HTTP router, so the plugin's permission check still works when the server calls it (confirmed in 1.7.15, STAFF.md). Test: `admin-permissions.db.test.ts`, "the admin plugin's permission check, with its HTTP route disabled (A4.18, U11)".
 - **`SIGNUP_ENABLED=false` also disables sign-up.** `/sign-up/email` joins `disabledPaths`; sign-in, reset, invite and bootstrap keep working. For the bootstrap and the invite with the sign-up closed (A2.20): `sign-up-closed.db.test.ts`, "the bootstrap still makes the first admin, who sets the password by the e-mail's link, signs in and invites".
-- **The base URL stays out of the config: Better Auth reads `BETTER_AUTH_URL` itself.** The variable is part of the validated configuration (`src/domain/config/env.ts`): required and in https in staging and production; in every environment, the app's origin alone, because Better Auth leaves its base path out of an address that has a path of its own; optional in local and CI. With no `baseURL` option, the HTTP route takes the origin from each request when the variable is missing (1.7.15, `better-auth/dist/auth/base.mjs`). A link the server asks for outside a request, such as the invite's, has only the origin the variable gives. Test: `src/domain/config/env.test.ts`, "the base URL of Better Auth (A2.7)".
+- **Outside a Vercel preview, the base URL stays out of the config: Better Auth reads `BETTER_AUTH_URL` itself.** The variable is part of the validated configuration (`src/domain/config/env.ts`): required and in https in staging and production; in every environment, the app's origin alone, because Better Auth leaves its base path out of an address that has a path of its own; optional in local and CI. With no `baseURL` option, the HTTP route takes the origin from each request when the variable is missing (1.7.15, `better-auth/dist/auth/base.mjs`). A link the server asks for outside a request, such as the invite's, has only the origin the variable gives. Test: `src/domain/config/env.test.ts`, "the base URL of Better Auth (A2.7)".
+- **In a Vercel preview, the base URL is dynamic (B7.7).** A preview answers at two addresses Vercel gives the deployment, the branch's and the deployment's own, and neither is `BETTER_AUTH_URL`. Only in a preview deploy (`VERCEL_ENV` is `preview`), `vercelPreviewBaseUrl` gives Better Auth the list `allowedHosts` with those two addresses, by their exact names and with no wildcard (a wildcard such as `*.vercel.app` would let in another project's address), `BETTER_AUTH_URL` as the fallback and the https protocol.
+  - A request that reaches one of those addresses gets links to it; any other host gets links to `BETTER_AUTH_URL`, and so does a link the server asks for outside a request, such as the invite's.
+  - The trust in the headers a proxy forwards stays off (Better Auth's advanced option for it is left unset), so the forwarded host (`x-forwarded-host`) is never read: forged, it changes no link.
+  - A preview with no own address (a build on the developer's machine with Vercel's configuration) or with no `BETTER_AUTH_URL` (local or ci only) leaves `baseURL` unset, as anywhere else. Better Auth refuses to start with a dynamic base URL that allows no host, and with no fallback it would fail every request at another host and the server's links.
+
+  Tests: the `baseURL` line above.
 - **`minPasswordLength` reads `holderPasswordMinLength`** (`src/domain/auth`), the value below which the sign-up form's strength indicator says "muito curta". The form and the server then name one limit. Tests: the `minPasswordLength` line above.
 - **`disableOriginCheck: false` keeps the origin check on in every environment.** Better Auth checks the request's origin and every return address it is sent, but by default skips both when the process runs as a test. Without the option, the database tests would never see a sign-in refused for returning to another domain (A2.9a), as they would never meet the rate limit without `enabled: true`. Test: `sign-in.db.test.ts`, "a sign-in with a return address (A2.9a)".
 - **A hook recognizes a refusal with `isAPIError`** (exported by `better-auth/api`). A body that fails validation is refused with the router's own `ValidationError`, which `instanceof APIError` does not recognize. Test: `password-reset.db.test.ts`, "gains nothing for a request the reset refuses", which sends an invalid e-mail.
