@@ -14,6 +14,7 @@ import { testBaseUrl } from "@/test/base-url";
 import { connect, testDatabase } from "@/test/db/test-database";
 import { closedGate, type Gate, removeGate } from "@/test/db/write-gate";
 import { nextTestIp } from "@/test/ip";
+import { fakeMailer } from "@/test/mailer";
 import { signUp } from "@/test/sign-up";
 import { staffUser } from "@/test/staff";
 
@@ -26,7 +27,9 @@ import { staffUser } from "@/test/staff";
 const owner = connect(testDatabase.migrationsUrl);
 
 beforeAll(async () => {
-  await owner`truncate app."user", app.verification, app.rate_limit, app.security_events cascade`;
+  // The lockout's test locks a sign-in, and its warning takes from the day's
+  // budget of lock warnings.
+  await owner`truncate app."user", app.verification, app.rate_limit, app.security_events, app.daily_counts cascade`;
 });
 
 afterAll(async () => {
@@ -214,5 +217,8 @@ describe("a staff sign-in refused for a password of fewer than 12 characters, an
     expect((await signIn(email, "outra-senha-errada")).status).toBe(401);
 
     expect((await signIn(email, password)).status).toBe(401);
+    // The 5th failure's lock warning takes from the day's budget after the
+    // answer: it ends here, not after the test, when nothing cleans it up.
+    await fakeMailer.settled();
   });
 });

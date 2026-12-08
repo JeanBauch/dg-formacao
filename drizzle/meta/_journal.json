@@ -57,6 +57,13 @@
       "when": 1795887857531,
       "tag": "0007_create-sign-in-failures",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796683588409,
+      "tag": "0008_create-daily-counts",
+      "breakpoints": true
     }
   ]
 }

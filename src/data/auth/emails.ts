@@ -7,8 +7,9 @@ import {
   sendVerificationEmailFn,
 } from "better-auth/api";
 import { forgotPasswordPagePath } from "@/domain/auth";
-import { type Email, mailer } from "@/infra/mailer";
+import { type Email, mailer, type SendOptions } from "@/infra/mailer";
 import { loggable, printLog } from "./loggable";
+import { takeFromLockWarningsBudget } from "./sign-in-lockout";
 
 // How long each link lasts: the seconds Better Auth gives its token, and the
 // words the message says them in, kept together so a message never names a
@@ -30,10 +31,10 @@ type LinkEmailData = { user: { email: string }; url: string };
 type EmailKind =
   "verification" | "password reset" | "invite" | "sign-in lock warning";
 
-function startSending(kind: EmailKind, email: Email) {
+function startSending(kind: EmailKind, email: Email, options?: SendOptions) {
   void (async () => {
     try {
-      await mailer.send(email);
+      await mailer.send(email, options);
     } catch (error) {
       printSendFailure(kind, error);
     }
@@ -121,8 +122,11 @@ function inBrasilia(at: Date) {
 // what its holder acts on: that wrong passwords in a row locked the sign-in,
 // when, in Brasília's time and saying so, and the way to a new password. No
 // IP, place, count of attempts or name (A3.10). The link is the app's base URL
-// with the page's path. Like any send, it never throws: a warning that cannot
-// even be written, as with no base URL, fails as a send that fails does, to
+// with the page's path. It goes only within the daily budget of lock warnings
+// of the 5th failure's UTC day, taken in the same task as the delivery, once
+// the response has gone, so the 5th failure answers as fast as any other
+// (NF-B3, A3.7). Like any send, it never throws: a warning that cannot even be
+// written, as with no base URL, or whose budget or delivery fails, fails to
 // the log without its recipient, and is not tried again (A3.9).
 export function sendSignInLockWarning({
   to,
@@ -146,7 +150,9 @@ export function sendSignInLockWarning({
     printSendFailure("sign-in lock warning", error);
     return;
   }
-  startSending("sign-in lock warning", email);
+  startSending("sign-in lock warning", email, {
+    onlyIf: () => takeFromLockWarningsBudget(failedAt),
+  });
 }
 
 // Better Auth's `emailAndPassword.sendResetPassword`, with the same content

@@ -10,8 +10,9 @@ import {
   securityEventRow,
 } from "@/domain/audit";
 import { isStaff, rolesOf } from "@/domain/auth";
+import { utcDay } from "@/domain/time";
 import { env } from "@/env";
-import { consoleTelemetry, type Telemetry } from "@/infra/telemetry";
+import { telemetry } from "@/infra/telemetry";
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -35,11 +36,6 @@ async function addToRow(
         lastAt: sql`greatest(${securityEvents.lastAt}, excluded.last_at)`,
       },
     });
-}
-
-// The UTC day of an instant, as in 2026-11-24.
-function utcDay(at: Date) {
-  return at.toISOString().slice(0, 10);
 }
 
 // The rows created in the UTC day of this instant, and how many of them are
@@ -140,10 +136,7 @@ async function addToFirstOverflow(
 // first one of the day warns the team through the telemetry, once the day
 // (A5.14). Once the day has an overflow row, the occurrences write it with no
 // lock.
-export async function recordSecurityEvent(
-  occurrence: SecurityEvent,
-  telemetry: Telemetry = consoleTelemetry,
-) {
+export async function recordSecurityEvent(occurrence: SecurityEvent) {
   const at = new Date();
   const row = securityEventRow(occurrence, at);
   const overflow = await overflowFor(occurrence, row, at);

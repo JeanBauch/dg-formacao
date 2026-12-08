@@ -39,6 +39,13 @@ afterAll(async () => {
 // through Date.
 const instant = new Date("2026-11-24T13:05:30.000Z");
 
+// Every test starts at the same instant, so each starts with the day's budget
+// of lock warnings whole (NF-B3); the budget's own tests are in
+// sign-in-lock-warning-budget.db.test.ts.
+beforeEach(async () => {
+  await owner`truncate app.daily_counts`;
+});
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(instant);
