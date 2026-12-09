@@ -11,7 +11,7 @@ Os planos gratuitos têm teto, e a plataforma pode crescer. Há três tipos de m
 ## Decisão
 
 1. **Provedores atrás de interfaces** em `src/infra/<capacidade>/`: `storage`, `mailer`, `video`, `telemetry` e `scheduler`. A camada `src/data` chama `src/infra`; `src/domain` não conhece provedor.
-2. **Fronteira verificada por lint:** uma regra `no-restricted-imports` só permite `@vercel/*`, `@supabase/*`, `resend`, `@aws-sdk/*` e `@mux/*` dentro de `src/infra/**` e proíbe `next/*` em `src/domain/**`. Ela roda no CI, então um import indevido quebra o PR, e não a migração.
+2. **Fronteira verificada por lint:** uma regra `no-restricted-imports` só permite `@vercel/*`, `@supabase/*`, `resend`, `@aws-sdk/*`, `@mux/*` e `@sentry/*` dentro de `src/infra/**` e proíbe `next/*` em `src/domain/**`. Ela roda no CI, então um import indevido quebra o PR, e não a migração (atualizado em 09/12/2026 pela #71: o SDK do Sentry entra na lista, e a instrumentação, as páginas de erro e o início do navegador chamam as funções da `telemetry` em vez de importá-lo).
 3. **Postgres comum** (RNF-DAD-04):
    - schema `app`, com a opção "Automatically expose new tables" desligada nas configurações da Data API, antes da primeira migration (atualizado em 05/12/2026 pela #59, B1.4: a opção não fica na criação do projeto);
    - extensões criadas pela primeira migration no schema `extensions`, que existe no Supabase e é criado nos demais;

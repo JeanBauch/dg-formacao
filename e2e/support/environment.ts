@@ -24,6 +24,10 @@ export const e2eEnvironment = {
   VERCEL_BRANCH_URL: "",
   // Better Auth starts the links of its e-mails with this address.
   BETTER_AUTH_URL: baseUrl,
+  // The servers report no error, whatever the developer's shell exports: the
+  // server's reporting is proven by seam 6, and the browser's takes the DSN
+  // the build wrote in the page.
+  SENTRY_DSN: "",
 };
 
 // A second server of the same build, on the next port, started with the

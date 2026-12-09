@@ -271,6 +271,15 @@ Registros que a aplicação escreve sobre o que aconteceu no servidor, cada um u
 _No código_: `logger`, `logKeys`, `LogFields`, `LoggableError` (feito só por `loggable()`), `startTelemetryExport`.
 _Evitar_: log (sozinho, que também nomeia os registros de auditoria e de segurança)
 
+**Erro inesperado**:
+Falha não prevista numa rota, página ou ação, no servidor ou no navegador, que vai ao Sentry com a release e o ambiente, sem dado pessoal: no servidor, a falha entra só pelo nome, pelo código do erro e pela pilha; no navegador, a mensagem vai sem e-mails nem IPs. Também vai ao log da aplicação quando a aplicação a captura.
+_No código_: `telemetry.error`, `reportRequestError`, `reportUnexpectedError`, `startErrorReporting`, `startBrowserErrorReporting`.
+_Evitar_: exceção (sozinho), bug
+
+**Resultado esperado**:
+Resposta prevista a uma requisição que termina em 4xx: falha de validação, rate limit, login com falha, recusa 403 ou 404 e `reauth`. Não é erro inesperado e não gera evento no Sentry.
+_Evitar_: erro (para estes casos)
+
 **Release**:
 A versão do código em execução, que todo registro do log da aplicação e todo trace nomeiam: o commit do deploy em staging e produção, onde é obrigatória, e "unversioned" em local e ci.
 _No código_: `appRelease`, a partir de `VERCEL_GIT_COMMIT_SHA`.

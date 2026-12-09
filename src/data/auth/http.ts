@@ -1,6 +1,6 @@
 import "server-only";
 import { recordSecurityEvent } from "@/data/audit";
-import { loggable, logger } from "@/infra/telemetry/logger";
+import { telemetry } from "@/infra/telemetry";
 import { requesterOf } from "./requester";
 
 // Where Better Auth's router serves its routes.
@@ -127,12 +127,11 @@ async function recordRateLimited(request: Request) {
       ...requesterOf(request.headers),
     });
   } catch (error) {
-    // The request stays refused: a refusal the log missed is still a refusal.
-    // Only the failure's name and code reach the log, as the failed query's
-    // values hold the full IP and the user agent (RNF-SEG-15).
-    logger.error("rate-limit-refusal-record-failed", {
-      error: loggable(error),
-    });
+    // The request stays refused: a refusal the log missed is still a refusal,
+    // and an unexpected error, which goes to Sentry too (B4.4). Only the
+    // failure's name and code reach either, as the failed query's values hold
+    // the full IP and the user agent (RNF-SEG-15).
+    telemetry.error("rate-limit-refusal-record-failed", error);
   }
 }
 
@@ -158,23 +157,25 @@ export function servedOverHttp({ handler }: BetterAuthHttp): Handler {
       // An unexpected failure, a database one among them, leaves Better Auth's
       // router before the router logs it whole (`onAPIError.throw`): its
       // message holds the failed query's values, such as the e-mail, the name,
-      // the password hash or a token. Only its name and code reach the log, and
-      // the answer is the one the router gives it (RNF-OBS-01).
-      logger.error("auth-request-failed", { error: loggable(error) });
+      // the password hash or a token. Only its name and code reach the log and
+      // Sentry, where it goes as an unexpected error, and the answer is the
+      // one the router gives it (RNF-OBS-01, B4.4).
+      telemetry.error("auth-request-failed", error);
       return new Response(null, {
         status: 500,
         statusText: "Internal Server Error",
       });
     }
     // A server error Better Auth answers itself (an APIError) is no longer
-    // logged by its router, which `onAPIError.throw` skips. The record names
+    // logged by its router, which `onAPIError.throw` skips: it goes to the log
+    // and, as a message with no failure, to Sentry (B4.4). The record names
     // neither the route nor the status, which are no keys of the log's. With
     // the export on, its trace_id leads to the request's trace: Next.js's span
     // of the request has the status, but names only this handler's catch-all
     // route, its URL being left out of what is sent; Better Auth's span of the
     // endpoint, when the request reached one, names the endpoint's route
     // pattern. With the export off, nothing names the route.
-    if (response.status >= 500) logger.error("auth-request-server-error");
+    if (response.status >= 500) telemetry.error("auth-request-server-error");
     if (blockedByRateLimit(response)) await recordRateLimited(request);
     return response;
   };

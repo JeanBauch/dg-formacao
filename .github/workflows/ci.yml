@@ -86,12 +86,16 @@ jobs:
       - run: pnpm test
       # The build loads each route's module, which validates the configuration:
       # fictitious values, of which the server reads its own again when it starts.
+      # The DSN, of a fictitious key, points the browser's error reporting at
+      # the E2E's local fake server, whose port the test reads from the page.
+      # Only this build has it: no deploy nor image build points there.
       - run: pnpm build
         env:
           APP_ENV: ci
           SIGNUP_ENABLED: "true"
           DATABASE_URL: postgresql://dg_app:dg_app@localhost:5432/dg_formacao_e2e
           MAILER_ADAPTER: file
+          SENTRY_DSN: http://chaveficticia@localhost:3190/1
       - run: pnpm exec playwright install --with-deps chromium
       # Against that build's production server. Before the first test, the E2E's
       # database gets part 1 of the roles script, the migrations from scratch,

@@ -18,7 +18,12 @@ const notFound = ["ERR_MODULE_NOT_FOUND", "ERR_UNSUPPORTED_DIR_IMPORT"];
 export function registerSourceHooks(replacements: Record<string, string>) {
   registerHooks({
     resolve(specifier, context, nextResolve) {
-      const wanted = replacements[specifier] ?? specifier;
+      // Next.js has no exports map, so Node names its entry points by their
+      // file, as `next/server.js`; the app's source names them as Next.js
+      // resolves them, as `next/server`.
+      const wanted =
+        replacements[specifier] ??
+        (/^next\/[\w-]+$/.test(specifier) ? `${specifier}.js` : specifier);
       const path = wanted.startsWith("@/")
         ? new URL(wanted.slice(2), sourceUrl).href
         : wanted;

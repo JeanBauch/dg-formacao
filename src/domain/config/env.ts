@@ -203,6 +203,15 @@ const envSchema = z
       .pipe(z.url({ protocol: /^https?$/ }).optional()),
     OTEL_EXPORTER_OTLP_LOGS_HEADERS: otlpHeaders,
     OTEL_EXPORTER_OTLP_TRACES_HEADERS: otlpHeaders,
+    // Where the unexpected errors of the server and of the browser go (B4.4):
+    // the DSN of the provider's project, an http or https URL. Optional for
+    // now: without it nothing is sent, and the log says so. The root layout
+    // hands it to the browser, so it holds no secret. Empty counts as absent.
+    SENTRY_DSN: z
+      .string()
+      .optional()
+      .transform((value) => value || undefined)
+      .pipe(z.url({ protocol: /^https?$/ }).optional()),
   })
   .check((ctx) => {
     const env = ctx.value;
