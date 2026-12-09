@@ -10,8 +10,8 @@ import { errorReportingOptions, withoutConsole } from "./error-reporting";
 export function startBrowserErrorReporting() {
   const {
     errorReportingDsn: dsn,
-    release,
-    environment,
+    errorReportingRelease: release,
+    errorReportingEnvironment: environment,
   } = document.documentElement.dataset;
   if (!dsn || !release || !environment) return;
   Sentry.init({
@@ -19,10 +19,14 @@ export function startBrowserErrorReporting() {
     // Only the errors of the app's own scripts: those of an extension or of
     // another site's script are none of the app's (D7 of #71).
     allowUrls: [location.origin],
-    // No tracing, and no breadcrumb of the console, whose lines may carry
+    // Only errors: no tracing, no session of each page load, and no report of
+    // the SDK's own; and no breadcrumb of the console, whose lines may carry
     // anything.
     integrations: (defaults) =>
-      withoutConsole(defaults).filter(({ name }) => name !== "BrowserTracing"),
+      withoutConsole(defaults).filter(
+        ({ name }) => !["BrowserTracing", "BrowserSession"].includes(name),
+      ),
+    sendClientReports: false,
   });
 }
 

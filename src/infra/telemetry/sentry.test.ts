@@ -208,6 +208,65 @@ describe("an unexpected error of the server (B4.4)", () => {
   });
 });
 
+// A long-lived server sends the same event again, from the same line of the
+// app: the cap is reached on another day, or the same failure comes back on
+// the next request.
+describe("the same event twice in a row", () => {
+  test("a warning of each day reaches Sentry", async () => {
+    const { telemetry, events, reporting } = await start();
+
+    for (const day of ["2026-12-08", "2026-12-09"]) {
+      telemetry.warn("security-log-daily-cap-reached", { day });
+    }
+    await reporting.shutdown();
+
+    // The SDK may send them in either order.
+    expect(events).toHaveLength(2);
+    expect(events).toEqual(
+      expect.arrayContaining(
+        ["2026-12-08", "2026-12-09"].map((day) =>
+          expect.objectContaining({
+            level: "warning",
+            tags: expect.objectContaining({ day }) as unknown,
+          }),
+        ),
+      ),
+    );
+  });
+
+  test("an unexpected error reaches Sentry each time", async () => {
+    const { telemetry, events, reporting } = await start();
+
+    for (let time = 0; time < 2; time++) {
+      telemetry.error("auth-request-server-error");
+    }
+    await reporting.shutdown();
+
+    expect(events).toHaveLength(2);
+  });
+});
+
+// The stack of a failed query holds its message, with the values it sent:
+// only the app's logger prints, and only what it allows.
+describe("a promise rejected and never handled", () => {
+  test("reaches Sentry, and nothing of it is printed", async () => {
+    const before = process.listeners("unhandledRejection");
+    const { events, reporting } = await start();
+    const { failure, sentValues } = failedQuery();
+    const rejected = Promise.reject(failure);
+    rejected.catch(() => {});
+
+    for (const listener of process.listeners("unhandledRejection")) {
+      if (!before.includes(listener)) listener(failure, rejected);
+    }
+    await reporting.shutdown();
+
+    expect(events).toHaveLength(1);
+    const lines = printed.join("\n");
+    for (const value of sentValues) expect(lines).not.toContain(value);
+  });
+});
+
 describe("a text thrown in place of an Error", () => {
   test("reaches Sentry without the text", async () => {
     const { reportRequestError, events, reporting } = await start();
@@ -227,6 +286,28 @@ describe("a text thrown in place of an Error", () => {
 
     expect(events).toHaveLength(1);
     expect(JSON.stringify(events)).not.toContain(token);
+  });
+});
+
+describe("an object thrown in place of an Error", () => {
+  test("reaches Sentry without its fields", async () => {
+    const { reportRequestError, events, reporting } = await start();
+    const email = someEmail();
+
+    reportRequestError(
+      { email },
+      { path: "/conta", method: "POST", headers: {} },
+      {
+        routerKind: "App Router",
+        routePath: "/(app)/conta",
+        routeType: "action",
+        revalidateReason: undefined,
+      },
+    );
+    await reporting.shutdown();
+
+    expect(events).toHaveLength(1);
+    expect(JSON.stringify(events)).not.toContain(email);
   });
 });
 
@@ -282,6 +363,25 @@ describe("when after() fails other than for being outside a request", () => {
         error: "Error",
       }),
     );
+  });
+
+  test("the log says so once, not for each event", async () => {
+    vi.doMock("next/server", () => ({
+      after: () => {
+        throw new Error("`after()` will not work correctly.");
+      },
+    }));
+    const { telemetry, reporting } = await start();
+
+    telemetry.error("auth-request-server-error");
+    telemetry.warn("security-log-daily-cap-reached", { day: "2026-12-09" });
+    await reporting.shutdown();
+
+    expect(
+      printed.filter((line) =>
+        line.includes('"event":"error-reporting-flush-not-held"'),
+      ),
+    ).toHaveLength(1);
   });
 });
 

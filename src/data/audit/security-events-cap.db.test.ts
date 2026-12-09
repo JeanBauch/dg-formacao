@@ -375,7 +375,7 @@ describe("above the day's cap (A5.14)", () => {
 
 describe("the warning of the cap (A5.14)", () => {
   const reached = {
-    name: "security-log-daily-cap-reached",
+    event: "security-log-daily-cap-reached",
     context: { day: "2026-11-24" },
   };
 

@@ -273,11 +273,12 @@ _Evitar_: log (sozinho, que também nomeia os registros de auditoria e de segura
 
 **Erro inesperado**:
 Falha não prevista numa rota, página ou ação, no servidor ou no navegador, que vai ao Sentry com a release e o ambiente, sem dado pessoal: no servidor, a falha entra só pelo nome, pelo código do erro e pela pilha; no navegador, a mensagem vai sem e-mails nem IPs. Também vai ao log da aplicação quando a aplicação a captura.
-_No código_: `telemetry.error`, `reportRequestError`, `reportUnexpectedError`, `startErrorReporting`, `startBrowserErrorReporting`.
+_No código_: `telemetry.error`, `reportRequestError`, `reportUnexpectedError` (no servidor e no navegador), `startErrorReporting`, `startBrowserErrorReporting`.
 _Evitar_: exceção (sozinho), bug
 
 **Resultado esperado**:
 Resposta prevista a uma requisição que termina em 4xx: falha de validação, rate limit, login com falha, recusa 403 ou 404 e `reauth`. Não é erro inesperado e não gera evento no Sentry.
+_No código_: "expected result" (nos nomes dos testes); não chama `telemetry.error`.
 _Evitar_: erro (para estes casos)
 
 **Release**:

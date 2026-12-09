@@ -77,6 +77,10 @@ test("an error of a request served on Node goes to the error reporting", async (
     "postgresql://dg_app:dg_app@localhost:5432/dg_formacao",
   );
   vi.stubEnv("VERCEL", "");
+  vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "");
+  vi.stubEnv("OTEL_EXPORTER_OTLP_ENDPOINT", "");
+  vi.stubEnv("OTEL_EXPORTER_OTLP_LOGS_HEADERS", "");
+  vi.stubEnv("OTEL_EXPORTER_OTLP_TRACES_HEADERS", "");
   vi.stubEnv("SENTRY_DSN", "http://chaveficticia@localhost:9/1");
   const { startErrorReporting } = await import("@/infra/telemetry/sentry");
   const { createFakeSentryTransport } = await import("@/infra/telemetry/fake");

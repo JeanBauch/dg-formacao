@@ -80,8 +80,15 @@ export function startErrorReporting(
     // provider of its own, samples no trace, and takes the trace of each
     // event from the export's active span.
     enableOpenTelemetrySetup: false,
+    // No dedupe: a long-lived server sends the same event again from the same
+    // line, as the cap's warning of another day, and each one counts. A
+    // promise rejected and never handled is sent, and not printed: its stack
+    // holds its message, and only the app's logger prints.
     integrations: (defaults) => [
-      ...withoutConsole(defaults),
+      ...withoutConsole(defaults).filter(
+        ({ name }) => !["Dedupe", "OnUnhandledRejection"].includes(name),
+      ),
+      Sentry.onUnhandledRejectionIntegration({ mode: "none" }),
       Sentry.openTelemetryIntegration(),
     ],
     beforeSend: (event, hint) =>
@@ -95,21 +102,24 @@ export function startErrorReporting(
 // keeps the function alive until the flush ends, as the export does. Outside
 // a request, as at the start, there is no response to wait for, and the
 // server keeps running while the event leaves.
+let flushFailureReported = false;
 function holdFlush() {
   if (!Sentry.isEnabled()) return;
   try {
     after(() => Sentry.flush(2000));
   } catch (error) {
-    if (isOutsideARequest(error)) return;
+    if (isOutsideARequest(error) || flushFailureReported) return;
     // The event still leaves, unless the function freezes first. The log,
-    // not the reporting, says so: a failure here must not fail the request.
+    // not the reporting, says so, once, as the export does: a failure here
+    // must not fail the request.
+    flushFailureReported = true;
     logger.warn("error-reporting-flush-not-held", { error: loggable(error) });
   }
 }
 
 // An unexpected error the application caught: with its failure, or as a
 // message when there is none. A no-op until the reporting has started.
-export function reportUnexpected(event: string, error?: unknown) {
+export function reportUnexpectedError(event: string, error?: unknown) {
   if (error === undefined) {
     Sentry.captureMessage(event, { level: "error", tags: { event } });
   } else {
@@ -119,10 +129,10 @@ export function reportUnexpected(event: string, error?: unknown) {
 }
 
 // A warning to the team, with the fields of its log record as tags.
-export function reportWarning(name: string, context: LogFields) {
-  Sentry.captureMessage(name, {
+export function reportWarning(event: string, context: LogFields) {
+  Sentry.captureMessage(event, {
     level: "warning",
-    tags: { ...context, event: name },
+    tags: { ...context, event },
   });
   holdFlush();
 }

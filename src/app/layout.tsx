@@ -23,12 +23,14 @@ export const metadata: Metadata = {
 // release and the environment, read in the browser from the root element. The
 // release stays in the page, out of the bundled scripts, and no NEXT_PUBLIC_
 // variable is needed. Without a DSN, the page names none, and the browser
-// sends nothing.
+// sends nothing. These values are fixed at build time, in the prerendered
+// shell: a build without the DSN reports nothing from the browser, whatever
+// the server has when it runs (D3 of #71).
 const errorReporting = env.SENTRY_DSN
   ? {
       "data-error-reporting-dsn": env.SENTRY_DSN,
-      "data-release": appRelease(env),
-      "data-environment": env.APP_ENV,
+      "data-error-reporting-release": appRelease(env),
+      "data-error-reporting-environment": env.APP_ENV,
     }
   : {};
 

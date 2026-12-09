@@ -5,28 +5,15 @@ import { expect } from "./test";
 // What A3.11 asks of every screen of the story 21, checked on the page the
 // browser shows.
 
-// What the browser's error reporting sends to its provider, here the E2E's
-// fake one on this machine (B4.4): a send of the app's own, no third party's
-// script, font or image.
-function isErrorReportingSend(url: URL, method: string) {
-  return (
-    method === "POST" &&
-    url.hostname === "localhost" &&
-    /^\/api\/\d+\/envelope\/$/.test(url.pathname)
-  );
-}
-
 // Every request the page makes from here on to an origin other than the app's:
-// a third party's script, font or image among them. The list grows as the page
-// goes on, so a test reads it at its end.
+// a third party's script, font or image among them, and a send of the error
+// reporting, which a page with no error never makes (B4.4). The list grows as
+// the page goes on, so a test reads it at its end.
 export function thirdPartyRequestsOf(page: Page) {
   const requests: string[] = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
-    if (
-      url.origin !== new URL(baseUrl).origin &&
-      !isErrorReportingSend(url, request.method())
-    ) {
+    if (url.origin !== new URL(baseUrl).origin) {
       requests.push(request.url());
     }
   });

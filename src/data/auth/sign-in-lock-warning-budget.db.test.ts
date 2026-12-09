@@ -137,7 +137,7 @@ function touchesDailyCounts(statement: string) {
 }
 
 const budgetReached = (day: string) => ({
-  name: "sign-in-lock-warnings-daily-budget-reached",
+  event: "sign-in-lock-warnings-daily-budget-reached",
   context: { day },
 });
 

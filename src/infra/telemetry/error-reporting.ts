@@ -1,4 +1,9 @@
-import type { Breadcrumb, ErrorEvent } from "@sentry/nextjs";
+import type {
+  Breadcrumb,
+  ErrorEvent,
+  Exception,
+  StackFrame,
+} from "@sentry/nextjs";
 
 // What the error reporting of the server and of the browser share (B4.4): the
 // options of the SDK, and what of an event may leave the app. No `server-only`:
@@ -28,8 +33,11 @@ export function withoutConsole<Integration extends { name: string }>(
   return integrations.filter(({ name }) => name !== "Console");
 }
 
-const email = /[\w.%+-]+@[a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,}/gi;
-const ipv4 = /(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])/g;
+// An address of any alphabet, with its @ as it is or as a URL encodes it.
+const email =
+  /[\p{L}\p{N}._%+-]+(?:@|%40)[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/giu;
+// Four numbers joined by dots, which a sentence's period may end.
+const ipv4 = /(?<!\d|\d\.)(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)/g;
 // Hexadecimal groups joined by two colons or more, with a digit among them: an
 // IPv6 address, and a time such as 12:30:45 too, which is masked with it.
 const ipv6 =
@@ -51,6 +59,31 @@ function withoutTokens(url: string) {
     .replace(/\/reset-password\/[^/]+/, "/reset-password/[token]");
 }
 
+// A frame of a stack: a script inline in the page names the page's address
+// as its file.
+function cleanFrame(frame: StackFrame): StackFrame {
+  return {
+    ...frame,
+    ...(frame.filename !== undefined && {
+      filename: withoutTokens(frame.filename),
+    }),
+    ...(frame.abs_path !== undefined && {
+      abs_path: withoutTokens(frame.abs_path),
+    }),
+  };
+}
+
+function cleanException(value: Exception): Exception {
+  const frames = value.stacktrace?.frames;
+  return {
+    ...value,
+    ...(value.value !== undefined && { value: masked(value.value) }),
+    ...(frames && {
+      stacktrace: { ...value.stacktrace, frames: frames.map(cleanFrame) },
+    }),
+  };
+}
+
 function cleanBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb {
   const data = breadcrumb.data && { ...breadcrumb.data };
   for (const key of ["url", "from", "to"]) {
@@ -67,7 +100,9 @@ function cleanBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb {
 
 // What of an event may leave the app (B4.4, RNF-OBS-01): no account, no
 // cookies, no header but the user agent, no request body and no query; no
-// e-mail and no IP address in its texts; and no token in its URLs.
+// e-mail and no IP address in its texts; and no token in its URLs. Nor its
+// extra data, which the app sets none of: the SDK copies there an object
+// thrown in place of an Error, whole.
 export function withoutPersonalData(event: ErrorEvent): ErrorEvent {
   const request = event.request && {
     method: event.request.method,
@@ -81,6 +116,7 @@ export function withoutPersonalData(event: ErrorEvent): ErrorEvent {
   return {
     ...event,
     user: undefined,
+    extra: undefined,
     ...(request && { request }),
     ...(event.message !== undefined && { message: masked(event.message) }),
     ...(event.transaction !== undefined && {
@@ -89,10 +125,7 @@ export function withoutPersonalData(event: ErrorEvent): ErrorEvent {
     ...(event.exception?.values && {
       exception: {
         ...event.exception,
-        values: event.exception.values.map((value) => ({
-          ...value,
-          ...(value.value !== undefined && { value: masked(value.value) }),
-        })),
+        values: event.exception.values.map(cleanException),
       },
     }),
     ...(event.breadcrumbs && {

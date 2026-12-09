@@ -1,4 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
+import { envelopePath, itemsIn } from "../src/test/sentry-envelope";
 import {
   baseUrl,
   databaseDownUrl,
@@ -28,7 +29,7 @@ async function dsnOfTheBuild(browser: Browser) {
       .getAttribute("data-error-reporting-dsn");
     if (!dsn) {
       throw new Error(
-        "The build names no DSN: run `pnpm build` again with SENTRY_DSN=http://<a fictitious key>@localhost:<port>/1 exported, as the E2E's build step in CI does.",
+        "The build names no DSN: run `SENTRY_DSN=http://chaveficticia@localhost:3190/1 pnpm build` again, as the E2E's build step in CI does.",
       );
     }
     const url = new URL(dsn);
@@ -50,6 +51,12 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async () => {
   await server?.close();
+});
+
+// The browser sends only errors: no session of the page, no report of the
+// SDK's own.
+test.afterEach(() => {
+  expect(server.otherItems).toEqual([]);
 });
 
 // Values made at run time, so none is a literal a leak could match by chance.
@@ -128,6 +135,24 @@ test("an error of the app's own script reaches Sentry with the release and the e
   const sent = JSON.stringify(event);
   expect(sent).not.toContain(email);
   expect(sent).not.toContain(token);
+});
+
+// A send at the page's load would leave before the control error's: the SDK
+// sends in order.
+test("a page with no error sends nothing to Sentry", async ({ page }) => {
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (envelopePath.test(new URL(request.url()).pathname)) {
+      sent.push(request.postData() ?? "");
+    }
+  });
+  await page.goto("/");
+
+  await sentOwnError(page, unique());
+
+  expect(sent.flatMap((body) => itemsIn(body)).map(({ type }) => type)).toEqual(
+    ["event"],
+  );
 });
 
 test("an error of another site's script does not reach Sentry", async ({
