@@ -82,8 +82,9 @@ export function startErrorReporting(
     enableOpenTelemetrySetup: false,
     // No dedupe: a long-lived server sends the same event again from the same
     // line, as the cap's warning of another day, and each one counts. A
-    // promise rejected and never handled is sent, and not printed: its stack
-    // holds its message, and only the app's logger prints.
+    // promise rejected and never handled is sent, and the reporting prints
+    // nothing of it: its stack holds its message. What the framework's own
+    // listener prints of it is outside the reporting.
     integrations: (defaults) => [
       ...withoutConsole(defaults).filter(
         ({ name }) => !["Dedupe", "OnUnhandledRejection"].includes(name),

@@ -4,19 +4,50 @@
 // The path of a project's envelope endpoint, where the SDK posts what it sends.
 export const envelopePath = /^\/api\/\d+\/envelope\/$/;
 
-// An item of an envelope: its type, as an event or a session, and its payload.
-export type EnvelopeItem = { type: string | undefined; payload: unknown };
+// An item of an envelope: its type, as an event or a session, and the payload
+// of an event. Other items' payloads, such as an attachment's, may be any
+// bytes, and the fakes read none of them.
+export type EnvelopeItem = { type: string | undefined; payload?: unknown };
+
+const newline = 0x0a;
+const decoder = new TextDecoder();
 
 // The items of an envelope, as the SDK serializes it: a header line, then
-// each item as a header line and a payload line.
+// each item as a header line and its payload. A payload whose header gives
+// its length in bytes may hold line breaks; the others end at the line's end.
 export function itemsIn(body: string | Uint8Array) {
-  const lines = (
-    typeof body === "string" ? body : new TextDecoder().decode(body)
-  ).split("\n");
+  const bytes =
+    typeof body === "string" ? new TextEncoder().encode(body) : body;
+  let at = 0;
+  // The bytes up to the next line break, or the end, and the break skipped.
+  const next = (length?: number) => {
+    const lineEnd = bytes.indexOf(newline, at);
+    const end =
+      length !== undefined
+        ? at + length
+        : lineEnd === -1
+          ? bytes.length
+          : lineEnd;
+    const text = decoder.decode(bytes.subarray(at, end));
+    at = end + 1;
+    return text;
+  };
+
+  next();
   const items: EnvelopeItem[] = [];
-  for (let line = 1; line + 1 < lines.length; line += 2) {
-    const { type } = JSON.parse(lines[line]) as { type?: string };
-    items.push({ type, payload: JSON.parse(lines[line + 1]) as unknown });
+  while (at < bytes.length) {
+    const header = next();
+    if (header.trim() === "") continue;
+    const { type, length } = JSON.parse(header) as {
+      type?: string;
+      length?: number;
+    };
+    const payload = next(length);
+    items.push(
+      type === "event"
+        ? { type, payload: JSON.parse(payload) as unknown }
+        : { type },
+    );
   }
   return items;
 }

@@ -15,19 +15,32 @@ export type SentEvent = {
 // its envelope endpoint, and the type of every other item it sends, which the
 // browser sends none of: only an error is sent. It answers as a provider that
 // took them, to the app's origin as to any other: the page is of another
-// origin than this server.
+// origin than this server. An envelope it cannot read counts as an item other
+// than an event, so the test that sent it fails, and the server goes on.
 export async function startFakeSentryServer(port: number) {
   const events: SentEvent[] = [];
   const otherItems: (string | undefined)[] = [];
+  let receiving = 0;
+  let lastReceived = Date.now();
   const server: Server = createServer((request, response) => {
+    // A request counts until it has ended, or the browser dropped it.
+    receiving += 1;
+    request.once("close", () => {
+      receiving -= 1;
+      lastReceived = Date.now();
+    });
     const chunks: Buffer[] = [];
     request.on("data", (chunk: Buffer) => chunks.push(chunk));
     request.on("end", () => {
       const path = new URL(request.url ?? "/", "http://localhost").pathname;
       if (request.method === "POST" && envelopePath.test(path)) {
-        for (const item of itemsIn(Buffer.concat(chunks).toString("utf8"))) {
-          if (item.type === "event") events.push(item.payload as SentEvent);
-          else otherItems.push(item.type);
+        try {
+          for (const item of itemsIn(Buffer.concat(chunks))) {
+            if (item.type === "event") events.push(item.payload as SentEvent);
+            else otherItems.push(item.type);
+          }
+        } catch {
+          otherItems.push("unreadable envelope");
         }
       }
       response.writeHead(200, {
@@ -45,6 +58,17 @@ export async function startFakeSentryServer(port: number) {
   return {
     events,
     otherItems,
+    // Resolves once nothing has arrived for this long, nor is arriving: what
+    // a closed page sent on its way out has come by then.
+    quiet: async (quietFor = 500) => {
+      const asked = Date.now();
+      while (
+        receiving > 0 ||
+        Date.now() - Math.max(lastReceived, asked) < quietFor
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    },
     close: () =>
       new Promise<void>((resolve, reject) => {
         server.closeAllConnections();

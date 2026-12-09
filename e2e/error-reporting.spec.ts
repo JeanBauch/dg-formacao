@@ -17,6 +17,8 @@ import { expect, test } from "./support/test";
 test.describe.configure({ mode: "serial" });
 
 let server: Awaited<ReturnType<typeof startFakeSentryServer>>;
+// Where the SDK posts what it sends, as the DSN names it.
+let envelopeUrl: string;
 
 // The DSN the build wrote in the page: one of this machine only, so no event
 // of the tests ever leaves it.
@@ -47,6 +49,7 @@ async function dsnOfTheBuild(browser: Browser) {
 test.beforeAll(async ({ browser }) => {
   const dsn = await dsnOfTheBuild(browser);
   server = await startFakeSentryServer(Number(dsn.port));
+  envelopeUrl = `${dsn.origin}/api${dsn.pathname}/envelope/`;
 });
 
 test.afterAll(async () => {
@@ -54,9 +57,36 @@ test.afterAll(async () => {
 });
 
 // The browser sends only errors: no session of the page, no report of the
-// SDK's own.
-test.afterEach(() => {
+// SDK's own. Each test answers for what its own page sent, also after its
+// last step and on its way out: the check waits for the page to stop sending,
+// closes it, and waits again.
+test.beforeEach(() => {
+  server.otherItems.length = 0;
+});
+
+test.afterEach(async ({ page }) => {
+  await server.quiet();
+  await page.close();
+  await server.quiet();
   expect(server.otherItems).toEqual([]);
+});
+
+test("a page that sends Sentry something other than an error, after the test's last step, fails that test", async ({
+  page,
+}) => {
+  // The check after the test must fail it.
+  test.fail();
+  await page.goto("/");
+
+  await page.evaluate((endpoint) => {
+    setTimeout(() => {
+      void fetch(endpoint, {
+        method: "POST",
+        body: '{}\n{"type":"session"}\n{}',
+        keepalive: true,
+      });
+    }, 100);
+  }, envelopeUrl);
 });
 
 // Values made at run time, so none is a literal a leak could match by chance.

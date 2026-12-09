@@ -33,9 +33,20 @@ export function withoutConsole<Integration extends { name: string }>(
   return integrations.filter(({ name }) => name !== "Console");
 }
 
-// An address of any alphabet, with its @ as it is or as a URL encodes it.
+// An address of any alphabet, with its @ as it is or as a URL encodes it, once
+// or twice. Each part is no longer than an address's may be, so a long text
+// without an @ is read once, not once from each of its characters.
 const email =
-  /[\p{L}\p{N}._%+-]+(?:@|%40)[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/giu;
+  /[\p{L}\p{N}._%+-]{1,64}(?:@|%(?:25)?40)[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63})*\.\p{L}{2,63}/giu;
+// A URL quoted in a text, as a browser's error quotes the page's address: up
+// to the space or the quote that ends it. Its scheme is short, for the same
+// reason as an address's parts.
+const url = /\b[a-z][a-z\d+.-]{0,31}:\/\/[^\s'"`<>]+/gi;
+// A word of a text, up to a space, a quote or a bracket: a path the text quoted
+// is one, from its first slash.
+const word = /[^\s'"`<>()[\]{}]+/g;
+// The token of a password reset's link, in a URL or in a path alone.
+const resetToken = /\/reset-password\/[^/\s'"`<>?#]+/g;
 // Four numbers joined by dots, which a sentence's period may end.
 const ipv4 = /(?<!\d|\d\.)(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)/g;
 // Hexadecimal groups joined by two colons or more, with a digit among them: an
@@ -43,20 +54,26 @@ const ipv4 = /(?<!\d|\d\.)(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)/g;
 const ipv6 =
   /(?<![\w:])(?=[\da-f:]*\d)(?:[\da-f]{0,4}:){2,7}[\da-f]{0,4}(?![\w:])/gi;
 
-// A text without the e-mails and the IP addresses it held.
+// A URL without its query and fragment, and without the token of a password
+// reset's link, which goes in its path.
+function withoutTokens(address: string) {
+  return address
+    .replace(/[?#][\s\S]*$/, "")
+    .replace(resetToken, "/reset-password/[token]");
+}
+
+// A text without the e-mails and the IP addresses it held, and with the URLs
+// and the paths it quoted as an event's URLs are sent.
 function masked(text: string) {
   return text
+    .replace(url, withoutTokens)
+    .replace(word, (found) =>
+      found.startsWith("/") ? withoutTokens(found) : found,
+    )
+    .replace(resetToken, "/reset-password/[token]")
     .replace(email, "[email]")
     .replace(ipv4, "[ip]")
     .replace(ipv6, "[ip]");
-}
-
-// A URL without its query and fragment, and without the token of a password
-// reset's link, which goes in its path.
-function withoutTokens(url: string) {
-  return url
-    .replace(/[?#][\s\S]*$/, "")
-    .replace(/\/reset-password\/[^/]+/, "/reset-password/[token]");
 }
 
 // A frame of a stack: a script inline in the page names the page's address

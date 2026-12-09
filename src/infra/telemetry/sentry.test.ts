@@ -246,16 +246,18 @@ describe("the same event twice in a row", () => {
   });
 });
 
-// The stack of a failed query holds its message, with the values it sent:
-// only the app's logger prints, and only what it allows.
+// The stack of a failed query holds its message, with the values it sent: the
+// reporting prints none of it. Only the listeners the reporting added run
+// here; what the framework's own listener prints is outside the reporting.
 describe("a promise rejected and never handled", () => {
-  test("reaches Sentry, and nothing of it is printed", async () => {
+  test("reaches Sentry, and the reporting prints nothing of it", async () => {
     const before = process.listeners("unhandledRejection");
     const { events, reporting } = await start();
     const { failure, sentValues } = failedQuery();
     const rejected = Promise.reject(failure);
     rejected.catch(() => {});
 
+    // The listeners the reporting added, and no other.
     for (const listener of process.listeners("unhandledRejection")) {
       if (!before.includes(listener)) listener(failure, rejected);
     }
