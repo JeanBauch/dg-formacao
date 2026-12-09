@@ -203,6 +203,16 @@ const envSchema = z
       .pipe(z.url({ protocol: /^https?$/ }).optional()),
     OTEL_EXPORTER_OTLP_LOGS_HEADERS: otlpHeaders,
     OTEL_EXPORTER_OTLP_TRACES_HEADERS: otlpHeaders,
+    // Where the unexpected errors of the server and of the browser go (B4.4):
+    // the DSN of the provider's project, an http or https URL, in https in the
+    // hosted environments (see the check below). Optional for
+    // now: without it nothing is sent, and the log says so. The root layout
+    // hands it to the browser, so it holds no secret. Empty counts as absent.
+    SENTRY_DSN: z
+      .string()
+      .optional()
+      .transform((value) => value || undefined)
+      .pipe(z.url({ protocol: /^https?$/ }).optional()),
   })
   .check((ctx) => {
     const env = ctx.value;
@@ -293,21 +303,24 @@ const envSchema = z
       });
     }
 
-    // The headers carry the provider's token, which travels in clear over
-    // http. A malformed URL is already reported by the field itself.
-    const endpoint = env.OTEL_EXPORTER_OTLP_ENDPOINT;
-    if (
-      hosted &&
-      endpoint &&
-      URL.canParse(endpoint) &&
-      new URL(endpoint).protocol !== "https:"
-    ) {
-      ctx.issues.push({
-        code: "custom",
-        path: ["OTEL_EXPORTER_OTLP_ENDPOINT"],
-        message: "must be https when APP_ENV is staging or production",
-        input: endpoint,
-      });
+    // The OTLP headers carry the provider's token, which travels in clear over
+    // http; and the browser of an https page refuses to send to an http DSN.
+    // A malformed URL is already reported by the field itself.
+    for (const name of ["OTEL_EXPORTER_OTLP_ENDPOINT", "SENTRY_DSN"] as const) {
+      const url = env[name];
+      if (
+        hosted &&
+        url &&
+        URL.canParse(url) &&
+        new URL(url).protocol !== "https:"
+      ) {
+        ctx.issues.push({
+          code: "custom",
+          path: [name],
+          message: "must be https when APP_ENV is staging or production",
+          input: url,
+        });
+      }
     }
 
     // A variable of the export that is set asks for the others: an export

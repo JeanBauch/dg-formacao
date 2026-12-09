@@ -796,6 +796,63 @@ describe("the export of logs and traces (B4.3)", () => {
   });
 });
 
+describe("the DSN of the error reporting (B4.4)", () => {
+  // A fictitious DSN: its key is no real project's.
+  const dsn = "https://chave-ficticia@sentry.example.test/1";
+
+  test("is read when set", () => {
+    expect(parseEnv({ ...stagingEnv, SENTRY_DSN: dsn }).SENTRY_DSN).toBe(dsn);
+  });
+
+  test.each(["local", "ci", "staging", "production"])(
+    "%s may leave it out, or empty",
+    (appEnv) => {
+      const source = { ...stagingEnv, APP_ENV: appEnv };
+
+      expect(parseEnv(source).SENTRY_DSN).toBeUndefined();
+      expect(
+        parseEnv({ ...source, SENTRY_DSN: "" }).SENTRY_DSN,
+      ).toBeUndefined();
+    },
+  );
+
+  test("one that is no http or https URL is refused by its name, with no value printed", () => {
+    const message = messageOf({
+      ...localEnv,
+      SENTRY_DSN: "chave-ficticia-sentry.example.test",
+    });
+
+    expect(message).toContain("SENTRY_DSN");
+    expect(message).not.toContain("chave-ficticia");
+  });
+
+  // The browser of an https page refuses to send to an http address (mixed
+  // content), so the reporting would fail without a word.
+  test.each(["staging", "production"])(
+    "%s with an http DSN is refused by its name, with no value printed",
+    (appEnv) => {
+      const message = messageOf({
+        ...stagingEnv,
+        APP_ENV: appEnv,
+        SENTRY_DSN: "http://chave-ficticia@sentry.example.test/1",
+      });
+
+      expect(message).toContain(
+        "SENTRY_DSN: must be https when APP_ENV is staging or production",
+      );
+      expect(message).not.toContain("chave-ficticia");
+    },
+  );
+
+  test.each(["local", "ci"])("%s takes an http DSN", (appEnv) => {
+    const local = "http://chaveficticia@localhost:3190/1";
+
+    expect(
+      parseEnv({ ...localEnv, APP_ENV: appEnv, SENTRY_DSN: local }).SENTRY_DSN,
+    ).toBe(local);
+  });
+});
+
 function messageOf(source: Record<string, string | undefined>) {
   try {
     parseEnv(source);

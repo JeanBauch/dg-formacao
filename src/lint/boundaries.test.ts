@@ -79,6 +79,45 @@ describe("provider SDKs stay in the infrastructure layer (A6.1)", () => {
   });
 });
 
+// ADR-009 item 2, as #71 extends it: the error reporting's SDK is a provider's
+// too. The instrumentation, the error pages and the browser's start call the
+// infrastructure's functions instead.
+describe("the error reporting's SDK stays in the infrastructure layer (B4.4)", () => {
+  test("importing it outside src/infra is an error", async () => {
+    const texts = await lintErrorTexts("src/app/error-reporting-import.bad.ts");
+
+    expect(texts).toEqual(
+      Array(2).fill(expect.stringContaining("only in src/infra/**")),
+    );
+  });
+
+  test("the same imports inside src/infra pass", async () => {
+    const messages = await lintExample(
+      "src/infra/telemetry/error-reporting-import.good.ts",
+    );
+
+    expect(messages).toEqual([]);
+  });
+
+  test.each([
+    "src/instrumentation.ts",
+    "src/instrumentation-client.ts",
+    "src/app/global-error.tsx",
+    "src/app/(app)/error.tsx",
+  ])("the rule applies to the real code, in %s", async (path) => {
+    const [file] = await repoEslint.lintText(
+      `import { captureException } from "@sentry/nextjs";
+export const report = captureException;
+`,
+      { filePath: resolve(repoRoot, path) },
+    );
+
+    expect(file.messages.map((m) => m.ruleId)).toEqual([
+      "no-restricted-imports",
+    ]);
+  });
+});
+
 describe("the domain layer does not know Next.js (A6.2)", () => {
   test("importing next/* in src/domain is an error", async () => {
     const messages = await lintExample("src/domain/catalog/next-import.bad.ts");

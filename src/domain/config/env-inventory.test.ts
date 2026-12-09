@@ -101,6 +101,7 @@ describe("the environment inventory (A1.7)", () => {
       OTEL_EXPORTER_OTLP_ENDPOINT: (value) => value === "",
       OTEL_EXPORTER_OTLP_LOGS_HEADERS: (value) => value === "",
       OTEL_EXPORTER_OTLP_TRACES_HEADERS: (value) => value === "",
+      SENTRY_DSN: (value) => value === "",
       DATABASE_URL: isLocal,
       BETTER_AUTH_URL: (value) =>
         value === "" || new URL(value).hostname === "localhost",

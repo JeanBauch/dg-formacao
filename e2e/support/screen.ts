@@ -6,12 +6,14 @@ import { expect } from "./test";
 // browser shows.
 
 // Every request the page makes from here on to an origin other than the app's:
-// a third party's script, font or image among them. The list grows as the page
-// goes on, so a test reads it at its end.
+// a third party's script, font or image among them, and a send of the error
+// reporting, which a page with no error never makes (B4.4). The list grows as
+// the page goes on, so a test reads it at its end.
 export function thirdPartyRequestsOf(page: Page) {
   const requests: string[] = [];
   page.on("request", (request) => {
-    if (new URL(request.url()).origin !== new URL(baseUrl).origin) {
+    const url = new URL(request.url());
+    if (url.origin !== new URL(baseUrl).origin) {
       requests.push(request.url());
     }
   });

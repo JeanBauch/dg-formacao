@@ -52,6 +52,7 @@ test("a server on Node starts the export of logs and traces", async () => {
   vi.stubEnv("OTEL_EXPORTER_OTLP_ENDPOINT", "");
   vi.stubEnv("OTEL_EXPORTER_OTLP_LOGS_HEADERS", "");
   vi.stubEnv("OTEL_EXPORTER_OTLP_TRACES_HEADERS", "");
+  vi.stubEnv("SENTRY_DSN", "");
   const printed = vi.spyOn(console, "log").mockImplementation(() => {});
   const { register } = await import("./instrumentation");
 
@@ -61,5 +62,74 @@ test("a server on Node starts the export of logs and traces", async () => {
     printed.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown),
   ).toContainEqual(
     expect.objectContaining({ level: "info", event: "telemetry-export-off" }),
+  );
+});
+
+// B4.4: an error a page, an action or a route threw reaches the error
+// reporting, here started with a fake transport in place of the provider's.
+test("an error of a request served on Node goes to the error reporting", async () => {
+  vi.stubEnv("NEXT_RUNTIME", "nodejs");
+  vi.stubEnv("APP_ENV", "ci");
+  vi.stubEnv("SIGNUP_ENABLED", "false");
+  vi.stubEnv("MAILER_ADAPTER", "file");
+  vi.stubEnv(
+    "DATABASE_URL",
+    "postgresql://dg_app:dg_app@localhost:5432/dg_formacao",
+  );
+  vi.stubEnv("VERCEL", "");
+  vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "");
+  vi.stubEnv("OTEL_EXPORTER_OTLP_ENDPOINT", "");
+  vi.stubEnv("OTEL_EXPORTER_OTLP_LOGS_HEADERS", "");
+  vi.stubEnv("OTEL_EXPORTER_OTLP_TRACES_HEADERS", "");
+  vi.stubEnv("SENTRY_DSN", "http://chaveficticia@localhost:9/1");
+  const { startErrorReporting } = await import("@/infra/telemetry/sentry");
+  const { createFakeSentryTransport } = await import("@/infra/telemetry/fake");
+  const fake = createFakeSentryTransport();
+  const reporting = startErrorReporting(fake.transport);
+  const { onRequestError } = await import("./instrumentation");
+
+  await onRequestError(
+    new RangeError("falha inesperada"),
+    { path: "/conta", method: "GET", headers: {} },
+    {
+      routerKind: "App Router",
+      routePath: "/(app)/conta",
+      routeType: "render",
+      revalidateReason: undefined,
+    },
+  );
+  await reporting.shutdown();
+
+  expect(fake.events).toMatchObject([
+    { exception: { values: [{ type: "RangeError" }] } },
+  ]);
+});
+
+// B4.4: on Node, the start of a server starts the error reporting too, which
+// without its DSN sends nothing and says so in the log.
+test("a server on Node starts the error reporting", async () => {
+  vi.stubEnv("NEXT_RUNTIME", "nodejs");
+  vi.stubEnv("APP_ENV", "local");
+  vi.stubEnv("SIGNUP_ENABLED", "false");
+  vi.stubEnv("MAILER_ADAPTER", "file");
+  vi.stubEnv(
+    "DATABASE_URL",
+    "postgresql://dg_app:dg_app@localhost:5432/dg_formacao",
+  );
+  vi.stubEnv("VERCEL", "");
+  vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "");
+  vi.stubEnv("OTEL_EXPORTER_OTLP_ENDPOINT", "");
+  vi.stubEnv("OTEL_EXPORTER_OTLP_LOGS_HEADERS", "");
+  vi.stubEnv("OTEL_EXPORTER_OTLP_TRACES_HEADERS", "");
+  vi.stubEnv("SENTRY_DSN", "");
+  const printed = vi.spyOn(console, "log").mockImplementation(() => {});
+  const { register } = await import("./instrumentation");
+
+  await register();
+
+  expect(
+    printed.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown),
+  ).toContainEqual(
+    expect.objectContaining({ level: "info", event: "error-reporting-off" }),
   );
 });

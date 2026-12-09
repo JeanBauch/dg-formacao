@@ -87,7 +87,7 @@ function sendingWhatMayLeave(exporter: SpanExporter): SpanExporter {
 // Whether after() refused for being called outside a request: Next.js 16.5
 // throws an Error that says so, and offers no other way to know it. Its own
 // source holds the wording as one that may change.
-function isOutsideARequest(error: unknown) {
+export function isOutsideARequest(error: unknown) {
   return (
     error instanceof Error && error.message.includes("outside a request scope")
   );

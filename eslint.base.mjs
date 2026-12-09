@@ -3,11 +3,13 @@ import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 import prettier from "eslint-config-prettier/flat";
 
-// ADR-009, item 2: provider SDKs live only in the infrastructure layer. These
-// are anchored regexes: a bare `group` name uses gitignore semantics and would
+// ADR-009, item 2: provider SDKs live only in the infrastructure layer, the
+// error reporting's (`@sentry/*`) among them, which the instrumentation, the
+// error pages and the browser's start reach through it too (#71). These are
+// anchored regexes: a bare `group` name uses gitignore semantics and would
 // also match a local file or folder called `resend`.
 const providerPackages = {
-  regex: "^(@vercel/|@supabase/|@aws-sdk/|@mux/|resend(/|$))",
+  regex: "^(@vercel/|@supabase/|@aws-sdk/|@mux/|@sentry/|resend(/|$))",
   message:
     "Provider SDKs are allowed only in src/infra/**; call the infra interface instead (ADR-009).",
 };
