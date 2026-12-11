@@ -35,6 +35,7 @@ beforeEach(async () => {
 
 afterAll(async () => {
   await owner.end();
+  vi.unstubAllEnvs();
 });
 
 // A call of the route, as Vercel's cron makes it, with this Authorization

@@ -417,6 +417,24 @@ describe("only the jobs layer reaches the cleanups, and only the job's route rea
     ).toEqual([cleanupMessage]);
   });
 
+  test("a cleanup or the jobs layer imported in the infrastructure layer is an error", async () => {
+    expect(
+      await lintErrorTexts("src/infra/mailer/cleanup-import.bad.ts"),
+    ).toEqual([cleanupMessage, jobsMessage]);
+  });
+
+  test("a cleanup reached from the root of src, by ./data, is an error", async () => {
+    expect(await lintErrorTexts("src/cleanup-import.bad.ts")).toEqual(
+      Array(2).fill(cleanupMessage),
+    );
+  });
+
+  test("a cleanup reached from a file directly in the data layer's folder is an error", async () => {
+    expect(await lintErrorTexts("src/data/cleanup-import.bad.ts")).toEqual(
+      Array(2).fill(cleanupMessage),
+    );
+  });
+
   test("the other names of the module's interface pass", async () => {
     expect(
       await lintExample("src/app/api/courses/other-names.good.ts"),
@@ -470,6 +488,64 @@ export const run = [purgeSecurityEvents, runDailyJob];
       ]);
     },
     60_000,
+  );
+
+  // An infrastructure file still imports the providers' packages.
+  test("the rules apply to the real code, in src/infra/mailer/index.ts", async () => {
+    const [file] = await repoEslint.lintText(
+      `import type { Resend } from "resend";
+import { purgeSecurityEvents } from "@/data/audit";
+import { runDailyJob } from "@/jobs/daily";
+export type Client = Resend;
+export const run = [purgeSecurityEvents, runDailyJob];
+`,
+      { filePath: resolve(repoRoot, "src/infra/mailer/index.ts") },
+    );
+
+    expect(file.messages.map((m) => m.message)).toEqual([
+      cleanupMessage,
+      jobsMessage,
+    ]);
+  });
+
+  // The relative forms that stay in the importer's folder and still reach a
+  // module of the data layer. A file directly in src/data does not exist yet:
+  // a JavaScript one needs no type information, and the cycle rule, which
+  // cannot place a file that is not on disk in the import graph, is off for it.
+  const probeEslint = new ESLint({
+    cwd: repoRoot,
+    overrideConfig: { rules: { "import/no-cycle": "off" } },
+  });
+
+  test.each([
+    {
+      linter: repoEslint,
+      path: "src/proxy.ts",
+      moduleInterface: "./data/audit",
+      cleanupFile: "./data/auth/rate-limit-cleanup",
+    },
+    {
+      linter: probeEslint,
+      path: "src/data/probe.js",
+      moduleInterface: "./audit",
+      cleanupFile: "./auth/rate-limit-cleanup",
+    },
+  ])(
+    "the rules apply to the real code, in $path",
+    async ({ linter, path, moduleInterface, cleanupFile }) => {
+      const [file] = await linter.lintText(
+        `import { purgeSecurityEvents } from "${moduleInterface}";
+import { deleteExpiredRateLimitRows } from "${cleanupFile}";
+export const run = [purgeSecurityEvents, deleteExpiredRateLimitRows];
+`,
+        { filePath: resolve(repoRoot, path) },
+      );
+
+      expect(file.messages.map((m) => m.message)).toEqual([
+        cleanupMessage,
+        cleanupMessage,
+      ]);
+    },
   );
 
   // The schema's own auth tables are a file named like the module, which the
