@@ -1,5 +1,5 @@
 import "server-only";
-import { loggable, logger } from "@/infra/telemetry/logger";
+import { telemetry } from "@/infra/telemetry";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { z } from "zod";
@@ -66,9 +66,7 @@ export const passwordResetRequest = {
           } catch (error) {
             // The request keeps its answer, the same with or without an
             // account (A3.5): the link has gone out already.
-            logger.error("password-reset-request-record-failed", {
-              error: loggable(error),
-            });
+            telemetry.error("password-reset-request-record-failed", error);
           }
         }),
       },
@@ -117,28 +115,22 @@ export async function afterPasswordReset(
   } catch (error) {
     // The transaction's own revocation stands: only a session that a sign-in
     // wrote in the window above would stay.
-    logger.error("password-reset-sessions-revoke-failed", {
-      error: loggable(error),
-    });
+    telemetry.error("password-reset-sessions-revoke-failed", error);
   }
   try {
     await clearFailedSignIns(user.id);
   } catch (error) {
     // The failures in a row stay as they were, and so does a lock: it ends on
     // its own, and the new password signs in once it has.
-    logger.error("password-reset-failed-sign-ins-clear-failed", {
-      error: loggable(error),
-    });
+    telemetry.error("password-reset-failed-sign-ins-clear-failed", error);
   }
   if (!user.emailVerified) {
     try {
       await internalAdapter.updateUser(user.id, { emailVerified: true });
     } catch (error) {
-      // Only the failure's name and code reach the log: the failed query's
-      // values could hold the e-mail (RNF-OBS-01).
-      logger.error("password-reset-email-verify-failed", {
-        error: loggable(error),
-      });
+      // Only the failure's name and code reach the log and Sentry: the failed
+      // query's values could hold the e-mail (RNF-OBS-01).
+      telemetry.error("password-reset-email-verify-failed", error);
     }
   }
   try {
@@ -151,6 +143,6 @@ export async function afterPasswordReset(
   } catch (error) {
     // The failed query's values hold the full IP and the user agent
     // (RNF-SEG-15).
-    logger.error("password-reset-record-failed", { error: loggable(error) });
+    telemetry.error("password-reset-record-failed", error);
   }
 }

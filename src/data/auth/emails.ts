@@ -1,4 +1,5 @@
 import "server-only";
+import { telemetry } from "@/infra/telemetry";
 import { loggable, logger } from "@/infra/telemetry/logger";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { BetterAuthPlugin } from "better-auth";
@@ -7,8 +8,14 @@ import {
   createAuthMiddleware,
   sendVerificationEmailFn,
 } from "better-auth/api";
+import { warnOnceInDay } from "@/data/daily-counts";
 import { forgotPasswordPagePath } from "@/domain/auth";
-import { type Email, mailer, type SendOptions } from "@/infra/mailer";
+import {
+  type Email,
+  mailer,
+  type SendLimit,
+  type SendOptions,
+} from "@/infra/mailer";
 import { takeFromLockWarningsBudget } from "./sign-in-lockout";
 
 // How long each link lasts: the seconds Better Auth gives its token, and the
@@ -26,15 +33,20 @@ type LinkEmailData = { user: { email: string }; url: string };
 // Starts the send and does not wait for it: the response never depends on how
 // long an e-mail takes, or on whether it leaves (A3.7, A3.9). A send that fails
 // goes to the log as an error, with the failure's name and code only, as its
-// message could carry the recipient (RNF-OBS-01). The server's adapter holds
-// the work in after() until it ends, so the request can finish first.
+// message could carry the recipient (RNF-OBS-01), and marks the day's event,
+// which warns the team. The server's adapter holds the work in after() until it
+// ends, so the request can finish first.
 type EmailKind =
   "verification" | "password reset" | "invite" | "sign-in lock warning";
 
-function startSending(kind: EmailKind, email: Email, options?: SendOptions) {
+function startSending(
+  kind: EmailKind,
+  email: Email,
+  { onlyIf }: Pick<SendOptions, "onlyIf"> = {},
+) {
   void (async () => {
     try {
-      await mailer.send(email, options);
+      await mailer.send(email, { onlyIf, onFailure: warnOfSendFailure });
     } catch (error) {
       printSendFailure(kind, error);
     }
@@ -46,6 +58,31 @@ function printSendFailure(kind: EmailKind, error: unknown) {
     email_kind: kind,
     error: loggable(error),
   });
+}
+
+// The event of a send the provider refused at a limit of its own (B4.8).
+const limitEvents: Record<SendLimit, string> = {
+  daily_quota: "email-daily-quota-reached",
+  monthly_quota: "email-monthly-quota-reached",
+  rate_limit: "email-rate-limit-reached",
+};
+
+// Warns the team of a failed send, at most once in the UTC day for each limit
+// of the provider, and once for all the other failures together: an event per
+// failure would let one attack on the e-mails spend the error reporting's quota
+// too (B4.8). The warning carries the day alone; the cause is in the log's
+// record of the failure. The mailer runs this in the send's own task.
+async function warnOfSendFailure(limit: SendLimit | null) {
+  const event =
+    limit === null ? "email-send-unexpected-failure" : limitEvents[limit];
+  try {
+    await warnOnceInDay(event, new Date());
+  } catch (error) {
+    // Without its mark, the day's event cannot keep to one, so it does not
+    // go. Its own failure does, each time: alone in the log, it would hide
+    // the one alert that the e-mails have stopped.
+    telemetry.error("email-send-mark-failed", error);
+  }
 }
 
 // Better Auth's `emailVerification.sendVerificationEmail`: the message carries

@@ -11,6 +11,7 @@ import {
   staffPasswordMinLength,
   warnsOfTheLock,
 } from "@/domain/auth";
+import { telemetry } from "@/infra/telemetry";
 import { loggable, logger } from "@/infra/telemetry/logger";
 import { sendSignInLockWarning } from "./emails";
 import { requesterOf } from "./requester";
@@ -75,12 +76,16 @@ export const afterSignIn = createAuthMiddleware(async (ctx) => {
   // A sign-in leaves one session and one occurrence, or neither (NF-2): on a
   // failure along the way, the session it created goes, and so does the cookie
   // the answer already carries. A session whose deletion fails too expires on
-  // its own. Only the failure's name and code reach the log: the failed
-  // query's values hold the full IP, the user agent and, for a refused
-  // sign-in, the e-mail it tried (RNF-SEG-15, RNF-OBS-01).
+  // its own. Only the failure's name and code reach the log and Sentry:
+  // the failed query's values hold the full IP, the user agent and, for a
+  // refused sign-in, the e-mail it tried (RNF-SEG-15, RNF-OBS-01).
   const failure = async (event: string, error: unknown) => {
-    logger.error(event, { error: loggable(error) });
-    if (created) {
+    // A refused sign-in answers 401, which tells nobody, so its failure goes
+    // to Sentry from here. With a session created the answer is a 500, and
+    // the HTTP handler already makes the one event of it (B4.4).
+    if (!created) telemetry.error(event, error);
+    else {
+      logger.error(event, { error: loggable(error) });
       try {
         await ctx.context.internalAdapter.deleteSession(created.session.token);
       } catch (deletionError) {
