@@ -161,9 +161,11 @@ function inBrasilia(at: Date) {
 // with the page's path. It goes only within the daily budget of lock warnings
 // of the 5th failure's UTC day, taken in the same task as the delivery, once
 // the response has gone, so the 5th failure answers as fast as any other
-// (NF-B3, A3.7). Like any send, it never throws: a warning that cannot even be
-// written, as with no base URL, or whose budget or delivery fails, fails to
-// the log without its recipient, and is not tried again (A3.9).
+// (NF-B3, A3.7). Like any send, it never throws, and one that fails is not
+// tried again (A3.9). A warning whose budget or delivery fails goes to the log
+// without its recipient and marks the day's event, as any failed send (B4.8).
+// One that cannot even be written, as with no base URL, starts no send: it goes
+// to the log alone.
 export function sendSignInLockWarning({
   to,
   failedAt,

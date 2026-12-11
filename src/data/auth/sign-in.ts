@@ -174,9 +174,10 @@ export const afterSignIn = createAuthMiddleware(async (ctx) => {
   // sequence of failures, as the count alone decides: before the security
   // log's write, so a write that fails or that the daily cap leaves out still
   // lets the warning go (B7.3, A5.14). The mailer sends it once the response
-  // has gone, to the e-mail the count found the account by. A warning that
-  // cannot be written or sent goes to the log, and the sign-in answers as it
-  // would without it.
+  // has gone, to the e-mail the count found the account by. A warning whose
+  // budget or delivery fails goes to the log and marks the day's event (B4.8);
+  // one that cannot be written goes to the log alone. Either way, the sign-in
+  // answers as it would without it.
   if (failed && warnsOfTheLock(failed.failures))
     sendSignInLockWarning({
       to: failed.email,
