@@ -1,5 +1,5 @@
 import "server-only";
-import { loggable, logger } from "@/infra/telemetry/logger";
+import { telemetry } from "@/infra/telemetry";
 import { passwordResetPagePath } from "@/domain/auth";
 import { auth } from "./auth";
 import { asInviteSend } from "./emails";
@@ -11,8 +11,8 @@ import { asInviteSend } from "./emails";
 //
 // Nothing here throws: the invite is done by then, and the person still gets
 // a link through "Esqueci minha senha" (A4.16), as after an e-mail that fails
-// to leave (A3.9). Only the failure's name and code reach the log: the failed
-// query's values hold the link's token (RNF-OBS-01).
+// to leave (A3.9). Only the failure's name and code reach the log and
+// Sentry: the failed query's values hold the link's token (RNF-OBS-01).
 export async function sendInviteLink(email: string) {
   try {
     await asInviteSend(() =>
@@ -21,6 +21,6 @@ export async function sendInviteLink(email: string) {
       }),
     );
   } catch (error) {
-    logger.error("staff-invite-link-send-failed", { error: loggable(error) });
+    telemetry.error("staff-invite-link-send-failed", error);
   }
 }

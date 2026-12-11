@@ -1,3 +1,4 @@
+import { attemptSend } from "./attempt";
 import type { Email, Mailer } from "./index";
 
 // The in-process adapter for the tests of seams 1 and 2 and for the seed
@@ -11,6 +12,7 @@ export function createFakeMailer() {
   // Every message a send started with, in order, whether it ended well or not,
   // and whether its check allowed it or not.
   const attempted: Email[] = [];
+  // The work of each send, which never fails: its promise does, in its place.
   const attempts: Promise<void>[] = [];
   let inFlight = 0;
   let gate: Promise<void> | null = null;
@@ -18,29 +20,40 @@ export function createFakeMailer() {
   let failure: Error | null = null;
 
   const mailer: Mailer = {
-    send(email, { onlyIf } = {}) {
+    send(email, options) {
       attempted.push(email);
       inFlight += 1;
-      const attempt = (async () => {
-        try {
-          if (gate) await gate;
-          // As the server's adapters, it asks the check after the hold, where
-          // they ask it after the response.
-          if (onlyIf && !(await onlyIf())) return;
-          if (failure) throw failure;
-          sent.push(email);
-        } finally {
-          inFlight -= 1;
-        }
-      })();
-      attempts.push(attempt);
-      return attempt;
+      return new Promise<void>((resolve, reject) => {
+        attempts.push(
+          (async () => {
+            // As the server's adapters, it runs the send after the hold, where
+            // they run it after the response.
+            if (gate) await gate;
+            await attemptSend({
+              deliver: async () => {
+                if (failure) throw failure;
+                sent.push(email);
+              },
+              options,
+              resolve: () => {
+                inFlight -= 1;
+                resolve();
+              },
+              reject: (error) => {
+                inFlight -= 1;
+                reject(error);
+              },
+            });
+          })(),
+        );
+      });
     },
   };
 
-  // Resolves once every send started so far has ended, well or not.
+  // Resolves once every send started so far has ended, well or not, and so has
+  // what each failed one does on its failure (`onFailure`).
   async function settled() {
-    await Promise.allSettled(attempts);
+    await Promise.all(attempts);
   }
 
   // Lets the held sends end, and resolves when they have.

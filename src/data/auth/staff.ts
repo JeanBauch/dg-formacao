@@ -1,5 +1,5 @@
 import "server-only";
-import { loggable, logger } from "@/infra/telemetry/logger";
+import { telemetry } from "@/infra/telemetry";
 import { headers } from "next/headers";
 import { recordSecurityEvent } from "@/data/audit";
 import type { SecurityLogRoute } from "@/domain/audit";
@@ -32,12 +32,10 @@ async function recordRefusal(
     });
   } catch (error) {
     // The request stays refused: a refusal the log missed is still a refusal.
-    // Only the failure's name and code reach the log, as the failed query's
-    // values hold the full IP and the user agent, and Next.js would print a
-    // thrown error whole (RNF-SEG-15, RNF-OBS-01).
-    logger.error("staff-gate-refusal-record-failed", {
-      error: loggable(error),
-    });
+    // Only the failure's name and code reach the log and Sentry, as the failed
+    // query's values hold the full IP and the user agent, and Next.js would
+    // print a thrown error whole (RNF-SEG-15, RNF-OBS-01).
+    telemetry.error("staff-gate-refusal-record-failed", error);
   }
 }
 

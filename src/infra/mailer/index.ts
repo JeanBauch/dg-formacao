@@ -11,11 +11,25 @@ import { resendMailer } from "./resend";
 // about the holder goes in it (A3.10).
 export type Email = { to: string; subject: string; text: string };
 
-// What a send may wait on: a check that allows it, such as the daily budget of
-// lock warnings (NF-B3). It runs in the same deferred task as the delivery,
-// right before it, once the response has gone (A3.7). When it answers false,
-// nothing is delivered and the send ends well; when it fails, the send fails.
-export type SendOptions = { onlyIf?: () => Promise<boolean> };
+// A limit of the provider that refused a send: a quota, of the day or of the
+// month, or the requests it takes per second (B4.8).
+export type SendLimit = "daily_quota" | "monthly_quota" | "rate_limit";
+
+// What runs around a delivery, in the same deferred task, once the response
+// has gone (A3.7).
+export type SendOptions = {
+  // What a send may wait on: a check that allows it, such as the daily budget
+  // of lock warnings (NF-B3). It runs right before the delivery. When it
+  // answers false, nothing is delivered and the send ends well; when it fails,
+  // the send fails.
+  onlyIf?: () => Promise<boolean>;
+  // What to do when the delivery or the check fails, such as marking the day's
+  // event (B4.8). It gets the limit the provider named, or null for any other
+  // failure, and never the failure itself, whose message could name the
+  // recipient. The send has rejected by then and does not wait for it. It
+  // reports its own failure, which the mailer drops.
+  onFailure?: (limit: SendLimit | null) => Promise<void>;
+};
 
 export type Mailer = {
   // The promise settles when the send is over, and rejects when it fails, as

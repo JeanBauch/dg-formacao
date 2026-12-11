@@ -8,14 +8,21 @@ import {
   test,
   vi,
 } from "vitest";
+import { inviteStaff } from "@/actions/auth/invite-staff";
 import { auth, requireStaff } from "@/data/auth";
 import { createFakeSentryTransport } from "@/infra/telemetry/fake";
 import { startErrorReporting } from "@/infra/telemetry/sentry";
 import { testBaseUrl } from "@/test/base-url";
 import { printedDuring } from "@/test/console";
 import { connect, testDatabase } from "@/test/db/test-database";
+import { closedGate, removeGate } from "@/test/db/write-gate";
 import { nextTestIp } from "@/test/ip";
-import { serveRequestWith, signedInHolder } from "@/test/request";
+import { fakeMailer, linkOf, resetTokenOf } from "@/test/mailer";
+import {
+  holderPassword,
+  serveRequestWith,
+  signedInHolder,
+} from "@/test/request";
 import { signedInStaff } from "@/test/staff";
 
 // The configuration is read when the code under test loads, so the DSN, a
@@ -231,5 +238,316 @@ describe("an unexpected failure of a route sends one event to Sentry (B4.5)", ()
       },
     ]);
     expect(JSON.stringify(events)).not.toContain(form.email);
+  });
+});
+
+// What a response answers, as the client reads it.
+async function answerOf(response: Response) {
+  return { status: response.status, body: await response.text() };
+}
+
+// Runs this while the application role lacks a right on a table, so the
+// database refuses what needs it, with nothing printed to the terminal.
+async function without<T>(
+  right: "insert" | "update" | "delete",
+  table: string,
+  run: () => Promise<T>,
+) {
+  await owner.unsafe(`revoke ${right} on app.${table} from dg_app`);
+  try {
+    return (await printedDuring(run)).result;
+  } finally {
+    await owner.unsafe(`grant ${right} on app.${table} to dg_app`);
+  }
+}
+
+// That exactly one event left for Sentry, this one, with none of these values.
+async function expectOneEvent(event: string, personal: string[]) {
+  const events = await sentEvents();
+  expect(events.map(({ tags }) => tags?.event)).toEqual([event]);
+  const sent = JSON.stringify(events);
+  for (const value of personal) expect(sent).not.toContain(value);
+  return events[0];
+}
+
+// The failure a swallowed one's event says: the database's refusal, by its name
+// and code alone.
+const refusedByTheDatabase = {
+  level: "error",
+  exception: {
+    values: [{ value: expect.stringMatching(/^\w+ \(42501\)$/) as unknown }],
+  },
+};
+
+// The failures the app catches and goes on from, answering as if they had not
+// happened (B4.4, B4.5): no answer tells anyone of them, so each is an event.
+describe("a failure the app goes on from sends one event to Sentry, and the answer is the same", () => {
+  function requestReset(email: string, ip = nextTestIp()) {
+    return post(
+      "/request-password-reset",
+      { email, redirectTo: "/redefinir-senha" },
+      { ip },
+    );
+  }
+
+  // A holder, and the token of a password reset link sent to their e-mail.
+  async function holderWithResetLink() {
+    const { email, userId } = await signedInHolder();
+    await fakeMailer.reset();
+    await requestReset(email);
+    await fakeMailer.settled();
+    return {
+      email,
+      userId,
+      token: await resetTokenOf(linkOf(fakeMailer.sent[0])),
+    };
+  }
+
+  const newPassword = "senha-nova-de-teste-2";
+
+  function reset(token: string, ip = nextTestIp()) {
+    return post("/reset-password", { token, newPassword }, { ip });
+  }
+
+  // What a password reset answers when nothing fails.
+  async function healthyReset() {
+    const { token } = await holderWithResetLink();
+    return answerOf(await reset(token));
+  }
+
+  test("a password reset request whose record fails", async () => {
+    const { email } = await signedInHolder();
+    const ip = nextTestIp();
+    const healthy = await answerOf(await requestReset(email));
+
+    const answer = await without("insert", "security_events", async () =>
+      answerOf(await requestReset(email, ip)),
+    );
+
+    expect(healthy.status).toBe(200);
+    expect(answer).toEqual(healthy);
+    expect(
+      await expectOneEvent("password-reset-request-record-failed", [email, ip]),
+    ).toMatchObject(refusedByTheDatabase);
+  });
+
+  test("a password reset whose second revocation of the sessions fails", async () => {
+    const healthy = await healthyReset();
+    const { email, userId, token } = await holderWithResetLink();
+    const ip = nextTestIp();
+    // The reset waits at its new password's write, past its transaction's own
+    // revocation, so the right goes only for the one after the commit.
+    const gate = await closedGate(owner, "update", "account", userId);
+    try {
+      const resetting = reset(token, ip);
+      await gate.reached();
+
+      const answer = await without("delete", "session", async () => {
+        await gate.open();
+        return answerOf(await resetting);
+      });
+
+      expect(healthy.status).toBe(200);
+      expect(answer).toEqual(healthy);
+    } finally {
+      await removeGate(owner, gate);
+    }
+    expect(
+      await expectOneEvent("password-reset-sessions-revoke-failed", [
+        email,
+        ip,
+        token,
+      ]),
+    ).toMatchObject(refusedByTheDatabase);
+  });
+
+  test.each([
+    {
+      name: "whose failed sign-ins cannot be cleared",
+      right: "delete",
+      table: "sign_in_failures",
+      event: "password-reset-failed-sign-ins-clear-failed",
+    },
+    {
+      name: "whose e-mail cannot be marked as verified",
+      right: "update",
+      table: '"user"',
+      event: "password-reset-email-verify-failed",
+    },
+    {
+      name: "whose record fails",
+      right: "insert",
+      table: "security_events",
+      event: "password-reset-record-failed",
+    },
+  ] as const)("a password reset $name", async ({ right, table, event }) => {
+    const healthy = await healthyReset();
+    const { email, token } = await holderWithResetLink();
+    const ip = nextTestIp();
+
+    const answer = await without(right, table, async () =>
+      answerOf(await reset(token, ip)),
+    );
+
+    expect(healthy.status).toBe(200);
+    expect(answer).toEqual(healthy);
+    expect(await expectOneEvent(event, [email, ip, token])).toMatchObject(
+      refusedByTheDatabase,
+    );
+  });
+
+  test("an invite whose link cannot be made", async () => {
+    const admin = await signedInStaff("admin");
+    serveRequestWith(admin.cookie, { ip: nextTestIp() });
+    const email = "convidada-inesperada@example.com";
+
+    const result = await without("insert", "verification", () =>
+      inviteStaff({ name: "Ana Fictícia", email, roles: ["instructor"] }),
+    );
+
+    expect(result).toEqual({ status: "invited" });
+    expect(
+      await expectOneEvent("staff-invite-link-send-failed", [
+        email,
+        "Ana Fictícia",
+      ]),
+    ).toMatchObject(refusedByTheDatabase);
+  });
+
+  test("a refusal of the staff gate whose record fails", async () => {
+    const { cookie, email } = await signedInHolder();
+    const ip = nextTestIp();
+    serveRequestWith(cookie, { ip });
+
+    const result = await without("insert", "security_events", () =>
+      requireStaff({ route: "/backoffice" }),
+    );
+
+    expect(result).toEqual({ status: "not_found" });
+    expect(
+      await expectOneEvent("staff-gate-refusal-record-failed", [email, ip]),
+    ).toMatchObject(refusedByTheDatabase);
+  });
+});
+
+// The same two failures of a sign-in, by the answer they end in (B4.4).
+describe("a write of a sign-in that fails sends one event to Sentry", () => {
+  const wrongPassword = "senha-errada-de-teste-3";
+
+  function signIn(email: string, password: string, ip = nextTestIp()) {
+    return post("/sign-in/email", { email, password }, { ip });
+  }
+
+  const writes = [
+    {
+      name: "the failed sign-ins in a row",
+      table: "sign_in_failures",
+      event: "sign-in-failed-sign-ins-update-failed",
+    },
+    {
+      name: "the security log's record",
+      table: "security_events",
+      event: "sign-in-record-failed",
+    },
+  ] as const;
+
+  const signInFailed = {
+    code: "SIGN_IN_FAILED",
+    message: "Não foi possível entrar. Tente de novo.",
+  };
+
+  test.each(writes)(
+    "its own, when the sign-in is refused with 401: $name",
+    async ({ table, event }) => {
+      const { email } = await signedInHolder();
+      const ip = nextTestIp();
+
+      const answer = await without("insert", table, async () =>
+        answerOf(await signIn(email, wrongPassword, ip)),
+      );
+
+      expect(answer.status).toBe(401);
+      expect(JSON.parse(answer.body)).toEqual(signInFailed);
+      expect(await expectOneEvent(event, [email, ip])).toMatchObject(
+        refusedByTheDatabase,
+      );
+    },
+  );
+
+  test("its own, when the account's lock refuses the sign-in: the security log's record", async () => {
+    const { email } = await signedInHolder();
+    for (let failure = 1; failure <= 5; failure += 1) {
+      expect((await signIn(email, wrongPassword)).status).toBe(401);
+    }
+    const ip = nextTestIp();
+
+    const answer = await without("insert", "security_events", async () =>
+      answerOf(await signIn(email, holderPassword, ip)),
+    );
+
+    expect(answer.status).toBe(401);
+    expect(JSON.parse(answer.body)).toEqual(signInFailed);
+    expect(
+      await expectOneEvent("sign-in-record-failed", [email, ip]),
+    ).toMatchObject(refusedByTheDatabase);
+  });
+
+  // The failed sign-ins are deleted, not added to, once a session exists.
+  test.each([
+    { ...writes[0], right: "delete" },
+    { ...writes[1], right: "insert" },
+  ] as const)(
+    "the handler's, when its session had been created and it answers 500: $name",
+    async ({ table, right }) => {
+      const { email } = await signedInHolder();
+      const ip = nextTestIp();
+
+      const answer = await without(right, table, async () =>
+        answerOf(await signIn(email, holderPassword, ip)),
+      );
+
+      expect(answer.status).toBe(500);
+      expect(JSON.parse(answer.body)).toEqual(signInFailed);
+      await expectOneEvent("auth-request-server-error", [email, ip]);
+    },
+  );
+});
+
+// A request that has failed already cleans up after itself. When that fails
+// too, the request keeps its one event, the handler's: what is left goes on its
+// own, the session by its expiry and the account by the daily job.
+describe("a cleanup that fails in a request that has failed already sends no event of its own", () => {
+  test("the session of a sign-in whose record failed", async () => {
+    const { email, userId } = await signedInHolder();
+
+    const response = await without("insert", "security_events", () =>
+      without("delete", "session", () =>
+        post("/sign-in/email", { email, password: holderPassword }),
+      ),
+    );
+
+    expect(response.status).toBe(500);
+    // The sign-up's session, and the one the sign-in could not delete.
+    expect(
+      await owner`
+        select count(*)::int as sessions from app.session
+        where user_id = ${userId}`,
+    ).toEqual([{ sessions: 2 }]);
+    await expectOneEvent("auth-request-server-error", [email]);
+  });
+
+  test("the account of a sign-up whose holder's profile failed", async () => {
+    const form = holder();
+
+    const response = await without("insert", "profiles", () =>
+      without("delete", '"user"', () => post("/sign-up/email", form)),
+    );
+
+    expect(response.status).toBe(500);
+    expect(
+      await owner`
+        select email from app."user" where email = ${form.email}`,
+    ).toEqual([{ email: form.email }]);
+    await expectOneEvent("auth-request-server-error", [form.email]);
   });
 });

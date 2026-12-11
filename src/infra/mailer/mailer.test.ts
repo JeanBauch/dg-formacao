@@ -7,9 +7,14 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 // Next's after(), held by the test: a task runs only when the test says that the
 // response has been sent, as Next runs it then.
+// Outside a request it holds nothing and throws.
 const heldTasks = vi.hoisted((): (() => unknown)[] => []);
+const request = vi.hoisted(() => ({ isServed: true }));
 vi.mock("next/server", () => ({
   after: (task: () => unknown) => {
+    if (!request.isServed) {
+      throw new Error("`after` was called outside a request scope.");
+    }
     heldTasks.push(task);
   },
 }));
@@ -27,6 +32,7 @@ let workingDirectory: string;
 // in an empty one of its own.
 beforeEach(async () => {
   heldTasks.length = 0;
+  request.isServed = true;
   workingDirectory = await mkdtemp(join(tmpdir(), "dg-mailer-"));
   process.chdir(workingDirectory);
 });
@@ -217,6 +223,106 @@ describe("a send with a condition", () => {
 
     await expect(Promise.resolve(heldTasks[0]())).resolves.toBeUndefined();
     await failure;
+    expect(await mailbox()).toEqual([]);
+  });
+});
+
+// Whoever starts a send may say what to do when it fails, such as marking the
+// day's event (B4.8). It runs in the send's own task, which keeps the server's
+// function alive until it ends.
+describe("what a send does on its failure", () => {
+  test("runs in the send's task: the send rejects without waiting for it, and the task ends only once it has ended", async () => {
+    const mailer = await mailerFor(localWithTheFileAdapter);
+    await writeFile(".mailbox", "");
+    const told: unknown[] = [];
+    let endIt = () => {};
+    const sending = mailer.send(email, {
+      onFailure: (limit) => {
+        told.push(limit);
+        return new Promise<void>((resolve) => {
+          endIt = resolve;
+        });
+      },
+    });
+    const failure = expect(sending).rejects.toMatchObject({ code: "EEXIST" });
+    let taskEnded = false;
+
+    const task = Promise.resolve(heldTasks[0]()).then(() => {
+      taskEnded = true;
+    });
+
+    await failure;
+    await delay(50);
+    // No limit of the provider: the failure is none of its.
+    expect(told).toEqual([null]);
+    expect(taskEnded).toBe(false);
+
+    endIt();
+    await task;
+    expect(taskEnded).toBe(true);
+  });
+
+  test("runs when the condition fails too, and not when the send ends well or the condition refuses it", async () => {
+    const mailer = await mailerFor(localWithTheFileAdapter);
+    const told: string[] = [];
+    const send = (name: string, onlyIf?: () => Promise<boolean>) =>
+      mailer.send(email, {
+        onlyIf,
+        onFailure: async (limit) => {
+          told.push(`${name}: ${limit}`);
+        },
+      });
+
+    const sends = Promise.allSettled([
+      send("delivered"),
+      send("refused by the condition", async () => false),
+      send("failed condition", async () => {
+        throw new Error("The count failed");
+      }),
+    ]);
+    await Promise.all(heldTasks.map((task) => task()));
+
+    expect((await sends).map(({ status }) => status)).toEqual([
+      "fulfilled",
+      "fulfilled",
+      "rejected",
+    ]);
+    expect(told).toEqual(["failed condition: null"]);
+  });
+
+  test.each([
+    ["rejects", () => Promise.reject(new Error("The mark failed"))],
+    [
+      "throws",
+      () => {
+        throw new Error("The mark failed");
+      },
+    ],
+  ])(
+    "that %s changes neither the send's failure nor the task Next runs, which does not fail",
+    async (_, onFailure) => {
+      const mailer = await mailerFor(localWithTheFileAdapter);
+      await writeFile(".mailbox", "");
+      const failure = expect(
+        mailer.send(email, { onFailure }),
+      ).rejects.toMatchObject({ code: "EEXIST" });
+
+      await expect(Promise.resolve(heldTasks[0]())).resolves.toBeUndefined();
+      await failure;
+    },
+  );
+
+  test("does not run for a send outside a request, which after() refuses: the send rejects with that, and nothing is delivered", async () => {
+    const mailer = await mailerFor(localWithTheFileAdapter);
+    request.isServed = false;
+    const onFailure = vi.fn(async () => {});
+
+    await expect(mailer.send(email, { onFailure })).rejects.toThrow(
+      "outside a request scope",
+    );
+
+    await delay(50);
+    expect(onFailure).not.toHaveBeenCalled();
     expect(await mailbox()).toEqual([]);
   });
 });
