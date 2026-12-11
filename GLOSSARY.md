@@ -261,6 +261,11 @@ Número máximo de avisos de bloqueio de login enviados por e-mail num dia UTC, 
 _No código_: `SIGN_IN_LOCK_WARNINGS_DAILY_BUDGET`.
 _Evitar_: limite, cota
 
+**Marca diária**:
+Registro no banco de que um aviso à equipe já saiu num dia UTC. Garante que cada tipo de aviso saia no máximo uma vez por dia, por mais vezes que a causa se repita e por mais instâncias que o app tenha. Usada no orçamento diário de avisos e nas falhas de envio de e-mail.
+_No código_: `warnOnceInDay`, sobre a tabela `daily_counts`.
+_Evitar_: flag, trava
+
 **Linha de transbordo**:
 Linha do registro de segurança que só conta os eventos que criariam uma linha nova acima do teto diário: uma por evento e hora, sem IP, user agent nem detalhes. A falha de login e o pedido de redefinição contra conta de equipe têm a sua, com a conta.
 _No código_: `overflowRow`, com a chave começando por `overflow:`.
