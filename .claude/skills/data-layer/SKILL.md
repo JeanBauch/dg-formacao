@@ -54,13 +54,17 @@ A read or a write whose values hold a secret or personal data, and whose error c
 
 ## Logs
 
-- **Every log record goes through the app's logger** (`logger`, in the telemetry's infrastructure), never straight to the console or through a library's own logger: each record is one line of JSON and, with the export on, an OTLP log record (B4.2).
+- **Every log record goes through the app's logger** (`logger`, in the telemetry's infrastructure), never straight to the console or through a library's own logger: each record is one line of JSON and, with the export on, an OTLP log record (B4.2). The `telemetry` interface (`telemetry.warn`, `telemetry.error`) writes through the `logger` too, so what it reports reaches the log by the same path.
 - **A record names its event in kebab-case**, such as `email-send-failed`. A convention: no test checks the spelling, and every event in `src` today follows it.
 - **A record holds only the keys of the closed list** (`logKeys`): the five the logger fills itself (`level`, `event`, `trace_id`, `release`, `env`) and the ones a record may add. A key off the list is refused by the type and dropped at run time, so no personal data reaches the log (RNF-OBS-01, RNF-SEG-15).
 - **A new field joins the list, and the seam 3 test of the logger** ("the closed list of keys (B4.2, NF-B4)"), with the list at 50 keys at most: the provider's dataset takes up to 256 fields.
 - **The `error` key takes only what `loggable` makes of a failure.** `loggable` is the one function that produces its type: the failure's name and the database's error code, never its message, which for a failed query carries the values it sent.
+- **A failure goes by what the code does with it (B4.4, B4.5).**
+  - **Caught and not rethrown:** it goes through `telemetry.error(event, error)`, never only through the `logger`. The record in the log is the same, with the failure's name and code, and Sentry gets an event: the name, the code and the stack, never the message.
+  - **Rethrown, or ending in a 500 answer:** it reaches Sentry without a call of its own, through the server's instrumentation (`onRequestError`) or, for the auth routes, through the HTTP handler's `auth-request-failed` and `auth-request-server-error`. A cleanup that fails inside a request that already ends in 500 stays in the log only, so that the request makes one event (see "Unverified: swallowed failures that still go only to the log").
+  - **An expected result (4xx):** it is no unexpected error, so it does not go through `telemetry.error` and no event reaches Sentry. Better Auth's own lines are another matter: skill `auth-identity`, HTTP-HANDLER.md, "Unverified: what Better Auth's own lines send".
 
-Tests: `src/infra/telemetry/logger.test.ts`, "the closed list of keys (B4.2, NF-B4)" > "has at most 50 keys, and every record's keys are in it", "every key of the list a record may add reaches the record", "a key off the list is refused by the type and dropped at run time" and "the error key takes only what loggable() made of a failure".
+Tests: `src/infra/telemetry/logger.test.ts`, "the closed list of keys (B4.2, NF-B4)" > "has at most 50 keys, and every record's keys are in it", "every key of the list a record may add reaches the record", "a key off the list is refused by the type and dropped at run time" and "the error key takes only what loggable() made of a failure". For the rule above: `src/infra/telemetry/sentry.test.ts`, "an unexpected error of the server (B4.4)" and "the same event twice in a row" > "an unexpected error reaches Sentry each time"; `src/instrumentation.test.ts`, "an error of a request served on Node goes to the error reporting" (that `onRequestError` hands the error to the reporting: no test shows Next.js calling it for the failures above); `src/data/auth/unexpected-errors.db.test.ts`, "an expected result sends no event to Sentry (B4.5)" and "an unexpected failure of a route sends one event to Sentry (B4.5)".
 
 ## Schema changes
 
@@ -91,6 +95,14 @@ No code or test backs these rules yet: the catalog arrives in R3, and no `course
 - **Derived columns** (`content_format`, totals, `search_text`): each comes from one pure function in `src/domain`, and every write path that changes an input calls it.
 - **References, never URLs:** files are referenced through `media_objects.id` and videos through `videos.id`. URLs are generated at read time.
 - **Search:** normalize the term with the same `normalizeSearchText` that writes `courses.search_text`, escape `%` and `_`, then use `ilike`, which the GIN trigram index serves.
+
+## Unverified: swallowed failures that still go only to the log
+
+No test backs this: it is a state of the code that ticket #72 changes.
+
+- **The rule of Logs above, "caught and not rethrown goes through `telemetry.error`", does not hold everywhere in the code yet.** Some failures the code catches and does not rethrow still go only to the `logger`. The list of them, and the ones that stay out on purpose, are in #72. Do not copy the old pattern, `logger.error(event, { error: loggable(error) })` in a `catch` that goes on: use `telemetry.error`.
+- **A sign-in's failure ends in 500 only when its session was created.** For `sign-in-record-failed` and `sign-in-failed-sign-ins-update-failed`, the answer of a refused sign-in is 401, with the code `SIGN_IN_FAILED`, and Sentry gets nothing: the failure stays in the log. Test, of the answer and the log record: `sign-in-lockout.db.test.ts`, "the sign-in answers its failure, as a wrong password whose record fails does, and the warning still goes, with the 5th failure's date and time". That Sentry gets nothing is not tested.
+- **A cleanup that fails inside a request already ending in 500 stays in the log only**, as `sign-in-session-delete-failed` and `sign-up-user-delete-failed` do, so that the request makes one event. No test shows the single event, and no test shows that these two reach no event.
 
 ## Unverified: decided in #59, not in the code yet
 
