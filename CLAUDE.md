@@ -14,7 +14,7 @@ Claude Code reads this file instead of AGENTS.md, so the Next.js agent rules are
 - Typecheck: `pnpm typecheck` · Lint: `pnpm lint` · Unit: `pnpm test` · E2E: `pnpm test:e2e`
 - Local services: the database tests need the local Postgres; start it with `pnpm db:up` (Docker must be running).
 - Development database, in this order: `pnpm db:up` · `pnpm db:roles part-1` · `pnpm db:migrate` · `pnpm db:roles part-2` · `pnpm db:seed`.
-- `pnpm test:e2e` needs the local Postgres (`pnpm db:up`) and a `pnpm build` of the current code: it serves the last build, even a stale one.
+- `pnpm test:e2e` needs the local Postgres (`pnpm db:up`) and a `pnpm build` of the current code, made with `SENTRY_DSN=http://chaveficticia@localhost:3190/1` exported as in CI: it serves the last build, even a stale one.
 - `pnpm build` needs the required configuration variables, from `.env.local` or exported in the shell.
 - Like the database tests, `pnpm test:e2e` never runs at the same time as another test run: its setup alters the roles, which belong to the whole Postgres instance.
 
