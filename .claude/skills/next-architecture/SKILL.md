@@ -41,16 +41,20 @@ Rules for Next.js 16.4 with Cache Components. Your training data predates this v
 
 ## Layers
 
-| Layer       | Folder                              | Holds                                                                         |
-| ----------- | ----------------------------------- | ----------------------------------------------------------------------------- |
-| Model       | `src/domain/`                       | types, invariants, permission policies; pure, no `next/*`                     |
-| Data        | `src/data/`                         | `import 'server-only'`; queries, session checks, DTOs, `"use cache"` and tags |
-| Actions     | `src/actions/`                      | `"use server"`; thin: validate → data → tags                                  |
-| Composition | `src/app/`                          | Server Components that call `data/` and place Suspense; no inline queries     |
-| ViewModel   | `src/ui/<feature>/use-<feature>.ts` | client hook: UI state, `useOptimistic`, `useActionState`, named commands      |
-| View        | `src/ui/<feature>/`                 | props in, JSX out; no fetching, no rules                                      |
+| Layer          | Folder                              | Holds                                                                                                                                                                       |
+| -------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Model          | `src/domain/`                       | types, invariants, permission policies; pure, no `next/*`                                                                                                                   |
+| Data           | `src/data/`                         | `import 'server-only'`; queries, session checks, DTOs, `"use cache"` and tags                                                                                               |
+| Actions        | `src/actions/`                      | `"use server"`; thin: validate → data → tags                                                                                                                                |
+| Composition    | `src/app/`                          | Server Components that call `data/` and place Suspense; no inline queries                                                                                                   |
+| ViewModel      | `src/ui/<feature>/use-<feature>.ts` | client hook: UI state, `useOptimistic`, `useActionState`, named commands                                                                                                    |
+| View           | `src/ui/<feature>/`                 | props in, JSX out; no fetching, no rules                                                                                                                                    |
+| Infrastructure | `src/infra/<capability>/`           | provider adapters (`mailer`, `telemetry`) behind the application's own interfaces; only this layer imports a provider SDK                                                   |
+| Jobs           | `src/jobs/`                         | idempotent jobs, called only by the job's route (`/api/jobs/<name>`), which authenticates the caller before any job runs; the cleanups of `data/` are called only from here |
 
 `ui/` and `"use client"` files never import `data/`. Policies are pure functions in `domain/`, applied in `data/`.
+
+Provider SDKs are imported only in `infra/`. Tests: `src/lint/boundaries.test.ts`, "provider SDKs stay in the infrastructure layer (A6.1)". The cleanups of `data/` are imported only by the jobs layer, and the jobs layer only by the job's route; the lint refuses the rest. Tests: `src/lint/boundaries.test.ts`, "only the jobs layer reaches the cleanups, and only the job's route reaches the jobs layer (B4.11)". The jobs' idempotence is each cleanup's own: "run again, deletes nothing and changes nothing" in `users-without-holder-profile.db.test.ts`, `rate-limit-cleanup.db.test.ts` and `security-events-purge.db.test.ts`.
 
 ## Routing
 

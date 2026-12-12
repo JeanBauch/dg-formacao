@@ -299,6 +299,7 @@ Nível de uso de uma cota que dispara a troca de plano ou de provedor.
 
 **Job diário**:
 Tarefa agendada uma vez por dia na hospedagem, que faz as limpezas e registra cada execução.
+_No código_: `runDailyJob` (em `src/jobs`), chamada pela rota `GET /api/jobs/daily`; `DailyJobCounts`, as contagens que ela devolve.
 
 **Relatório de capacidade**:
 Relatório diário, rodado no GitHub Actions, que mede o uso de cada cota gratuita e abre issues quando ela se aproxima do teto.

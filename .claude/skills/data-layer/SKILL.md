@@ -101,6 +101,6 @@ No code or test backs these rules yet: the catalog arrives in R3, and no `course
 
 ## Unverified: decided in #59, not in the code yet
 
-No code or test backs this rule yet: spec #59 decided it (B4.12), and the ticket of the daily job brings it into the code. It replaces the read-only role's reach above (A1.3 of spec #3) once that ticket merges; until then the ticket wins over this section.
+No code or test backs this rule yet: spec #59 decided it (B4.12), and #74 brings it into the code. It replaces the read-only role's reach above (A1.3 of spec #3) once #74 merges; until then #74 wins over this section.
 
 - **The read-only role also reads `job_runs`**, besides the security log and the audit log. Only the daily job writes `job_runs`, and `audit` owns the table. The check of the roles after part 2 covers this read (B3.5).
