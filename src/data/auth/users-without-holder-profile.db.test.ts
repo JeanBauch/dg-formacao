@@ -4,6 +4,7 @@ import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import { auth, deleteUsersWithoutHolderProfile } from "@/data/auth";
 import { passwordResetPagePath } from "@/domain/auth";
 import { testBaseUrl } from "@/test/base-url";
+import { statementsSentDuring } from "@/test/db/statements";
 import { connect, testDatabase } from "@/test/db/test-database";
 import { waitingOnRowLocks } from "@/test/db/write-gate";
 import { nextTestIp } from "@/test/ip";
@@ -241,6 +242,45 @@ describe("the cleanup of the accounts without the holder's profile (A2.14)", () 
     } finally {
       commit();
       await writer.end();
+    }
+  });
+});
+
+// This many accounts a sign-up left without the holder's profile 24 hours and
+// 1 minute ago, with fictitious e-mails of a domain reserved for
+// documentation, written straight to the table. Returns their ids.
+async function abandonedAccounts(count: number) {
+  const ids = Array.from({ length: count }, () => uuidv7());
+  for (const id of ids) {
+    await owner`
+      insert into app."user" (id, name, email, role, created_at)
+      values (${id}, 'Conta Fictícia', ${`${id}@example.com`}, 'user',
+        now() - interval '24 hours 1 minute')`;
+  }
+  return ids;
+}
+
+describe("the cleanup's statements (NF-B1, NF-6)", () => {
+  // Postgres takes at most 65,535 values in one statement: a cleanup that sent
+  // the accounts' ids would fail with tens of thousands of them.
+  test("are the same statements, with the same values, with 2 and with 20 accounts due, and none of them carries an account's id", async () => {
+    const twoIds = await abandonedAccounts(2);
+    const two = await statementsSentDuring(() =>
+      deleteUsersWithoutHolderProfile(),
+    );
+    const twentyIds = await abandonedAccounts(20);
+    const twenty = await statementsSentDuring(() =>
+      deleteUsersWithoutHolderProfile(),
+    );
+
+    expect([two.result, twenty.result]).toEqual([2, 20]);
+    // The lock and the delete, in one transaction.
+    expect(two.statements).toHaveLength(4);
+    expect(twenty.statements).toEqual(two.statements);
+    expect(twenty.values).toEqual(two.values);
+    for (const id of [...twoIds, ...twentyIds]) {
+      expect(twenty.values).not.toContain(id);
+      expect(two.values).not.toContain(id);
     }
   });
 });

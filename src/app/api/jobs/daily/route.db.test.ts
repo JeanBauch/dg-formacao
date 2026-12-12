@@ -10,6 +10,7 @@ import {
   vi,
 } from "vitest";
 import { testBaseUrl } from "@/test/base-url";
+import { statementsSentDuring } from "@/test/db/statements";
 import { connect, testDatabase } from "@/test/db/test-database";
 import {
   pinged,
@@ -18,8 +19,9 @@ import {
 } from "@/test/heartbeat-server";
 import { nextTestIp } from "@/test/ip";
 import { signUp } from "@/test/sign-up";
+import { staffUser } from "@/test/staff";
 import { fakeTelemetry } from "@/test/telemetry";
-import { GET } from "./route";
+import { GET, maxDuration } from "./route";
 
 // The configuration is read when the code under test loads, so the job's
 // secret, a fictitious one built by repetition, is set before the imports run,
@@ -353,4 +355,148 @@ describe("the record of a run and the heartbeat (B4.12)", () => {
     ]);
     expect(pings()).toEqual(["GET", "GET"]);
   });
+});
+
+// The time the platform gives the job's function, in milliseconds: the route's
+// own `maxDuration`, the Hobby plan's 300 s (NF-B1). No limit is measured on
+// the machine that writes the test.
+const platformLimitMs = maxDuration * 1000;
+
+// How many accounts the job must delete in one run (B4.13): more than the
+// 65,535 values Postgres takes in one statement.
+const abandonedCount = 70_000;
+
+// Every row of the accounts and of what the database deletes with them, table
+// by table: the accounts, their sessions, login identities, profiles and
+// consents. With ids, only those accounts' rows.
+async function accountRows(ids?: string[]) {
+  const of = (column: string) =>
+    ids === undefined
+      ? owner``
+      : owner`where ${owner(column)} in ${owner(ids)}`;
+  return {
+    users: await owner`select * from app."user" ${of("id")} order by id`,
+    sessions:
+      await owner`select * from app.session ${of("user_id")} order by id`,
+    loginIdentities:
+      await owner`select * from app.account ${of("user_id")} order by id`,
+    profiles:
+      await owner`select * from app.profiles ${of("user_id")} order by id`,
+    consents:
+      await owner`select * from app.consents ${of("user_id")} order by id`,
+  };
+}
+
+describe("the daily job with 70,000 accounts without the holder's profile (B4.13, NF-B1)", () => {
+  // What the job sent with 2 accounts due, and the accounts that must stay.
+  let withTwo: string[] = [];
+  let stayingIds: string[] = [];
+
+  // Outside the test's time, under the same limit: the job runs once with 2
+  // accounts due, then the 70,000 accounts and those that stay are written.
+  // The accounts take two statements, as the migrations role, each from
+  // generate_series: one writes the accounts, of fictitious e-mails of a
+  // domain reserved for documentation, created 24 hours and 1 minute ago,
+  // and the other a password login identity for each. That is what an account
+  // its sign-up left behind has: the sign-up's hook writes the profile and the
+  // consents together.
+  beforeEach(async () => {
+    await owner`
+      insert into app."user" (id, name, email, role, created_at)
+      select gen_random_uuid()::text, 'Conta Fictícia',
+        'duas-' || n || '@example.com', 'user',
+        now() - interval '24 hours 1 minute'
+      from generate_series(1, 2) as n`;
+    const two = await statementsSentDuring(() => callJob(`Bearer ${secret}`));
+    expect(await two.result.json()).toMatchObject({
+      usersWithoutHolderProfile: 2,
+    });
+    withTwo = two.statements;
+
+    const withProfile = await signUp(
+      `titular-${randomUUID()}@example.com`,
+      "senha-de-teste-1",
+    );
+    await owner`
+      update app."user" set created_at = now() - '24 hours 1 minute'::interval
+      where id = ${withProfile.userId}`;
+    const staff = await staffUser("admin");
+    const recent = await signUp(
+      `titular-${randomUUID()}@example.com`,
+      "senha-de-teste-1",
+    );
+    for (const { userId, age } of [
+      { userId: staff.userId, age: "24 hours 1 minute" },
+      { userId: recent.userId, age: "23 hours 59 minutes" },
+    ]) {
+      await owner`delete from app.profiles where user_id = ${userId}`;
+      await owner`
+        update app."user" set created_at = now() - ${age}::interval
+        where id = ${userId}`;
+    }
+    stayingIds = [withProfile.userId, staff.userId, recent.userId];
+
+    await owner`
+      insert into app."user" (id, name, email, role, created_at)
+      select gen_random_uuid()::text, 'Conta Fictícia',
+        'abandonada-' || n || '@example.com', 'user',
+        now() - interval '24 hours 1 minute'
+      from generate_series(1, ${abandonedCount}) as n`;
+    await owner`
+      insert into app.account
+        (id, account_id, provider_id, user_id, password, updated_at)
+      select gen_random_uuid()::text, id, 'credential', id, 'hash-ficticio',
+        now()
+      from app."user" where email like 'abandonada-%@example.com'`;
+  }, platformLimitMs);
+
+  test(
+    "deletes them all, with their login identities, in the same statements as with 2, keeps the account with the holder's profile, the staff account and the recent one, and records the run",
+    { timeout: platformLimitMs },
+    async () => {
+      const [written] = await owner<{ abandoned: number; logins: number }[]>`
+        select
+          (select count(*)::int from app."user"
+            where email like 'abandonada-%@example.com') as abandoned,
+          (select count(*)::int from app.account a join app."user" u
+            on u.id = a.user_id
+            where u.email like 'abandonada-%@example.com') as logins`;
+      expect(written).toEqual({
+        abandoned: abandonedCount,
+        logins: abandonedCount,
+      });
+      const staying = await accountRows(stayingIds);
+
+      const run = await statementsSentDuring(() => callJob(`Bearer ${secret}`));
+
+      expect(run.result.status).toBe(200);
+      expect(await run.result.json()).toEqual({
+        usersWithoutHolderProfile: abandonedCount,
+        expiredRateLimitRows: 0,
+        securityEvents: 0,
+      });
+      // Only the three accounts that stay, unchanged, and their rows are
+      // left: none of the 70,000, nor any of their login identities.
+      expect(await accountRows()).toEqual(staying);
+      // The statements' text only: the record of runs sends the run's times.
+      expect(run.statements).toEqual(withTwo);
+      expect(
+        (await jobRuns()).map(({ status, details }) => ({ status, details })),
+      ).toEqual([
+        {
+          status: "succeeded",
+          details: expect.objectContaining({
+            usersWithoutHolderProfile: 2,
+          }) as unknown,
+        },
+        {
+          status: "succeeded",
+          details: expect.objectContaining({
+            usersWithoutHolderProfile: abandonedCount,
+            failedSteps: [],
+          }) as unknown,
+        },
+      ]);
+    },
+  );
 });
