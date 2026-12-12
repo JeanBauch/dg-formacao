@@ -30,6 +30,19 @@ const stagingEnv = {
   VERCEL_GIT_COMMIT_SHA: "fedcba9876543210fedcba9876543210fedcba98",
 };
 
+// Staging's source under this environment's name, with the daily job's
+// heartbeat production asks for (B4.12), a fictitious one.
+function hostedEnv(appEnv: string) {
+  return {
+    ...stagingEnv,
+    APP_ENV: appEnv,
+    ...(appEnv === "production" && {
+      DAILY_JOB_HEARTBEAT_URL:
+        "https://uptime.example.test/api/v1/heartbeat/tokenficticio",
+    }),
+  };
+}
+
 describe("a valid configuration", () => {
   test("a local source parses into typed values", () => {
     expect(parseEnv(localEnv)).toEqual({
@@ -58,7 +71,7 @@ describe("the application environment (A1.6)", () => {
   test.each(["local", "ci", "staging", "production"])(
     "%s is accepted",
     (appEnv) => {
-      expect(parseEnv({ ...stagingEnv, APP_ENV: appEnv }).APP_ENV).toBe(appEnv);
+      expect(parseEnv(hostedEnv(appEnv)).APP_ENV).toBe(appEnv);
     },
   );
 
@@ -81,7 +94,7 @@ describe("the application environment (A1.6)", () => {
   test.each(["staging", "production"])(
     "%s with the VERCEL variable defined is accepted",
     (appEnv) => {
-      const source = { ...stagingEnv, APP_ENV: appEnv, VERCEL: "1" };
+      const source = { ...hostedEnv(appEnv), VERCEL: "1" };
 
       expect(parseEnv(source).APP_ENV).toBe(appEnv);
     },
@@ -91,8 +104,7 @@ describe("the application environment (A1.6)", () => {
     "%s with a database URL that does not require TLS is rejected",
     (appEnv) => {
       const withoutTls = {
-        ...stagingEnv,
-        APP_ENV: appEnv,
+        ...hostedEnv(appEnv),
         DATABASE_URL:
           "postgresql://fake_user:fake_pass@db.example.test/fake_db",
       };
@@ -121,8 +133,7 @@ describe("the application environment (A1.6)", () => {
     ["production", "verify-ca"],
   ])("%s with sslmode=%s is refused by that name", (appEnv, sslmode) => {
     const message = messageOf({
-      ...stagingEnv,
-      APP_ENV: appEnv,
+      ...hostedEnv(appEnv),
       DATABASE_URL: `postgresql://fake_user:fake_pass@db.example.test/fake_db?sslmode=${sslmode}`,
     });
 
@@ -134,7 +145,7 @@ describe("the application environment (A1.6)", () => {
   test.each(["staging", "production"])(
     "%s with sslmode=verify-full and the project's CA is accepted",
     (appEnv) => {
-      const source = { ...stagingEnv, APP_ENV: appEnv };
+      const source = hostedEnv(appEnv);
 
       expect(parseEnv(source)).toMatchObject({
         APP_ENV: appEnv,
@@ -147,8 +158,7 @@ describe("the application environment (A1.6)", () => {
     "%s without the project's CA, absent or empty, is refused by that name",
     (appEnv) => {
       const absent: Record<string, string | undefined> = {
-        ...stagingEnv,
-        APP_ENV: appEnv,
+        ...hostedEnv(appEnv),
       };
       delete absent.DATABASE_CA_CERT;
 
@@ -189,8 +199,7 @@ describe("the application environment (A1.6)", () => {
     "%s with a project's CA of whitespace only refuses it as absent",
     (appEnv) => {
       const message = messageOf({
-        ...stagingEnv,
-        APP_ENV: appEnv,
+        ...hostedEnv(appEnv),
         DATABASE_CA_CERT: " \n",
       });
 
@@ -209,7 +218,7 @@ describe("the application environment (A1.6)", () => {
     "the file mail adapter is rejected in %s",
     (appEnv) => {
       expect(
-        isInvalid({ ...stagingEnv, APP_ENV: appEnv, MAILER_ADAPTER: "file" }),
+        isInvalid({ ...hostedEnv(appEnv), MAILER_ADAPTER: "file" }),
       ).toThrow(/MAILER_ADAPTER/);
     },
   );
@@ -264,8 +273,7 @@ describe("the base URL of Better Auth (A2.7)", () => {
     "%s without it, absent or empty, is refused by that name",
     (appEnv) => {
       const absent: Record<string, string | undefined> = {
-        ...stagingEnv,
-        APP_ENV: appEnv,
+        ...hostedEnv(appEnv),
       };
       delete absent.BETTER_AUTH_URL;
 
@@ -279,8 +287,7 @@ describe("the base URL of Better Auth (A2.7)", () => {
     "%s with one that is not https is refused by that name, with no value printed",
     (appEnv) => {
       const message = messageOf({
-        ...stagingEnv,
-        APP_ENV: appEnv,
+        ...hostedEnv(appEnv),
         BETTER_AUTH_URL: "http://plataforma.example.test",
       });
 
@@ -362,8 +369,7 @@ describe("the secret of Better Auth (B7.4)", () => {
     "%s without it, absent or empty, is refused by that name",
     (appEnv) => {
       const absent: Record<string, string | undefined> = {
-        ...stagingEnv,
-        APP_ENV: appEnv,
+        ...hostedEnv(appEnv),
       };
       delete absent.BETTER_AUTH_SECRET;
 
@@ -377,8 +383,7 @@ describe("the secret of Better Auth (B7.4)", () => {
     "%s with one of 31 characters is refused by that name, with no value printed",
     (appEnv) => {
       const message = messageOf({
-        ...stagingEnv,
-        APP_ENV: appEnv,
+        ...hostedEnv(appEnv),
         BETTER_AUTH_SECRET: shortSecret,
       });
 
@@ -394,8 +399,7 @@ describe("the secret of Better Auth (B7.4)", () => {
     "%s with Better Auth's default secret is refused by that name, with no value printed",
     (appEnv) => {
       const message = messageOf({
-        ...stagingEnv,
-        APP_ENV: appEnv,
+        ...hostedEnv(appEnv),
         BETTER_AUTH_SECRET: "better-auth-secret-12345678901234567890",
       });
 
@@ -408,8 +412,7 @@ describe("the secret of Better Auth (B7.4)", () => {
     "%s runs with one of 32 characters",
     (appEnv) => {
       const source = {
-        ...stagingEnv,
-        APP_ENV: appEnv,
+        ...hostedEnv(appEnv),
         BETTER_AUTH_SECRET: longEnoughSecret,
       };
 
@@ -444,8 +447,7 @@ describe("the secret of the jobs (B7.8)", () => {
     "%s without it, absent or empty, is refused by that name",
     (appEnv) => {
       const absent: Record<string, string | undefined> = {
-        ...stagingEnv,
-        APP_ENV: appEnv,
+        ...hostedEnv(appEnv),
       };
       delete absent.CRON_SECRET;
 
@@ -459,8 +461,7 @@ describe("the secret of the jobs (B7.8)", () => {
     "%s with one of 31 characters is refused by that name, with no value printed",
     (appEnv) => {
       const message = messageOf({
-        ...stagingEnv,
-        APP_ENV: appEnv,
+        ...hostedEnv(appEnv),
         CRON_SECRET: shortSecret,
       });
 
@@ -473,8 +474,7 @@ describe("the secret of the jobs (B7.8)", () => {
     "%s runs with one of 32 characters",
     (appEnv) => {
       const source = {
-        ...stagingEnv,
-        APP_ENV: appEnv,
+        ...hostedEnv(appEnv),
         CRON_SECRET: longEnoughSecret,
       };
 
@@ -520,6 +520,83 @@ describe("the secret of the jobs (B7.8)", () => {
       expect(parseEnv(source).CRON_SECRET).toBeUndefined();
       expect(
         parseEnv({ ...source, CRON_SECRET: "" }).CRON_SECRET,
+      ).toBeUndefined();
+    },
+  );
+});
+
+// B4.12: the daily job's heartbeat is production's alone, so a call in
+// another environment, even with its own secret, never pings it. Its URL is a
+// secret: the provider calls it the heartbeat's secret URL.
+describe("the URL of the daily job's heartbeat (B4.12)", () => {
+  const token = "tokenficticiodoheartbeat";
+  const heartbeatUrl = `https://uptime.example.test/api/v1/heartbeat/${token}`;
+
+  test("production without it, absent or empty, is refused by that name", () => {
+    const absent = { ...stagingEnv, APP_ENV: "production" };
+
+    for (const source of [absent, { ...absent, DAILY_JOB_HEARTBEAT_URL: "" }]) {
+      expect(messageOf(source)).toContain(
+        "DAILY_JOB_HEARTBEAT_URL: is required when APP_ENV is production",
+      );
+    }
+  });
+
+  test("production runs with an https one", () => {
+    const source = {
+      ...stagingEnv,
+      APP_ENV: "production",
+      DAILY_JOB_HEARTBEAT_URL: heartbeatUrl,
+    };
+
+    expect(parseEnv(source).DAILY_JOB_HEARTBEAT_URL).toBe(heartbeatUrl);
+  });
+
+  test.each([
+    ["an http one", `http://uptime.example.test/api/v1/heartbeat/${token}`],
+    ["one that is no URL", `uptime.example.test/${token}`],
+  ])(
+    "production with %s is refused by that name, with no value printed",
+    (_, url) => {
+      const message = messageOf({
+        ...stagingEnv,
+        APP_ENV: "production",
+        DAILY_JOB_HEARTBEAT_URL: url,
+      });
+
+      expect(message).toContain("DAILY_JOB_HEARTBEAT_URL");
+      expect(message).not.toContain(token);
+    },
+  );
+
+  test.each(["staging", "local", "ci"])(
+    "%s with one is refused by that name, with no value printed",
+    (appEnv) => {
+      const message = messageOf({
+        ...(appEnv === "staging" ? stagingEnv : localEnv),
+        APP_ENV: appEnv,
+        DAILY_JOB_HEARTBEAT_URL: heartbeatUrl,
+      });
+
+      expect(message).toContain(
+        "DAILY_JOB_HEARTBEAT_URL: must be empty unless APP_ENV is production",
+      );
+      expect(message).not.toContain(token);
+    },
+  );
+
+  test.each(["staging", "local", "ci"])(
+    "%s runs without it, absent or empty, which counts as absent",
+    (appEnv) => {
+      const source = {
+        ...(appEnv === "staging" ? stagingEnv : localEnv),
+        APP_ENV: appEnv,
+      };
+
+      expect(parseEnv(source).DAILY_JOB_HEARTBEAT_URL).toBeUndefined();
+      expect(
+        parseEnv({ ...source, DAILY_JOB_HEARTBEAT_URL: "" })
+          .DAILY_JOB_HEARTBEAT_URL,
       ).toBeUndefined();
     },
   );
@@ -595,7 +672,7 @@ describe("the security log's daily cap (A5.14)", () => {
 });
 
 describe("the daily budget of lock warnings (NF-B3)", () => {
-  const productionEnv = { ...stagingEnv, APP_ENV: "production" };
+  const productionEnv = hostedEnv("production");
 
   test.each([
     ["production", productionEnv, 30],
@@ -681,8 +758,7 @@ describe("the release (B4.2)", () => {
     "%s without the commit's SHA, absent or empty, is refused by that name",
     (appEnv) => {
       const absent: Record<string, string | undefined> = {
-        ...stagingEnv,
-        APP_ENV: appEnv,
+        ...hostedEnv(appEnv),
       };
       delete absent.VERCEL_GIT_COMMIT_SHA;
 
@@ -694,8 +770,7 @@ describe("the release (B4.2)", () => {
 
   test.each(["staging", "production"])("%s is the commit's SHA", (appEnv) => {
     const source = {
-      ...stagingEnv,
-      APP_ENV: appEnv,
+      ...hostedEnv(appEnv),
       VERCEL_GIT_COMMIT_SHA: commitSha,
     };
 
@@ -742,7 +817,7 @@ describe("the export of logs and traces (B4.3)", () => {
   test.each(["local", "ci", "staging", "production"])(
     "%s runs without it, absent or empty",
     (appEnv) => {
-      const source = { ...stagingEnv, APP_ENV: appEnv };
+      const source = hostedEnv(appEnv);
       const empty = {
         ...source,
         OTEL_EXPORTER_OTLP_ENDPOINT: "",
@@ -905,7 +980,7 @@ describe("the DSN of the error reporting (B4.4)", () => {
   test.each(["local", "ci", "staging", "production"])(
     "%s may leave it out, or empty",
     (appEnv) => {
-      const source = { ...stagingEnv, APP_ENV: appEnv };
+      const source = hostedEnv(appEnv);
 
       expect(parseEnv(source).SENTRY_DSN).toBeUndefined();
       expect(
@@ -930,8 +1005,7 @@ describe("the DSN of the error reporting (B4.4)", () => {
     "%s with an http DSN is refused by its name, with no value printed",
     (appEnv) => {
       const message = messageOf({
-        ...stagingEnv,
-        APP_ENV: appEnv,
+        ...hostedEnv(appEnv),
         SENTRY_DSN: "http://chave-ficticia@sentry.example.test/1",
       });
 

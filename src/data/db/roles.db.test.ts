@@ -23,9 +23,9 @@ const readonly = connect(testDatabase.readonlyUrl);
 
 afterAll(async () => {
   try {
-    // The audit rows the application role wrote, which only the migrations
-    // role can delete (A1.12).
-    await migrations`truncate app.audit_log`;
+    // The audit rows and the runs the application role wrote, which only the
+    // migrations role can delete (A1.12, B4.12).
+    await migrations`truncate app.audit_log, app.job_runs`;
   } finally {
     await Promise.all([
       admin.end(),
@@ -124,8 +124,48 @@ describe("the application role and the audit log (A1.12)", () => {
   });
 });
 
-describe("the read-only role (A1.3, A5.8)", () => {
-  const logs = ["audit_log", "security_events"];
+// B4.12: only the daily job writes the record of runs, once per run, and
+// nothing in the application reads it back.
+describe("the application role and the record of runs (B4.12)", () => {
+  async function insertJobRun() {
+    const id = uuidv7();
+    await app`
+      insert into app.job_runs
+        (id, job, started_at, finished_at, status, details)
+      values (${id}, 'daily', now(), now(), 'succeeded',
+        ${app.json({ failedSteps: [] })})`;
+    return id;
+  }
+
+  test("inserts a row", async () => {
+    const id = await insertJobRun();
+
+    expect(
+      await migrations`select job, status from app.job_runs where id = ${id}`,
+    ).toEqual([{ job: "daily", status: "succeeded" }]);
+  });
+
+  test("cannot read, change, delete or truncate a row", async () => {
+    const id = await insertJobRun();
+
+    await expect(
+      app`select id from app.job_runs where id = ${id}`,
+    ).rejects.toMatchObject(refused);
+    await expect(
+      app`update app.job_runs set status = 'failed' where id = ${id}`,
+    ).rejects.toMatchObject(refused);
+    await expect(
+      app`delete from app.job_runs where id = ${id}`,
+    ).rejects.toMatchObject(refused);
+    await expect(app`truncate app.job_runs`).rejects.toMatchObject(refused);
+    expect(
+      await migrations`select status from app.job_runs where id = ${id}`,
+    ).toEqual([{ status: "succeeded" }]);
+  });
+});
+
+describe("the read-only role (A1.3, A5.8, B4.12)", () => {
+  const logs = ["audit_log", "job_runs", "security_events"];
 
   // Every table of app, as the administrator sees them: the ones that exist
   // now and any a later migration adds.

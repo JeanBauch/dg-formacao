@@ -251,6 +251,11 @@ Registro de eventos de autenticação, bloqueios de login, recusas por rate limi
 _No código_: `security_events`.
 _Evitar_: log, log de acesso
 
+**Registro de execuções**:
+Registro de cada execução do job diário: o job, o início, o fim, a situação (sucesso ou falha) e os detalhes, com quantas linhas cada limpeza apagou, o tamanho do banco e os passos que falharam. Só o job diário grava, uma linha por execução, no fim dela; o papel só de leitura lê, para o relatório de capacidade. Não tem dado pessoal.
+_No código_: `job_runs`, com o enum `job_run_status`; `recordJobRun`, `measureDatabaseSize` e `databaseSizeBytes`.
+_Evitar_: log de jobs, histórico
+
 **Teto diário**:
 Número máximo de linhas novas que o registro de segurança ganha num dia UTC, configurável de 1 a 2.000, com padrão 1.000. Acima dele, o evento que criaria uma linha nova conta numa linha de transbordo, e o primeiro do dia avisa a equipe. Os eventos que exigem credencial válida ou sessão ficam fora dele. É aproximado: eventos simultâneos na borda podem passar dele por poucas linhas.
 _No código_: `SECURITY_EVENTS_DAILY_CAP`.
@@ -278,7 +283,7 @@ _Evitar_: log (sozinho, que também nomeia os registros de auditoria e de segura
 
 **Erro inesperado**:
 Falha não prevista numa rota, página ou ação, no servidor ou no navegador, que vai ao Sentry com a release e o ambiente, sem dado pessoal: no servidor, a falha entra só pelo nome, pelo código do erro e pela pilha; no navegador, a mensagem vai sem e-mails nem IPs. Também vai ao log da aplicação quando a aplicação a captura.
-_No código_: `telemetry.error`, `reportRequestError`, `reportUnexpectedError` (no servidor e no navegador), `startErrorReporting`, `startBrowserErrorReporting`.
+_No código_: `telemetry.error`, `reportRequestError`, `reportUnexpectedError` (no servidor e no navegador), `startErrorReporting`, `startBrowserErrorReporting`; no job diário, um evento por passo (`daily-job-<passo>-failed`), mais `daily-job-heartbeat-failed` e `daily-job-failed`.
 _Evitar_: exceção (sozinho), bug
 
 **Resultado esperado**:
@@ -298,8 +303,13 @@ Limite de uso de um plano gratuito de provedor, por dia ou por mês.
 Nível de uso de uma cota que dispara a troca de plano ou de provedor.
 
 **Job diário**:
-Tarefa agendada uma vez por dia na hospedagem, que faz as limpezas e registra cada execução.
-_No código_: `runDailyJob` (em `src/jobs`), chamada pela rota `GET /api/jobs/daily`; `DailyJobCounts`, as contagens que ela devolve.
+Tarefa agendada uma vez por dia na hospedagem, que faz as limpezas e mede o tamanho do banco, cada passo mesmo que um anterior tenha falhado, registra a execução no registro de execuções e, só com todos os passos certos, pinga o heartbeat.
+_No código_: `runDailyJob` (em `src/jobs`), chamada pela rota `GET /api/jobs/daily`; `DailyJobCounts`, as contagens que ela devolve; `DailyJobStep`, os passos; `failedSteps`, os que falharam.
+
+**Heartbeat**:
+Monitor do Better Stack que espera um ping de um job dentro do período e da carência, e alerta quando ele não chega. O ping sai só quando a execução deu certo; uma falha só deixa de pingar. A URL do heartbeat é segredo e só existe na produção.
+_No código_: `Heartbeat`, `httpHeartbeat`, `dailyJobHeartbeat`, `HeartbeatPingError`, `DAILY_JOB_HEARTBEAT_URL`.
+_Evitar_: ping (sozinho)
 
 **Relatório de capacidade**:
 Relatório diário, rodado no GitHub Actions, que mede o uso de cada cota gratuita e abre issues quando ela se aproxima do teto.

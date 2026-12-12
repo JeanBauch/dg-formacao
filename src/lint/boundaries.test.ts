@@ -382,13 +382,15 @@ describe("only the jobs layer reaches the cleanups, and only the job's route rea
     "only by the daily job's route",
   ) as string;
 
-  test("a cleanup imported from its module's interface elsewhere is an error, by name, alias, relative path or namespace", async () => {
+  // The record of runs is the daily job's alone (B4.12), so its writer and
+  // the measure of the database's size it keeps are in the list too.
+  test("a cleanup or the record of runs imported from its module's interface elsewhere is an error, by name, alias, relative path or namespace", async () => {
     expect(
       await lintErrorTexts("src/app/api/courses/cleanup-import.bad.ts"),
-    ).toEqual(Array(4).fill(cleanupMessage));
+    ).toEqual(Array(6).fill(cleanupMessage));
     expect(
       await lintExample("src/app/api/courses/cleanup-import.bad.ts"),
-    ).toEqual(Array(4).fill({ ruleId: "no-restricted-imports", severity: 2 }));
+    ).toEqual(Array(6).fill({ ruleId: "no-restricted-imports", severity: 2 }));
   });
 
   test("a cleanup re-exported elsewhere is an error, by name or by export *", async () => {
@@ -397,12 +399,12 @@ describe("only the jobs layer reaches the cleanups, and only the job's route rea
     ).toEqual(Array(3).fill(cleanupMessage));
   });
 
-  test("a cleanup's own file imported elsewhere is an error, by alias or relative path", async () => {
+  test("a cleanup's own file, or the record of runs', imported elsewhere is an error, by alias or relative path", async () => {
     expect(
       await lintErrorTexts(
         "src/app/api/courses/cleanup-internal-import.bad.ts",
       ),
-    ).toEqual(Array(3).fill(cleanupMessage));
+    ).toEqual(Array(4).fill(cleanupMessage));
   });
 
   test("another module's cleanup is an error in a module's data layer", async () => {

@@ -22,11 +22,16 @@ export async function GET(request: Request) {
   }
 
   try {
-    return Response.json(await runDailyJob());
+    const counts = await runDailyJob();
+    // A failed step has gone to the error reporting already, under its own
+    // event, and the record of runs names it (B4.12).
+    return counts === null
+      ? new Response(null, { status: 500 })
+      : Response.json(counts);
   } catch (error) {
-    // Not rethrown: the failed query's error carries the values it sent, the
-    // accounts' ids among them, and Next.js prints a thrown error with its
-    // causes. The telemetry takes only its name and code.
+    // What fails outside the steps: the record of the run. Not rethrown: the
+    // failed query's error carries the values it sent, and Next.js prints a
+    // thrown error with its causes. The telemetry takes only its name and code.
     telemetry.error("daily-job-failed", error);
     return new Response(null, { status: 500 });
   }

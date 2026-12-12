@@ -101,10 +101,27 @@ function cleanException(value: Exception): Exception {
   };
 }
 
+// A URL by its scheme and host alone. One that is not absolute loses its query
+// and its token.
+function originOf(address: string) {
+  try {
+    const { protocol, host } = new URL(address);
+    return `${protocol}//${host}`;
+  } catch {
+    return withoutTokens(address);
+  }
+}
+
+// The server's SDK keeps a breadcrumb of each request the server sends, in the
+// category `http`, with its whole URL. The heartbeat's URL is a secret, with
+// its token in the path (B4.12), so such a URL keeps its origin alone.
 function cleanBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb {
   const data = breadcrumb.data && { ...breadcrumb.data };
   for (const key of ["url", "from", "to"]) {
     if (typeof data?.[key] === "string") data[key] = withoutTokens(data[key]);
+  }
+  if (breadcrumb.category === "http" && typeof data?.url === "string") {
+    data.url = originOf(data.url);
   }
   return {
     ...breadcrumb,

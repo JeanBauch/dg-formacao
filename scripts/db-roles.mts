@@ -118,9 +118,13 @@ const part2Statements = [
   // The audit log is append-only: the application inserts and reads it, and
   // never changes or deletes a row (A1.12).
   `revoke update, delete on table app.audit_log from ${roles.app}`,
-  // The read-only role reads the security log and the audit log, and nothing
-  // else (A1.3, A5.8).
-  `grant select on table app.security_events, app.audit_log
+  // The record of runs is append-only too, and the application never reads
+  // it back: the daily job inserts one row per run, with no returning, and
+  // nothing else (B4.12).
+  `revoke select, update, delete on table app.job_runs from ${roles.app}`,
+  // The read-only role reads the security log, the audit log and the record
+  // of runs, and nothing else (A1.3, A5.8, B4.12).
+  `grant select on table app.security_events, app.audit_log, app.job_runs
     to ${roles.readonly}`,
 ];
 

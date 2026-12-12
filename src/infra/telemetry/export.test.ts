@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { context, logs, SpanStatusCode, trace } from "@opentelemetry/api";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { startHeartbeatServer } from "@/test/heartbeat-server";
 import { startOtlpServer } from "@/test/otlp-server";
 import { fakeAfter, serveRequest } from "@/test/request-scope";
 
@@ -52,6 +53,7 @@ afterEach(async () => {
   logs.disable();
   context.disable();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.doUnmock("next/server");
   vi.resetModules();
@@ -248,6 +250,48 @@ describe("the export (B4.3)", () => {
       { "http.method": "GET", "http.target": "[redacted]" },
     ]);
     expect(JSON.stringify(server.requests)).not.toContain(linkToken);
+  });
+
+  // Next.js wraps the global fetch, and makes of each request a span named
+  // after its URL, which it keeps whole among the span's attributes. The
+  // heartbeat's URL is a secret (B4.12): its path holds the token, with which
+  // anyone could ping or silence the heartbeat.
+  test("an outgoing request's URL, as a ping of the heartbeat through Next.js's fetch, is sent by its origin alone", async ({
+    signal,
+    onTestFinished,
+  }) => {
+    const { startTelemetryExport } = await load(signal);
+    const { createPatchedFetcher } =
+      await import("next/dist/server/lib/patch-fetch");
+    const { workAsyncStorage } =
+      await import("next/dist/server/app-render/work-async-storage.external");
+    const { workUnitAsyncStorage } =
+      await import("next/dist/server/app-render/work-unit-async-storage.external");
+    const { httpHeartbeat } = await import("@/infra/heartbeat/http");
+    vi.stubGlobal(
+      "fetch",
+      createPatchedFetcher(globalThis.fetch, {
+        workAsyncStorage,
+        workUnitAsyncStorage,
+      }),
+    );
+    const heartbeat = await startHeartbeatServer();
+    onTestFinished(() => heartbeat.close());
+    const pingToken = `${Math.random().toString(36).slice(2)}${Date.now()}`;
+    const exporting = startTelemetryExport();
+
+    await httpHeartbeat({
+      url: `${heartbeat.url}/api/v1/heartbeat/${pingToken}`,
+    }).ping();
+    await exporting.shutdown();
+
+    expect(heartbeat.requests).toHaveLength(1);
+    const [{ scope: spans }] = spansOf(requestTo("/v1/traces").body);
+    expect(spans).toMatchObject([{ name: `fetch GET ${heartbeat.url}` }]);
+    expect(valuesOf(spans[0].attributes)).toMatchObject({
+      "http.url": heartbeat.url,
+    });
+    expect(JSON.stringify(server.requests)).not.toContain(pingToken);
   });
 
   // Better Auth's and Next.js's spans record the failure they caught, and its

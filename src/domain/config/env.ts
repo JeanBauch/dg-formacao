@@ -181,6 +181,17 @@ const envSchema = z
           )
           .optional(),
       ),
+    // The secret URL of the daily job's heartbeat, which the job pings when
+    // every step went well (B4.12). Production's alone: required there, in
+    // https, and refused in the other environments, so a call of staging's
+    // job never pings production's heartbeat (see the checks below). A secret:
+    // like every value, it never reaches the error's message. Empty counts as
+    // absent.
+    DAILY_JOB_HEARTBEAT_URL: z
+      .string()
+      .optional()
+      .transform((value) => value || undefined)
+      .pipe(z.url({ protocol: /^https$/ }).optional()),
     // Vercel defines it at build and run time; it only exists to refuse local and ci.
     VERCEL: z.string().optional(),
     // Vercel defines these at build and run time too: the kind of deployment
@@ -331,6 +342,22 @@ const envSchema = z
         path: ["CRON_SECRET"],
         message: "must be apart from BETTER_AUTH_SECRET",
         input: env.CRON_SECRET,
+      });
+    }
+
+    if (env.APP_ENV === "production" && !env.DAILY_JOB_HEARTBEAT_URL) {
+      ctx.issues.push({
+        code: "custom",
+        path: ["DAILY_JOB_HEARTBEAT_URL"],
+        message: "is required when APP_ENV is production",
+        input: env.DAILY_JOB_HEARTBEAT_URL,
+      });
+    } else if (env.APP_ENV !== "production" && env.DAILY_JOB_HEARTBEAT_URL) {
+      ctx.issues.push({
+        code: "custom",
+        path: ["DAILY_JOB_HEARTBEAT_URL"],
+        message: "must be empty unless APP_ENV is production",
+        input: env.DAILY_JOB_HEARTBEAT_URL,
       });
     }
 

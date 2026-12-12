@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { refusedWith, startHeartbeatServer } from "@/test/heartbeat-server";
 import { nextTestIp } from "@/test/ip";
 import { fakeAfter, serveRequest } from "@/test/request-scope";
 
@@ -205,6 +206,39 @@ describe("an unexpected error of the server (B4.4)", () => {
     for (const value of [sessionToken, email, ip, password]) {
       expect(sent).not.toContain(value);
     }
+  });
+});
+
+// The SDK keeps a breadcrumb of each request the server sends, with its whole
+// URL, and sends it with the next event. The heartbeat's URL is a secret, with
+// its token in the path (B4.12).
+describe("a request the server sends, as a ping of the heartbeat", () => {
+  test("goes in the next event's breadcrumbs by its origin alone", async ({
+    onTestFinished,
+  }) => {
+    const { telemetry, events, reporting } = await start();
+    const { httpHeartbeat } = await import("@/infra/heartbeat/http");
+    const heartbeat = await startHeartbeatServer();
+    onTestFinished(() => heartbeat.close());
+    heartbeat.answerWith(refusedWith(503));
+    const pingToken = unique();
+
+    const failure = await httpHeartbeat({
+      url: `${heartbeat.url}/api/v1/heartbeat/${pingToken}`,
+    })
+      .ping()
+      .catch((error: unknown) => error);
+    telemetry.error("daily-job-heartbeat-failed", failure);
+    await reporting.shutdown();
+
+    expect(events).toHaveLength(1);
+    expect(events[0].breadcrumbs).toContainEqual(
+      expect.objectContaining({
+        category: "http",
+        data: expect.objectContaining({ url: heartbeat.url }) as unknown,
+      }),
+    );
+    expect(JSON.stringify(events)).not.toContain(pingToken);
   });
 });
 

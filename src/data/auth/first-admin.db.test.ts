@@ -58,6 +58,7 @@ function productionConfiguration() {
     BETTER_AUTH_URL: "https://dg-formacao.test",
     BETTER_AUTH_SECRET: madeNow.padEnd(32, madeNow),
     CRON_SECRET: `cron-${madeNow}`.padEnd(32, "c"),
+    DAILY_JOB_HEARTBEAT_URL: `https://uptime.example.test/api/v1/heartbeat/${madeNow}`,
     VERCEL_GIT_COMMIT_SHA: "",
     OTEL_EXPORTER_OTLP_ENDPOINT: "",
     OTEL_EXPORTER_OTLP_LOGS_HEADERS: "",

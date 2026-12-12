@@ -131,7 +131,15 @@ describe("the adapter the configuration chooses", () => {
   test.each(["staging", "production"])(
     "in %s, takes the server's e-mails to Resend, and none to the file mailbox",
     async (APP_ENV) => {
-      await sendWith({ ...hostedWithResend, APP_ENV });
+      await sendWith({
+        ...hostedWithResend,
+        APP_ENV,
+        // Production asks for the daily job's heartbeat (B4.12).
+        ...(APP_ENV === "production" && {
+          DAILY_JOB_HEARTBEAT_URL:
+            "https://uptime.example.test/api/v1/heartbeat/tokenficticio",
+        }),
+      });
 
       expect(hostsAsked).toEqual(["api.resend.com"]);
       expect(await mailbox()).toEqual([]);

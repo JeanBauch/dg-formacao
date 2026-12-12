@@ -54,6 +54,9 @@ delete process.env.VERCEL_URL;
 delete process.env.VERCEL_BRANCH_URL;
 // Nor do they have the jobs' secret, but in a file that calls the job's route.
 delete process.env.CRON_SECRET;
+// Nor do they ever ping a real heartbeat: the job's tests point its adapter at
+// a local server.
+delete process.env.DAILY_JOB_HEARTBEAT_URL;
 // Nor do they name a release, export logs and traces, or report errors, but in
 // a file that starts the error reporting with its fake transport.
 delete process.env.SENTRY_DSN;
