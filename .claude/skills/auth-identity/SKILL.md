@@ -43,9 +43,21 @@ A function may skip the gate by this exception only when all three hold:
 
 - only the daily job calls it, never a request of a person;
 - it returns counts alone, such as how many rows it deleted, never an account's data;
-- the job itself authenticates the call, by the authentication spec B decides. The job's route does not exist yet.
+- the job itself authenticates the call. The job's route (`/api/jobs/daily`) answers only to GET and, before any cleanup runs, refuses with 401 every call that lacks `Authorization: Bearer <CRON_SECRET>`, comparing it in constant time (`isJobCaller`, `src/jobs`). Only the jobs layer imports the three cleanups, outside their own module and the tests, and only the job's route imports the jobs layer; the lint refuses the rest.
 
 Without the exception named, a reviewer could not tell a job's function from one that forgot the gate. The tests of each function are those of its own cleanup (`users-without-holder-profile.db.test.ts`, `rate-limit-cleanup.db.test.ts` and `security-events-purge.db.test.ts`, next to each).
+
+Tests of the authentication and of the imports:
+
+- the route, `src/app/api/jobs/daily/route.db.test.ts`, "the daily job's route (B4.11)" > "without the Authorization header, answers 401 and runs nothing" and "with a wrong Bearer, answers 401 and runs nothing";
+- the route as served, with no proxy on the way, `e2e/daily-job.spec.ts`, "the daily job's route (B4.11)" > "without the Authorization header, answers 401";
+- the comparison, `src/jobs/caller.test.ts`, "who may call the daily job (B4.11)": it proves that a wrong value, of the same length or not, an empty one and an absent one are refused without throwing;
+- the imports, `src/lint/boundaries.test.ts`, "only the jobs layer reaches the cleanups, and only the job's route reaches the jobs layer (B4.11)".
+
+Two statements of the condition are not verified by a test:
+
+- **Only GET.** The route exports only `GET`, and Next.js answers 405 to a method a Route Handler does not export (`node_modules/next/dist/docs/app/getting-started/route-handlers.md`, "Supported HTTP Methods"). No test calls another method.
+- **Constant time.** It comes from the code's design: the SHA-256 digests of the received header and of the expected one, always 32 bytes, are compared by `timingSafeEqual`. No test measures the time.
 
 ## Auth flows go over HTTP
 
