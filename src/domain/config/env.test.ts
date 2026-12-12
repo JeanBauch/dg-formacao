@@ -71,7 +71,7 @@ describe("the application environment (A1.6)", () => {
   test.each(["local", "ci", "staging", "production"])(
     "%s is accepted",
     (appEnv) => {
-      expect(parseEnv({ ...hostedEnv(appEnv) }).APP_ENV).toBe(appEnv);
+      expect(parseEnv(hostedEnv(appEnv)).APP_ENV).toBe(appEnv);
     },
   );
 
@@ -145,7 +145,7 @@ describe("the application environment (A1.6)", () => {
   test.each(["staging", "production"])(
     "%s with sslmode=verify-full and the project's CA is accepted",
     (appEnv) => {
-      const source = { ...hostedEnv(appEnv) };
+      const source = hostedEnv(appEnv);
 
       expect(parseEnv(source)).toMatchObject({
         APP_ENV: appEnv,
@@ -817,7 +817,7 @@ describe("the export of logs and traces (B4.3)", () => {
   test.each(["local", "ci", "staging", "production"])(
     "%s runs without it, absent or empty",
     (appEnv) => {
-      const source = { ...hostedEnv(appEnv) };
+      const source = hostedEnv(appEnv);
       const empty = {
         ...source,
         OTEL_EXPORTER_OTLP_ENDPOINT: "",
@@ -980,7 +980,7 @@ describe("the DSN of the error reporting (B4.4)", () => {
   test.each(["local", "ci", "staging", "production"])(
     "%s may leave it out, or empty",
     (appEnv) => {
-      const source = { ...hostedEnv(appEnv) };
+      const source = hostedEnv(appEnv);
 
       expect(parseEnv(source).SENTRY_DSN).toBeUndefined();
       expect(

@@ -38,21 +38,46 @@ function typeOnly(event: TimedEvent): TimedEvent {
   };
 }
 
+// An absolute URL in a span's name or in an attribute, up to the space or the
+// quote that ends it. Its scheme is short, so a long text is read once.
+const absoluteUrl = /\b[a-z][a-z\d+.-]{0,31}:\/\/[^\s'"`<>]+/gi;
+
+// A text whose absolute URLs keep their scheme and host alone.
+function originsOnly(text: string) {
+  return text.replace(absoluteUrl, (found) => {
+    const address = URL.parse(found);
+    return address === null ? "[url]" : `${address.protocol}//${address.host}`;
+  });
+}
+
+function attributesWithOriginsOnly(attributes: ReadableSpan["attributes"]) {
+  return Object.fromEntries(
+    Object.entries(attributes).map(([key, value]) => [
+      key,
+      typeof value === "string" ? originsOnly(value) : value,
+    ]),
+  );
+}
+
 // What of a span may leave the server (RNF-OBS-01):
 // - Next.js puts each request's URL, path and query (`http.target`), on its
 //   span, when the span starts and, in its route handler, the path Vercel
 //   takes, once it has started. The links of a password reset and of an
 //   e-mail verification carry their token there, so the URL becomes a marker;
 //   the route's pattern (`http.route`) stays.
+// - Next.js wraps the global fetch, and names each request's span after its
+//   URL, which it keeps whole among the span's attributes. The heartbeat's URL
+//   is a secret, with its token in the path (B4.12), so an absolute URL, in
+//   the name or in any attribute, keeps its origin alone.
 // - Better Auth's and Next.js's spans record a failure they caught, with its
 //   message and stack, and take its message as their status. A failed query's
 //   message holds the values it sent, such as the e-mail, the name or the
 //   password hash, so a failure keeps its type alone and the status its code.
 // It is taken as the span is sent, when nothing can change it any more.
 function sendable(span: ReadableSpan): ReadableSpan {
-  const { attributes } = span;
+  const attributes = attributesWithOriginsOnly(span.attributes);
   return {
-    name: span.name,
+    name: originsOnly(span.name),
     kind: span.kind,
     spanContext: () => span.spanContext(),
     parentSpanContext: span.parentSpanContext,

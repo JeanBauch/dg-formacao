@@ -71,8 +71,8 @@ const fromDataFolder = "\\./";
 // import, with or without `as`, `import * as`, `export { … } from`, `export *`
 // and `export * as`. Not caught: a dynamic `import()`, which the rule does not
 // see, and TypeScript's `import x = require()`, which the project does not use.
-// B4.12: the writer of the record of runs is in the list too, as only the daily
-// job writes it.
+// B4.12: the writer of the record of runs and the measure of the database's
+// size it keeps are in the list too, as only the daily job calls them.
 const cleanups = [
   {
     module: "auth",
@@ -81,12 +81,12 @@ const cleanups = [
   },
   {
     module: "audit",
-    names: ["purgeSecurityEvents", "recordJobRun"],
+    names: ["purgeSecurityEvents", "recordJobRun", "measureDatabaseSize"],
     files: ["security-events-purge", "job-runs"],
   },
 ];
 const cleanupMessage =
-  "The daily job's cleanups are imported only by the jobs layer (src/jobs), so no other route exposes them (B4.11).";
+  "The daily job's cleanups and its other data functions, such as the record of runs, are imported only by the jobs layer (src/jobs), so no other route exposes them (B4.11, B4.12).";
 
 function cleanupPatterns({ module, names, files }, sameFolderPrefix) {
   const specifier = dataModuleSpecifier(module, sameFolderPrefix);

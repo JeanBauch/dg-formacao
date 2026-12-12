@@ -52,25 +52,37 @@ vi.mock("@/infra/heartbeat", async () => {
 });
 
 const owner = connect(testDatabase.migrationsUrl);
-let heartbeat: Awaited<ReturnType<typeof startHeartbeatServer>>;
+let startedHeartbeat:
+  Awaited<ReturnType<typeof startHeartbeatServer>> | undefined;
 
 beforeAll(async () => {
-  heartbeat = await startHeartbeatServer();
-  heartbeatUrl.current = `${heartbeat.url}/api/v1/heartbeat/tokenficticio`;
+  startedHeartbeat = await startHeartbeatServer();
+  heartbeatUrl.current = `${startedHeartbeat.url}/api/v1/heartbeat/tokenficticio`;
 });
+
+// The local heartbeat, once it listens.
+function heartbeat() {
+  if (startedHeartbeat === undefined) {
+    throw new Error("The test's heartbeat server did not start");
+  }
+  return startedHeartbeat;
+}
 
 beforeEach(async () => {
   await owner`truncate app."user", app.verification, app.rate_limit, app.security_events, app.job_runs cascade`;
   fakeTelemetry.warnings.length = 0;
   fakeTelemetry.errors.length = 0;
-  heartbeat.requests.length = 0;
-  heartbeat.answerWith(pinged);
+  heartbeat().requests.length = 0;
+  heartbeat().answerWith(pinged);
 });
 
 afterAll(async () => {
-  await heartbeat.close();
-  await owner.end();
-  vi.unstubAllEnvs();
+  try {
+    await startedHeartbeat?.close();
+  } finally {
+    vi.unstubAllEnvs();
+    await owner.end();
+  }
 });
 
 // The runs the record keeps, oldest first.
@@ -91,7 +103,7 @@ async function jobRuns() {
 
 // The pings the heartbeat got.
 function pings() {
-  return heartbeat.requests.map(({ method }) => method);
+  return heartbeat().requests.map(({ method }) => method);
 }
 
 // A call of the route, as Vercel's cron makes it, with this Authorization
@@ -281,7 +293,7 @@ describe("the record of a run and the heartbeat (B4.12)", () => {
   // The cleanups went well: the monitor alerts later, for the missing ping.
   test("when the heartbeat refuses the ping, the route still answers 200, the run stays succeeded, and the failure goes to the error reporting under its own event", async () => {
     await dueRows();
-    heartbeat.answerWith(refusedWith(503));
+    heartbeat().answerWith(refusedWith(503));
 
     const response = await callJob(`Bearer ${secret}`);
 
