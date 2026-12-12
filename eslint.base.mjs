@@ -71,6 +71,8 @@ const fromDataFolder = "\\./";
 // import, with or without `as`, `import * as`, `export { … } from`, `export *`
 // and `export * as`. Not caught: a dynamic `import()`, which the rule does not
 // see, and TypeScript's `import x = require()`, which the project does not use.
+// B4.12: the writer of the record of runs is in the list too, as only the daily
+// job writes it.
 const cleanups = [
   {
     module: "auth",
@@ -79,8 +81,8 @@ const cleanups = [
   },
   {
     module: "audit",
-    names: ["purgeSecurityEvents"],
-    files: ["security-events-purge"],
+    names: ["purgeSecurityEvents", "recordJobRun"],
+    files: ["security-events-purge", "job-runs"],
   },
 ];
 const cleanupMessage =

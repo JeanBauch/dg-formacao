@@ -30,6 +30,9 @@ export const e2eEnvironment = {
   // Better Auth starts the links of its e-mails with this address.
   BETTER_AUTH_URL: baseUrl,
   CRON_SECRET: e2eCronSecret,
+  // The job pings no heartbeat, whatever the developer's shell exports: the
+  // ping is proven by seam 6, against a local server.
+  DAILY_JOB_HEARTBEAT_URL: "",
   // The servers report no error, whatever the developer's shell exports: the
   // server's reporting is proven by seam 6, and the browser's takes the DSN
   // the build wrote in the page.

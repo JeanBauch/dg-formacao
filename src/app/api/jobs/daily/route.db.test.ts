@@ -1,8 +1,21 @@
 import { randomUUID } from "node:crypto";
 import { v7 as uuidv7 } from "uuid";
-import { afterAll, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 import { testBaseUrl } from "@/test/base-url";
 import { connect, testDatabase } from "@/test/db/test-database";
+import {
+  pinged,
+  refusedWith,
+  startHeartbeatServer,
+} from "@/test/heartbeat-server";
 import { nextTestIp } from "@/test/ip";
 import { signUp } from "@/test/sign-up";
 import { fakeTelemetry } from "@/test/telemetry";
@@ -25,18 +38,61 @@ vi.mock("@/infra/telemetry", async (importOriginal) => ({
   telemetry: (await import("@/test/telemetry")).fakeTelemetry.telemetry,
 }));
 
+// Seam 6: the job's heartbeat is the HTTP adapter, pointed at a local server
+// of the test's own, whose address is known once it listens. No heartbeat is
+// reached.
+const heartbeatUrl = vi.hoisted(() => ({ current: "" }));
+vi.mock("@/infra/heartbeat", async () => {
+  const { httpHeartbeat } = await import("@/infra/heartbeat/http");
+  return {
+    dailyJobHeartbeat: {
+      ping: () => httpHeartbeat({ url: heartbeatUrl.current }).ping(),
+    },
+  };
+});
+
 const owner = connect(testDatabase.migrationsUrl);
+let heartbeat: Awaited<ReturnType<typeof startHeartbeatServer>>;
+
+beforeAll(async () => {
+  heartbeat = await startHeartbeatServer();
+  heartbeatUrl.current = `${heartbeat.url}/api/v1/heartbeat/tokenficticio`;
+});
 
 beforeEach(async () => {
-  await owner`truncate app."user", app.verification, app.rate_limit, app.security_events cascade`;
+  await owner`truncate app."user", app.verification, app.rate_limit, app.security_events, app.job_runs cascade`;
   fakeTelemetry.warnings.length = 0;
   fakeTelemetry.errors.length = 0;
+  heartbeat.requests.length = 0;
+  heartbeat.answerWith(pinged);
 });
 
 afterAll(async () => {
+  await heartbeat.close();
   await owner.end();
   vi.unstubAllEnvs();
 });
+
+// The runs the record keeps, oldest first.
+async function jobRuns() {
+  return owner<
+    {
+      job: string;
+      status: string;
+      details: unknown;
+      startedAt: Date;
+      finishedAt: Date;
+    }[]
+  >`
+    select job, status, details, started_at as "startedAt",
+      finished_at as "finishedAt"
+    from app.job_runs order by started_at, id`;
+}
+
+// The pings the heartbeat got.
+function pings() {
+  return heartbeat.requests.map(({ method }) => method);
+}
 
 // A call of the route, as Vercel's cron makes it, with this Authorization
 // header, or with none.
@@ -102,6 +158,8 @@ describe("the daily job's route (B4.11)", () => {
     expect(response.headers.get("www-authenticate")).toBe("Bearer");
     expect(await remaining(due)).toEqual({ account: 1, counter: 1, event: 1 });
     expect(fakeTelemetry.errors).toEqual([]);
+    expect(await jobRuns()).toEqual([]);
+    expect(pings()).toEqual([]);
   });
 
   test("with a wrong Bearer, answers 401 and runs nothing", async () => {
@@ -126,10 +184,45 @@ describe("the daily job's route (B4.11)", () => {
     });
     expect(await remaining(due)).toEqual({ account: 0, counter: 0, event: 0 });
   });
+});
+
+describe("the record of a run and the heartbeat (B4.12)", () => {
+  test("a run whose steps all go well records one succeeded row, with the counts and the database's size, and pings the heartbeat once", async () => {
+    await dueRows();
+    const startedBefore = new Date();
+
+    const response = await callJob(`Bearer ${secret}`);
+
+    expect(response.status).toBe(200);
+    const runs = await jobRuns();
+    expect(runs).toEqual([
+      {
+        job: "daily",
+        status: "succeeded",
+        details: {
+          usersWithoutHolderProfile: 1,
+          expiredRateLimitRows: 1,
+          securityEvents: 1,
+          databaseSizeBytes: expect.any(Number) as unknown,
+          failedSteps: [],
+        },
+        startedAt: expect.any(Date) as unknown,
+        finishedAt: expect.any(Date) as unknown,
+      },
+    ]);
+    const [{ details, startedAt, finishedAt }] = runs;
+    expect(
+      (details as { databaseSizeBytes: number }).databaseSizeBytes,
+    ).toBeGreaterThan(0);
+    expect(startedAt.getTime()).toBeGreaterThanOrEqual(startedBefore.getTime());
+    expect(finishedAt.getTime()).toBeGreaterThanOrEqual(startedAt.getTime());
+    expect(pings()).toEqual(["GET"]);
+    expect(fakeTelemetry.errors).toEqual([]);
+  });
 
   // The application role loses the right to delete the rate limit's
   // counters, so the second cleanup fails in the database.
-  test("when a cleanup fails, stops there, reports the failure and answers 500", async ({
+  test("when a cleanup fails, the others still run; the run is recorded failed with that step, its event goes to the error reporting, the heartbeat gets no ping, and the route answers 500", async ({
     onTestFinished,
   }) => {
     const due = await dueRows();
@@ -142,9 +235,110 @@ describe("the daily job's route (B4.11)", () => {
 
     expect(response.status).toBe(500);
     expect(await response.text()).toBe("");
-    expect(await remaining(due)).toEqual({ account: 0, counter: 1, event: 1 });
+    expect(await remaining(due)).toEqual({ account: 0, counter: 1, event: 0 });
+    expect(await jobRuns()).toEqual([
+      expect.objectContaining({
+        status: "failed",
+        details: {
+          usersWithoutHolderProfile: 1,
+          expiredRateLimitRows: null,
+          securityEvents: 1,
+          databaseSizeBytes: expect.any(Number) as unknown,
+          failedSteps: ["expired-rate-limit-rows"],
+        },
+      }),
+    ]);
+    expect(fakeTelemetry.errors).toEqual([
+      {
+        event: "daily-job-expired-rate-limit-rows-failed",
+        error: expect.any(Error) as unknown,
+      },
+    ]);
+    expect(pings()).toEqual([]);
+  });
+
+  // The application role loses the right to insert in the record of runs, so
+  // the record fails in the database after every step went well.
+  test("when the record of the run fails, the route answers 500, the failure goes to the error reporting as the job's, and the heartbeat gets no ping", async ({
+    onTestFinished,
+  }) => {
+    await dueRows();
+    await owner`revoke insert on app.job_runs from dg_app`;
+    onTestFinished(async () => {
+      await owner`grant insert on app.job_runs to dg_app`;
+    });
+
+    const response = await callJob(`Bearer ${secret}`);
+
+    expect(response.status).toBe(500);
+    expect(await response.text()).toBe("");
     expect(fakeTelemetry.errors).toEqual([
       { event: "daily-job-failed", error: expect.any(Error) as unknown },
     ]);
+    expect(pings()).toEqual([]);
+  });
+
+  // The cleanups went well: the monitor alerts later, for the missing ping.
+  test("when the heartbeat refuses the ping, the route still answers 200, the run stays succeeded, and the failure goes to the error reporting under its own event", async () => {
+    await dueRows();
+    heartbeat.answerWith(refusedWith(503));
+
+    const response = await callJob(`Bearer ${secret}`);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      usersWithoutHolderProfile: 1,
+      expiredRateLimitRows: 1,
+      securityEvents: 1,
+    });
+    expect(await jobRuns()).toEqual([
+      expect.objectContaining({ status: "succeeded" }),
+    ]);
+    expect(pings()).toEqual(["GET"]);
+    expect(fakeTelemetry.errors).toEqual([
+      {
+        event: "daily-job-heartbeat-failed",
+        error: expect.objectContaining({
+          name: "HeartbeatPingError",
+          code: "503",
+        }) as unknown,
+      },
+    ]);
+  });
+
+  test("run twice in the same day, the second run deletes nothing more, and each run is recorded and pings the heartbeat", async () => {
+    const due = await dueRows();
+
+    await callJob(`Bearer ${secret}`);
+    const second = await callJob(`Bearer ${secret}`);
+
+    expect(second.status).toBe(200);
+    expect(await second.json()).toEqual({
+      usersWithoutHolderProfile: 0,
+      expiredRateLimitRows: 0,
+      securityEvents: 0,
+    });
+    expect(await remaining(due)).toEqual({ account: 0, counter: 0, event: 0 });
+    expect(
+      (await jobRuns()).map(({ status, details }) => ({ status, details })),
+    ).toEqual([
+      {
+        status: "succeeded",
+        details: expect.objectContaining({
+          usersWithoutHolderProfile: 1,
+          expiredRateLimitRows: 1,
+          securityEvents: 1,
+        }) as unknown,
+      },
+      {
+        status: "succeeded",
+        details: expect.objectContaining({
+          usersWithoutHolderProfile: 0,
+          expiredRateLimitRows: 0,
+          securityEvents: 0,
+        }) as unknown,
+      },
+    ]);
+    expect(pings()).toEqual(["GET", "GET"]);
   });
 });
