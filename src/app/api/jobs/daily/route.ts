@@ -3,6 +3,11 @@ import { telemetry } from "@/infra/telemetry";
 import { isJobCaller } from "@/jobs/caller";
 import { runDailyJob } from "@/jobs/daily";
 
+// The most the job's function may run, in seconds: the Hobby plan's 300 s, its
+// default and its maximum with fluid compute (NF-B1). Declared so that the
+// test of the job with 70,000 accounts (B4.13) reads the same limit.
+export const maxDuration = 300;
+
 // The daily job's route (B4.11), which Vercel's cron calls with GET once a day,
 // with `Authorization: Bearer <CRON_SECRET>`. Outside the proxy, which would
 // send a call without a session to the sign-in, and the cron follows no

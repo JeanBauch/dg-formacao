@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 import { deleteExpiredRateLimitRows } from "@/data/auth";
+import { statementsSentDuring } from "@/test/db/statements";
 import { connect, testDatabase } from "@/test/db/test-database";
 import { nextTestIp } from "@/test/ip";
 
@@ -90,5 +91,21 @@ describe("the cleanup of the rate limit (A2.21)", () => {
     expect(await owner`select * from app.rate_limit order by key`).toEqual(
       before,
     );
+  });
+});
+
+describe("the cleanup's statements (NF-B1, NF-6)", () => {
+  test("are the same single statement, with the same values, with 2 and with 20 counters due, never one per counter", async () => {
+    for (let row = 0; row < 2; row += 1) await counterFrom("/get-session", 61);
+    const two = await statementsSentDuring(() => deleteExpiredRateLimitRows());
+    for (let row = 0; row < 20; row += 1) await counterFrom("/get-session", 61);
+    const twenty = await statementsSentDuring(() =>
+      deleteExpiredRateLimitRows(),
+    );
+
+    expect([two.result, twenty.result]).toEqual([2, 20]);
+    expect(two.statements).toHaveLength(1);
+    expect(twenty.statements).toEqual(two.statements);
+    expect(twenty.values).toEqual(two.values);
   });
 });

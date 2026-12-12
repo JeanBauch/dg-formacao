@@ -38,8 +38,8 @@ export async function runDailyJob(): Promise<DailyJobCounts | null> {
   const failedSteps: DailyJobStep[] = [];
 
   // A step's result, or null when it failed. The failure is not rethrown: the
-  // failed query's error carries the values it sent, the accounts' ids among
-  // them, and the telemetry takes only its name and code.
+  // failed query's error can carry the values the query sent, and the
+  // telemetry takes only its name and code.
   async function step(name: DailyJobStep, run: () => Promise<number>) {
     try {
       return await run();

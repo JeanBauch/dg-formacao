@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, like, lt, notExists, sql } from "drizzle-orm";
+import { and, count, eq, inArray, like, lt, notExists, sql } from "drizzle-orm";
 import { db } from "@/data/db/client";
 import { profiles, user, verification } from "@/data/db/schema";
 import { staffRoles } from "@/domain/auth";
@@ -49,34 +49,56 @@ const abandonedSignUp = and(
 // and then deletes them in a later statement, which, in Postgres's default
 // isolation, read committed, sees what that insert committed, and checks every
 // condition again.
+//
+// Two statements whatever the number of accounts (NF-B1, NF-6), and no
+// account's id leaves the database: Postgres takes at most 65,535 values in
+// one statement. The lock returns only how many it locked. The delete then
+// finds the accounts again by the same conditions. Their age cannot change
+// between the two statements: `now()` is the transaction's start, the same in
+// both. An account the lock did not hold would match the delete only if,
+// between the two, its holder's profile was deleted or lost its mark as the
+// holder's, an account created before the grace was inserted, or a staff role
+// was removed. No code deletes or unmarks a holder's profile or inserts an
+// account with a past creation date. A staff account that loses its role in
+// that window is the accepted residue: it is deleted without the lock, but no
+// sign-up writes a profile for a staff account, so the race the lock guards
+// against does not apply to it. The delete passes the deleted accounts' ids to
+// the delete of their reset links inside the statement, which runs that delete
+// even though nothing reads its result.
+//
+// The lock names the account's table alone, `of "user"`: a locking clause
+// without a list would lock every table the query reads. Drizzle 0.45 writes
+// the table there with its schema, which Postgres refuses, so the statement is
+// written as SQL.
 export async function deleteUsersWithoutHolderProfile() {
   return db.transaction(async (tx) => {
-    const locked = await tx
-      .select({ id: user.id })
-      .from(user)
-      .where(abandonedSignUp)
-      .for("update");
-    const deleted = await tx
-      .delete(user)
-      .where(
-        and(
-          inArray(
-            user.id,
-            locked.map(({ id }) => id),
+    await tx.execute(sql`
+      select count(*) from (
+        select ${user.id} from ${user} where ${abandonedSignUp}
+        for update of ${sql.identifier("user")}
+      ) as locked`);
+    const deleted = tx
+      .$with("deleted")
+      .as(tx.delete(user).where(abandonedSignUp).returning({ id: user.id }));
+    const resetLinks = tx
+      .$with("reset_links")
+      .as(
+        tx
+          .delete(verification)
+          .where(
+            and(
+              like(verification.identifier, `${resetLinkIdentifierPrefix}%`),
+              inArray(
+                verification.value,
+                tx.select({ id: deleted.id }).from(deleted),
+              ),
+            ),
           ),
-          abandonedSignUp,
-        ),
-      )
-      .returning({ id: user.id });
-    await tx.delete(verification).where(
-      and(
-        like(verification.identifier, `${resetLinkIdentifierPrefix}%`),
-        inArray(
-          verification.value,
-          deleted.map(({ id }) => id),
-        ),
-      ),
-    );
-    return deleted.length;
+      );
+    const [{ count: deletedCount }] = await tx
+      .with(deleted, resetLinks)
+      .select({ count: count() })
+      .from(deleted);
+    return deletedCount;
   });
 }
