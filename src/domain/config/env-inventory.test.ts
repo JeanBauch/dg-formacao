@@ -106,6 +106,7 @@ describe("the environment inventory (A1.7)", () => {
       BETTER_AUTH_URL: (value) =>
         value === "" || new URL(value).hostname === "localhost",
       BETTER_AUTH_SECRET: (value) => value === "",
+      CRON_SECRET: (value) => value === "",
       DATABASE_CA_CERT: (value) => value === "",
       DATABASE_ADMIN_URL: isLocal,
       DATABASE_URL_DIRECT: isLocal,

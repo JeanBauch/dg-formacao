@@ -5,6 +5,11 @@ export const port = Number(process.env.PORT ?? 3100);
 
 export const baseUrl = `http://localhost:${port}`;
 
+// The jobs' secret of the E2E's servers: a fixed fictitious value, so every
+// Playwright worker sends the one its server has, built by repetition so the
+// secret scan in CI reads no secret-like literal. The build has none.
+export const e2eCronSecret = "e2e-cron-".padEnd(40, "x");
+
 // The configuration of the E2E's server, and of the seed that fills its
 // database: the application role on the E2E's own database, and the file
 // adapter for the e-mail. Every value is fictitious, and the same locally and in
@@ -24,6 +29,7 @@ export const e2eEnvironment = {
   VERCEL_BRANCH_URL: "",
   // Better Auth starts the links of its e-mails with this address.
   BETTER_AUTH_URL: baseUrl,
+  CRON_SECRET: e2eCronSecret,
   // The servers report no error, whatever the developer's shell exports: the
   // server's reporting is proven by seam 6, and the browser's takes the DSN
   // the build wrote in the page.

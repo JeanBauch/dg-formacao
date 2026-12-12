@@ -46,6 +46,95 @@ function internalImportPattern(other) {
   };
 }
 
+// The specifier of a module's folder in the data layer, by the alias or a
+// relative path, as in `@/data/auth`, `../auth` or `../../data/auth`. As in
+// the module rule, a relative path counts only when it leaves the importer's
+// folder: `./auth` is a file next to it, such as the schema's own auth tables.
+// Two folders are the exception, given here as `sameFolderPrefix`: from the
+// root of src a module's folder is `./data/auth`, and from the data layer's own
+// folder it is `./auth`.
+function dataModuleSpecifier(module, sameFolderPrefix) {
+  const prefixes = [
+    "@/data/",
+    "(\\.\\./)+(data/)?",
+    ...(sameFolderPrefix === undefined ? [] : [sameFolderPrefix]),
+  ];
+  return `(${prefixes.join("|")})${module}`;
+}
+const fromSrcRoot = "\\./data/";
+const fromDataFolder = "\\./";
+
+// B4.11: the three cleanups of spec A, which delete data, are exposed by no
+// route but the daily job's, which authenticates its caller. Only the jobs
+// layer imports them, by name from their module's interface, or their own
+// files; their module's data layer and the tests do too. Caught: a named
+// import, with or without `as`, `import * as`, `export { … } from`, `export *`
+// and `export * as`. Not caught: a dynamic `import()`, which the rule does not
+// see, and TypeScript's `import x = require()`, which the project does not use.
+const cleanups = [
+  {
+    module: "auth",
+    names: ["deleteUsersWithoutHolderProfile", "deleteExpiredRateLimitRows"],
+    files: ["users-without-holder-profile", "rate-limit-cleanup"],
+  },
+  {
+    module: "audit",
+    names: ["purgeSecurityEvents"],
+    files: ["security-events-purge"],
+  },
+];
+const cleanupMessage =
+  "The daily job's cleanups are imported only by the jobs layer (src/jobs), so no other route exposes them (B4.11).";
+
+function cleanupPatterns({ module, names, files }, sameFolderPrefix) {
+  const specifier = dataModuleSpecifier(module, sameFolderPrefix);
+  return [
+    {
+      regex: `^${specifier}(/index(\\.[a-z]+)?)?$`,
+      importNames: names,
+      message: cleanupMessage,
+    },
+    {
+      regex: `^${specifier}/(${files.join("|")})(\\.[a-z]+)?$`,
+      message: cleanupMessage,
+    },
+  ];
+}
+
+// Every cleanup, which a file outside the jobs layer and the cleanups' own
+// modules may not import, by the paths that leave its folder...
+function allCleanupPatterns(sameFolderPrefix) {
+  return cleanups.flatMap((cleanup) =>
+    cleanupPatterns(cleanup, sameFolderPrefix),
+  );
+}
+
+// ...and, for a file in a module's data layer, the other modules' cleanups.
+function otherModulesCleanupPatterns(ownDataModule) {
+  return cleanups
+    .filter(({ module }) => module !== ownDataModule)
+    .flatMap((cleanup) => cleanupPatterns(cleanup));
+}
+
+// B4.11: the jobs layer, which runs the cleanups, is imported only by the
+// daily job's route, which authenticates the caller first.
+const jobsLayer = "src/jobs/**";
+const jobRoute = "src/app/api/jobs/daily/route.ts";
+const jobsImports = {
+  regex: "^(@/|(\\.\\.?/)+)jobs(/|$)",
+  message:
+    "The jobs layer (src/jobs) is imported only by the daily job's route, which authenticates the caller (B4.11).",
+};
+// What the jobs layer and the job's route follow: no provider package, and
+// every module through its interface.
+const jobsPatterns = [providerPackages, ...modules.map(internalImportPattern)];
+
+const testFiles = [
+  "src/**/*.test.{ts,tsx,mts,js,jsx,mjs}",
+  "src/test/**",
+  "e2e/**",
+];
+
 // A5.6: only the audit module writes the security log (registro de segurança),
 // the only place with the client's IP (RNF-SEG-15). One file of the audit module
 // writes it, and that file also reads it, for the daily cap only (A5.14);
@@ -76,6 +165,31 @@ const securityEventsReads = [
 // every block lists the complete set that applies to its files.
 function restrictImports(...patterns) {
   return { "no-restricted-imports": ["error", { patterns }] };
+}
+
+// The blocks of one scope of files: its code follows every pattern, cleanups'
+// included, and its tests every pattern but the cleanups'. The tests' block
+// comes right after the code's, so a later, narrower scope overrides both.
+function restrictedImportsOf({
+  files,
+  ignores = [],
+  patterns,
+  cleanupsBanned,
+}) {
+  return [
+    {
+      files,
+      ignores: [...ignores, ...testFiles],
+      rules: restrictImports(...patterns, ...cleanupsBanned),
+    },
+    {
+      files: files.flatMap((pattern) =>
+        testFiles.map((test) => [pattern, test]),
+      ),
+      ignores,
+      rules: restrictImports(...patterns),
+    },
+  ];
 }
 
 // The rules every file in the repository follows. The root config adds the
@@ -129,26 +243,67 @@ export function baseConfig({ tsconfig } = {}) {
       ],
       rules: { "no-restricted-syntax": ["error", ...securityEventsReads] },
     },
-    {
+    ...restrictedImportsOf({
       files: ["**/*.{ts,tsx,mts,js,jsx,mjs}"],
       ignores: ["src/infra/**"],
-      rules: restrictImports(providerPackages),
-    },
-    {
+      patterns: [providerPackages, jobsImports],
+      cleanupsBanned: allCleanupPatterns(),
+    }),
+    // The files at the root of src and directly in the data layer's folder
+    // reach a module's folder by a path that stays in their own folder.
+    ...restrictedImportsOf({
+      files: ["src/*.{ts,tsx,mts,js,jsx,mjs}"],
+      patterns: [providerPackages, jobsImports],
+      cleanupsBanned: allCleanupPatterns(fromSrcRoot),
+    }),
+    ...restrictedImportsOf({
+      files: ["src/data/*.{ts,tsx,mts,js,jsx,mjs}"],
+      patterns: [providerPackages, jobsImports],
+      cleanupsBanned: allCleanupPatterns(fromDataFolder),
+    }),
+    // The infrastructure layer imports the providers' packages, and still
+    // neither the cleanups nor the jobs layer.
+    ...restrictedImportsOf({
+      files: ["src/infra/**"],
+      patterns: [jobsImports],
+      cleanupsBanned: allCleanupPatterns(),
+    }),
+    ...restrictedImportsOf({
       files: ["src/domain/**"],
-      rules: restrictImports(providerPackages, nextImports),
-    },
+      patterns: [providerPackages, nextImports, jobsImports],
+      cleanupsBanned: allCleanupPatterns(),
+    }),
     ...moduleLayers.flatMap((layer) =>
-      modules.map((module) => ({
-        files: [`src/${layer}/${module}/**`],
-        rules: restrictImports(
-          providerPackages,
-          ...(layer === "domain" ? [nextImports] : []),
-          ...modules
-            .filter((other) => other !== module)
-            .map(internalImportPattern),
-        ),
-      })),
+      modules.flatMap((module) =>
+        restrictedImportsOf({
+          files: [`src/${layer}/${module}/**`],
+          patterns: [
+            providerPackages,
+            ...(layer === "domain" ? [nextImports] : []),
+            ...modules
+              .filter((other) => other !== module)
+              .map(internalImportPattern),
+            jobsImports,
+          ],
+          // A module's own cleanups are its data layer's files.
+          cleanupsBanned:
+            layer === "data"
+              ? otherModulesCleanupPatterns(module)
+              : allCleanupPatterns(),
+        }),
+      ),
     ),
+    // The jobs layer reaches every module through its interface, the
+    // cleanups included; the job's route reaches the jobs layer.
+    ...restrictedImportsOf({
+      files: [jobsLayer],
+      patterns: jobsPatterns,
+      cleanupsBanned: [],
+    }),
+    ...restrictedImportsOf({
+      files: [jobRoute],
+      patterns: jobsPatterns,
+      cleanupsBanned: allCleanupPatterns(),
+    }),
   ];
 }

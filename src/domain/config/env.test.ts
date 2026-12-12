@@ -26,6 +26,7 @@ const stagingEnv = {
   MAILER_FROM: "DG Formação <nao-responda@dg-formacao.test>",
   BETTER_AUTH_URL: "https://dg-formacao.test",
   BETTER_AUTH_SECRET: "fake-better-auth-secret-of-32-characters",
+  CRON_SECRET: "c".repeat(32),
   VERCEL_GIT_COMMIT_SHA: "fedcba9876543210fedcba9876543210fedcba98",
 };
 
@@ -425,6 +426,103 @@ describe("the secret of Better Auth (B7.4)", () => {
       appEnv,
     );
   });
+});
+
+// B7.8 and B4.11: the secret the daily job's caller sends, as Vercel's cron
+// sends it, in `Authorization: Bearer <secret>`. Vercel asks for 16 characters
+// or more, and a space or a line break in it makes every call a 401.
+describe("the secret of the jobs (B7.8)", () => {
+  // Built by repetition, so the secret scan in CI reads no secret-like literal.
+  const shortSecret = "q".repeat(31);
+  const longEnoughSecret = "q".repeat(32);
+
+  test("the fictitious secrets have the lengths their names say", () => {
+    expect([shortSecret.length, longEnoughSecret.length]).toEqual([31, 32]);
+  });
+
+  test.each(["staging", "production"])(
+    "%s without it, absent or empty, is refused by that name",
+    (appEnv) => {
+      const absent: Record<string, string | undefined> = {
+        ...stagingEnv,
+        APP_ENV: appEnv,
+      };
+      delete absent.CRON_SECRET;
+
+      for (const source of [absent, { ...absent, CRON_SECRET: "" }]) {
+        expect(messageOf(source)).toContain("CRON_SECRET");
+      }
+    },
+  );
+
+  test.each(["staging", "production"])(
+    "%s with one of 31 characters is refused by that name, with no value printed",
+    (appEnv) => {
+      const message = messageOf({
+        ...stagingEnv,
+        APP_ENV: appEnv,
+        CRON_SECRET: shortSecret,
+      });
+
+      expect(message).toContain("CRON_SECRET");
+      expect(message).not.toContain(shortSecret);
+    },
+  );
+
+  test.each(["staging", "production"])(
+    "%s runs with one of 32 characters",
+    (appEnv) => {
+      const source = {
+        ...stagingEnv,
+        APP_ENV: appEnv,
+        CRON_SECRET: longEnoughSecret,
+      };
+
+      expect(parseEnv(source).CRON_SECRET).toBe(longEnoughSecret);
+    },
+  );
+
+  test.each([
+    ["a space", `${"q".repeat(16)} ${"q".repeat(16)}`],
+    ["a line break", `${"q".repeat(32)}\n`],
+    ["a tab", `\t${"q".repeat(32)}`],
+    ["a character that is not ASCII", `${"q".repeat(32)}é`],
+  ])(
+    "one with %s is refused by that name in any environment, with no value printed",
+    (_, secret) => {
+      for (const source of [
+        { ...stagingEnv, CRON_SECRET: secret },
+        { ...localEnv, CRON_SECRET: secret },
+      ]) {
+        const message = messageOf(source);
+
+        expect(message).toContain("CRON_SECRET");
+        expect(message).not.toContain("qqqq");
+      }
+    },
+  );
+
+  test("one equal to the secret of Better Auth is refused by that name, with no value printed", () => {
+    const message = messageOf({
+      ...stagingEnv,
+      CRON_SECRET: stagingEnv.BETTER_AUTH_SECRET,
+    });
+
+    expect(message).toContain("CRON_SECRET");
+    expect(message).not.toContain(stagingEnv.BETTER_AUTH_SECRET);
+  });
+
+  test.each(["local", "ci"])(
+    "%s runs without it, absent or empty, which counts as absent",
+    (appEnv) => {
+      const source = { ...localEnv, APP_ENV: appEnv };
+
+      expect(parseEnv(source).CRON_SECRET).toBeUndefined();
+      expect(
+        parseEnv({ ...source, CRON_SECRET: "" }).CRON_SECRET,
+      ).toBeUndefined();
+    },
+  );
 });
 
 describe("the public sign-up switch (A1.13)", () => {

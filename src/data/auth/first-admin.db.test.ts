@@ -57,6 +57,7 @@ function productionConfiguration() {
     MAILER_FROM: "DG Formação <nao-responda@dg-formacao.test>",
     BETTER_AUTH_URL: "https://dg-formacao.test",
     BETTER_AUTH_SECRET: madeNow.padEnd(32, madeNow),
+    CRON_SECRET: `cron-${madeNow}`.padEnd(32, "c"),
     VERCEL_GIT_COMMIT_SHA: "",
     OTEL_EXPORTER_OTLP_ENDPOINT: "",
     OTEL_EXPORTER_OTLP_LOGS_HEADERS: "",

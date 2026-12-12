@@ -161,6 +161,26 @@ const envSchema = z
     // characters or more Better Auth asks for (B7.4; see the check below).
     // Local and ci may leave it out: the E2E makes one for each run.
     BETTER_AUTH_SECRET: z.string().optional(),
+    // The secret the caller of the daily job sends, as Vercel's cron sends it,
+    // in `Authorization: Bearer <secret>` (B4.11). Required in the hosted
+    // environments, with 32 characters or more (Vercel asks for 16), and apart
+    // from Better Auth's (B7.8; see the checks below). Only visible ASCII
+    // characters: Vercel says a space or a line break in it makes every call
+    // a 401. Local and ci may leave it out, and then the job's route refuses
+    // every call. Empty counts as absent.
+    CRON_SECRET: z
+      .string()
+      .optional()
+      .transform((value) => value || undefined)
+      .pipe(
+        z
+          .string()
+          .regex(
+            /^[\x21-\x7e]+$/,
+            "must hold only visible ASCII characters, with no space and no line break",
+          )
+          .optional(),
+      ),
     // Vercel defines it at build and run time; it only exists to refuse local and ci.
     VERCEL: z.string().optional(),
     // Vercel defines these at build and run time too: the kind of deployment
@@ -291,6 +311,26 @@ const envSchema = z
         message:
           "must not be Better Auth's default secret when APP_ENV is staging or production",
         input: env.BETTER_AUTH_SECRET,
+      });
+    }
+
+    if (hosted && (env.CRON_SECRET ?? "").length < 32) {
+      ctx.issues.push({
+        code: "custom",
+        path: ["CRON_SECRET"],
+        message:
+          "is required, with 32 characters or more, when APP_ENV is staging or production",
+        input: env.CRON_SECRET,
+      });
+    }
+
+    // Each secret is a key of its own (RNF-SEG-14).
+    if (env.CRON_SECRET && env.CRON_SECRET === env.BETTER_AUTH_SECRET) {
+      ctx.issues.push({
+        code: "custom",
+        path: ["CRON_SECRET"],
+        message: "must be apart from BETTER_AUTH_SECRET",
+        input: env.CRON_SECRET,
       });
     }
 

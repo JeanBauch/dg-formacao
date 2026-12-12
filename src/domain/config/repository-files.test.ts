@@ -13,6 +13,27 @@ function readRepositoryFile(path: string) {
   return readFileSync(resolve(root, path), "utf8");
 }
 
+// B4.11: Vercel's cron calls the daily job's route once a day, at 06:00 UTC
+// (provisional; the Hobby plan fires it at any minute of that hour). Only the
+// "crons" key is checked: other tickets add keys of their own to the file.
+describe("the daily job's schedule (B4.11)", () => {
+  test("Vercel's cron calls the daily job's route at 06:00 UTC, and nothing else", () => {
+    const config = JSON.parse(readRepositoryFile("vercel.json")) as {
+      crons?: unknown;
+    };
+
+    expect(config.crons).toEqual([
+      { path: "/api/jobs/daily", schedule: "0 6 * * *" },
+    ]);
+  });
+
+  test("the route the cron calls exists", () => {
+    expect(() =>
+      readRepositoryFile("src/app/api/jobs/daily/route.ts"),
+    ).not.toThrow();
+  });
+});
+
 // B6.4: the lockfile stays in the format pnpm 12.18 writes. Dependabot does
 // not read the v13 format, optional since pnpm 12.19.0 [F32].
 const expectedLockfileVersion = "9.0";
