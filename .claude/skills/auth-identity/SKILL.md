@@ -33,26 +33,28 @@ Every `src/data` function, Server Action and Route Handler that serves private d
 
 For an invalid link it answers `null`. When the database fails the read, only the failure's name and code reach the log, and the error thrown has no cause, as in the session gate: the failed query's values hold the link's token, and Next.js prints a thrown error with its causes (RNF-OBS-01; skill `data-layer`, Failures that carry values). Tests, in `src/data/auth/password-definition.db.test.ts`: "what a reset's link asks of the person who opens it" and, inside it, "when the database fails the link's read".
 
-**Second exception: the functions of the daily job (spec B).** The job runs with no person and no session, so no gate applies, and the rule read to the letter would forbid these functions. In the R0 they are the three cleanups of #25:
+**Second exception: the functions of the daily job (spec B).** The job runs with no person and no session, so no gate applies, and the rule read to the letter would forbid these functions. In the R0 they are the three cleanups of #25, and, since #74, the writer of the record of runs and the measure of the database's size (B4.12):
 
 - `deleteUsersWithoutHolderProfile` (`src/data/auth/users-without-holder-profile.ts`): the accounts a sign-up left without the holder's profile (A2.14);
 - `deleteExpiredRateLimitRows` (`src/data/auth/rate-limit-cleanup.ts`): the rate-limit counters no rule counts any more (A2.21);
-- `purgeSecurityEvents` (`src/data/audit/security-events-purge.ts`): the security log's rows past the retention (A5.7).
+- `purgeSecurityEvents` (`src/data/audit/security-events-purge.ts`): the security log's rows past the retention (A5.7);
+- `recordJobRun` (`src/data/audit/job-runs.ts`): writes the row of a run in the record of runs, and returns nothing;
+- `measureDatabaseSize` (`src/data/audit/job-runs.ts`): the database's size, in bytes.
 
 A function may skip the gate by this exception only when all three hold:
 
 - only the daily job calls it, never a request of a person;
-- it returns counts alone, such as how many rows it deleted, never an account's data;
-- the job itself authenticates the call. The job's route (`/api/jobs/daily`) answers only to GET and, before any cleanup runs, refuses with 401 every call that lacks `Authorization: Bearer <CRON_SECRET>`, comparing it in constant time (`isJobCaller`, `src/jobs`). Only the jobs layer imports the three cleanups, outside their own module and the tests, and only the job's route imports the jobs layer; the lint refuses the rest.
+- it returns numbers alone, such as how many rows it deleted or the database's size in bytes, or nothing, never an account's data;
+- the job itself authenticates the call. The job's route (`/api/jobs/daily`) answers only to GET and, before any step runs, refuses with 401 every call that lacks `Authorization: Bearer <CRON_SECRET>`, comparing it in constant time (`isJobCaller`, `src/jobs`). Only the jobs layer imports the job's data functions, outside their own module and the tests, and only the job's route imports the jobs layer; the lint refuses the rest.
 
-Without the exception named, a reviewer could not tell a job's function from one that forgot the gate. The tests of each function are those of its own cleanup (`users-without-holder-profile.db.test.ts`, `rate-limit-cleanup.db.test.ts` and `security-events-purge.db.test.ts`, next to each).
+Without the exception named, a reviewer could not tell a job's function from one that forgot the gate. The tests of each function are those of its own cleanup (`users-without-holder-profile.db.test.ts`, `rate-limit-cleanup.db.test.ts` and `security-events-purge.db.test.ts`, next to each). Those of `recordJobRun` and `measureDatabaseSize` are in the job's route test, `src/app/api/jobs/daily/route.db.test.ts`, "the record of a run and the heartbeat (B4.12)" > "a run whose steps all go well records one succeeded row, with the counts and the database's size, and pings the heartbeat once".
 
 Tests of the authentication and of the imports:
 
 - the route, `src/app/api/jobs/daily/route.db.test.ts`, "the daily job's route (B4.11)" > "without the Authorization header, answers 401 and runs nothing" and "with a wrong Bearer, answers 401 and runs nothing";
 - the route as served, with no proxy on the way, `e2e/daily-job.spec.ts`, "the daily job's route (B4.11)" > "without the Authorization header, answers 401";
 - the comparison, `src/jobs/caller.test.ts`, "who may call the daily job (B4.11)": it proves that a wrong value, of the same length or not, an empty one and an absent one are refused without throwing;
-- the imports, `src/lint/boundaries.test.ts`, "only the jobs layer reaches the cleanups, and only the job's route reaches the jobs layer (B4.11)".
+- the imports, `src/lint/boundaries.test.ts`, "only the jobs layer reaches the cleanups, and only the job's route reaches the jobs layer (B4.11)" > "a cleanup or the record of runs imported from its module's interface elsewhere is an error, by name, alias, relative path or namespace".
 
 Two statements of the condition are not verified by a test:
 

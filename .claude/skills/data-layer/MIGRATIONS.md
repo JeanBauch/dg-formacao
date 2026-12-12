@@ -22,12 +22,19 @@ Applied migrations are immutable: a mistake is fixed with a new migration. CI mi
 
 ## Database roles
 
-The database has three roles: the app role (what the application connects as), the migrations role (what runs the migrations and part 2 below) and a read-only role (investigations by SQL, limited to the security and audit tables; superseded by #59 (B4.12), see the Unverified section of [SKILL.md](SKILL.md): until that ticket merges, the ticket wins over this sentence). The permissions come from a roles script, not from the schema, in two parts. Running the script again changes nothing.
+The database has three roles: the app role (what the application connects as), the migrations role (what runs the migrations and part 2 below) and a read-only role (investigations by SQL, limited to the security log, the audit log and the record of runs, `job_runs`). The permissions come from a roles script, not from the schema, in two parts. Running the script again changes nothing.
 
 - **Part 1**, with the administrator credential, before the migrations: creates the three roles with the passwords from the environment variables and gives the migrations role the right to create the schemas.
 - **Part 2**, with the migrations role, **after every migration**: grants usage on the schemas, `GRANT`s on the tables that already exist (`ON ALL TABLES IN SCHEMA app`), sets the app role's default privileges (`ALTER DEFAULT PRIVILEGES`, which apply only to objects created later) and applies the per-table exceptions.
 
-Part 2 runs after every migration because the default privileges give change and delete to every new table, and only part 2 takes that away from the audit table. A new table that needs an exception gets it in part 2, in the same PR.
+Part 2 runs after every migration because the default privileges give change and delete to every new table, and only part 2 takes that away from the audit log and the record of runs. A new table that needs an exception gets it in part 2, in the same PR.
+
+The per-table exceptions so far:
+
+- **The audit log is append-only:** the app role inserts and reads it, and never changes or deletes a row (`revoke update, delete`).
+- **The record of runs is append-only, and the app does not read it back:** the daily job inserts one row per run, with no `returning`, so the app role keeps only the insert (`revoke select, update, delete`, and the app role is refused the truncate too). The read-only role has `SELECT` on the security log, the audit log and the record of runs.
+
+Tests, in `src/data/db/roles.db.test.ts`: "the application role and the audit log (A1.12)" > "cannot change, delete or truncate an audit row"; "the application role and the record of runs (B4.12)" > "inserts a row" and "cannot read, change, delete or truncate a row"; "the read-only role (A1.3, A5.8, B4.12)" > "reads the %s table"; and, for the script run again, "the roles script (A1.11)" > "run again with the migrations, in the same order, changes nothing".
 
 ## Config facts
 
