@@ -118,6 +118,21 @@ function callJob(authorization?: string) {
   );
 }
 
+// Back-dates the account's creation: created this long ago, a Postgres
+// interval on the database's clock.
+async function backDate(userId: string, age: string) {
+  await owner`
+    update app."user" set created_at = now() - ${age}::interval
+    where id = ${userId}`;
+}
+
+// The account as a sign-up that died before the holder's profile leaves it,
+// created this long ago.
+async function leaveWithoutHolderProfile(userId: string, age: string) {
+  await owner`delete from app.profiles where user_id = ${userId}`;
+  await backDate(userId, age);
+}
+
 // What each cleanup has to delete: an account its sign-up left without the
 // holder's profile 24 hours and 1 minute ago (A2.14), a counter of the rate
 // limit whose last request was an hour ago (A2.21) and a row of the security
@@ -128,10 +143,7 @@ async function dueRows() {
     `titular-${randomUUID()}@example.com`,
     "senha-de-teste-1",
   );
-  await owner`delete from app.profiles where user_id = ${userId}`;
-  await owner`
-    update app."user" set created_at = now() - '24 hours 1 minute'::interval
-    where id = ${userId}`;
+  await leaveWithoutHolderProfile(userId, "24 hours 1 minute");
   const counterKey = `${nextTestIp()}|/sign-in/email`;
   await owner`
     insert into app.rate_limit (id, key, count, last_request)
@@ -370,78 +382,78 @@ const abandonedCount = 70_000;
 // by table: the accounts, their sessions, login identities, profiles and
 // consents. With ids, only those accounts' rows.
 async function accountRows(ids?: string[]) {
-  const of = (column: string) =>
+  const whereIn = (column: string) =>
     ids === undefined
       ? owner``
       : owner`where ${owner(column)} in ${owner(ids)}`;
   return {
-    users: await owner`select * from app."user" ${of("id")} order by id`,
+    users: await owner`select * from app."user" ${whereIn("id")} order by id`,
     sessions:
-      await owner`select * from app.session ${of("user_id")} order by id`,
+      await owner`select * from app.session ${whereIn("user_id")} order by id`,
     loginIdentities:
-      await owner`select * from app.account ${of("user_id")} order by id`,
+      await owner`select * from app.account ${whereIn("user_id")} order by id`,
     profiles:
-      await owner`select * from app.profiles ${of("user_id")} order by id`,
+      await owner`select * from app.profiles ${whereIn("user_id")} order by id`,
     consents:
-      await owner`select * from app.consents ${of("user_id")} order by id`,
+      await owner`select * from app.consents ${whereIn("user_id")} order by id`,
   };
 }
 
+// Writes this many accounts in one statement, from generate_series, as the
+// migrations role: fictitious e-mails of a domain reserved for documentation,
+// `<prefix>-<n>@example.com`, created 24 hours and 1 minute ago, with no
+// profile.
+async function insertAccountsWithoutProfile(prefix: string, howMany: number) {
+  await owner`
+    insert into app."user" (id, name, email, role, created_at)
+    select gen_random_uuid()::text, 'Conta Fictícia',
+      ${prefix}::text || '-' || n || '@example.com', 'user',
+      now() - interval '24 hours 1 minute'
+    from generate_series(1, ${howMany}) as n`;
+}
+
 describe("the daily job with 70,000 accounts without the holder's profile (B4.13, NF-B1)", () => {
-  // What the job sent with 2 accounts due, and the accounts that must stay.
-  let withTwo: string[] = [];
+  // The statements the job sent in the run with 2 accounts due, and the
+  // accounts that must stay.
+  let statementsWithTwo: string[] = [];
   let stayingIds: string[] = [];
 
   // Outside the test's time, under the same limit: the job runs once with 2
   // accounts due, then the 70,000 accounts and those that stay are written.
-  // The accounts take two statements, as the migrations role, each from
-  // generate_series: one writes the accounts, of fictitious e-mails of a
-  // domain reserved for documentation, created 24 hours and 1 minute ago,
-  // and the other a password login identity for each. That is what an account
+  // The accounts take two statements, one that writes the accounts and one
+  // that writes a password login identity for each. That is what an account
   // its sign-up left behind has: the sign-up's hook writes the profile and the
   // consents together.
+  //
+  // The recent account is an hour short of the grace, a margin the setup's
+  // and the test's limits together, 600 s, cannot use up. The sign-ups' own
+  // counters of the rate limit are deleted once written: they expire 60 s
+  // after the sign-ups, and the test expects the job to find no expired
+  // counter, whatever time the setup took.
   beforeEach(async () => {
-    await owner`
-      insert into app."user" (id, name, email, role, created_at)
-      select gen_random_uuid()::text, 'Conta Fictícia',
-        'duas-' || n || '@example.com', 'user',
-        now() - interval '24 hours 1 minute'
-      from generate_series(1, 2) as n`;
+    await insertAccountsWithoutProfile("duas", 2);
     const two = await statementsSentDuring(() => callJob(`Bearer ${secret}`));
     expect(await two.result.json()).toMatchObject({
       usersWithoutHolderProfile: 2,
     });
-    withTwo = two.statements;
+    statementsWithTwo = two.statements;
 
     const withProfile = await signUp(
       `titular-${randomUUID()}@example.com`,
       "senha-de-teste-1",
     );
-    await owner`
-      update app."user" set created_at = now() - '24 hours 1 minute'::interval
-      where id = ${withProfile.userId}`;
+    await backDate(withProfile.userId, "24 hours 1 minute");
     const staff = await staffUser("admin");
+    await leaveWithoutHolderProfile(staff.userId, "24 hours 1 minute");
     const recent = await signUp(
       `titular-${randomUUID()}@example.com`,
       "senha-de-teste-1",
     );
-    for (const { userId, age } of [
-      { userId: staff.userId, age: "24 hours 1 minute" },
-      { userId: recent.userId, age: "23 hours 59 minutes" },
-    ]) {
-      await owner`delete from app.profiles where user_id = ${userId}`;
-      await owner`
-        update app."user" set created_at = now() - ${age}::interval
-        where id = ${userId}`;
-    }
+    await leaveWithoutHolderProfile(recent.userId, "23 hours");
     stayingIds = [withProfile.userId, staff.userId, recent.userId];
+    await owner`delete from app.rate_limit`;
 
-    await owner`
-      insert into app."user" (id, name, email, role, created_at)
-      select gen_random_uuid()::text, 'Conta Fictícia',
-        'abandonada-' || n || '@example.com', 'user',
-        now() - interval '24 hours 1 minute'
-      from generate_series(1, ${abandonedCount}) as n`;
+    await insertAccountsWithoutProfile("abandonada", abandonedCount);
     await owner`
       insert into app.account
         (id, account_id, provider_id, user_id, password, updated_at)
@@ -479,7 +491,7 @@ describe("the daily job with 70,000 accounts without the holder's profile (B4.13
       // left: none of the 70,000, nor any of their login identities.
       expect(await accountRows()).toEqual(staying);
       // The statements' text only: the record of runs sends the run's times.
-      expect(run.statements).toEqual(withTwo);
+      expect(run.statements).toEqual(statementsWithTwo);
       expect(
         (await jobRuns()).map(({ status, details }) => ({ status, details })),
       ).toEqual([

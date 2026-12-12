@@ -53,11 +53,18 @@ const abandonedSignUp = and(
 // Two statements whatever the number of accounts (NF-B1, NF-6), and no
 // account's id leaves the database: Postgres takes at most 65,535 values in
 // one statement. The lock returns only how many it locked. The delete then
-// finds the accounts again by the same conditions, on the same `now()`, which
-// holds for the whole transaction; no code deletes a holder's profile, so it
-// deletes only accounts the lock holds. It passes their ids to the delete of
-// their reset links inside the statement, which runs that delete even though
-// nothing reads its result.
+// finds the accounts again by the same conditions. Their age cannot change
+// between the two statements: `now()` is the transaction's start, the same in
+// both. An account the lock did not hold would match the delete only if,
+// between the two, its holder's profile was deleted or lost its mark as the
+// holder's, an account created before the grace was inserted, or a staff role
+// was removed. No code deletes or unmarks a holder's profile or inserts an
+// account with a past creation date. A staff account that loses its role in
+// that window is the accepted residue: it is deleted without the lock, but no
+// sign-up writes a profile for a staff account, so the race the lock guards
+// against does not apply to it. The delete passes the deleted accounts' ids to
+// the delete of their reset links inside the statement, which runs that delete
+// even though nothing reads its result.
 //
 // The lock names the account's table alone, `of "user"`: a locking clause
 // without a list would lock every table the query reads. Drizzle 0.45 writes

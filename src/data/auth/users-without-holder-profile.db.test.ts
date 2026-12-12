@@ -274,7 +274,7 @@ describe("the cleanup's statements (NF-B1, NF-6)", () => {
     );
 
     expect([two.result, twenty.result]).toEqual([2, 20]);
-    // The lock and the delete, in one transaction.
+    // Begin, the lock, the delete and commit.
     expect(two.statements).toHaveLength(4);
     expect(twenty.statements).toEqual(two.statements);
     expect(twenty.values).toEqual(two.values);
