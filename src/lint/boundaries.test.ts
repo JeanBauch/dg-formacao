@@ -65,25 +65,34 @@ describe("the lint follows only the imports of the code it lints", () => {
       overrideConfigFile: true,
       overrideConfig: baseConfig({
         tsconfig: resolve(examplesDir, "tsconfig.json"),
-      }).concat({ rules: { "import/no-unresolved": "error" } }),
+      }).concat({
+        // The cycle rule cannot place a file that is not on disk in the import
+        // graph, as the JavaScript one here.
+        rules: { "import/no-unresolved": "error", "import/no-cycle": "off" },
+      }),
     });
 
     // The examples have `@/data/auth`; only the real code has `@/infra/mailer`.
-    const [file] = await resolvingEslint.lintText(
-      `import "@/data/auth";
+    // A JavaScript file has no type information, and resolves the same way.
+    for (const path of [
+      "src/data/auth/index-import.good.ts",
+      "src/data/probe.js",
+    ]) {
+      const [file] = await resolvingEslint.lintText(
+        `import "@/data/auth";
 import "@/infra/mailer";
 `,
-      {
-        filePath: resolve(examplesDir, "src/data/auth/index-import.good.ts"),
-      },
-    );
+        { filePath: resolve(examplesDir, path) },
+      );
 
-    expect(file.messages.map((m) => m.message)).toEqual([
-      "Unable to resolve path to module '@/infra/mailer'.",
-    ]);
+      expect(
+        file.messages.map((m) => m.message),
+        path,
+      ).toEqual(["Unable to resolve path to module '@/infra/mailer'."]);
+    }
   });
 
-  test("the real code's lint does not follow the imports inside node_modules", async () => {
+  test("the real code's lint configuration tells the import rules to ignore node_modules", async () => {
     const { settings } = (await repoEslint.calculateConfigForFile(
       resolve(repoRoot, "src/app/page.tsx"),
     )) as Linter.Config;

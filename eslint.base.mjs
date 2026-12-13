@@ -199,7 +199,7 @@ function restrictedImportsOf({
 // options under a key of our own would come after Next's, which resolves `@/`
 // by the root tsconfig. They go under Next's key, read from its configuration,
 // as resolving the package from here may give another path.
-function nextTypescriptResolver() {
+function nextTypescriptResolverKey() {
   const key = nextVitals
     .flatMap((config) =>
       Object.keys(config.settings?.["import/resolver"] ?? {}),
@@ -246,11 +246,14 @@ export function baseConfig({ tsconfig } = {}) {
         "@typescript-eslint/no-unsafe-argument": "error",
         "@typescript-eslint/no-unsafe-assignment": "error",
       },
-      // The alias `@/*` resolves through the tsconfig that owns the files.
+    },
+    // The alias `@/*` resolves through the tsconfig that owns the files, in the
+    // JavaScript ones too, as Next registers the resolver for them.
+    {
       ...(tsconfig && {
         settings: {
           "import/resolver": {
-            [nextTypescriptResolver()]: { project: tsconfig },
+            [nextTypescriptResolverKey()]: { project: tsconfig },
           },
         },
       }),
