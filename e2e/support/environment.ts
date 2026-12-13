@@ -27,6 +27,9 @@ export const e2eEnvironment = {
   VERCEL_ENV: "",
   VERCEL_URL: "",
   VERCEL_BRANCH_URL: "",
+  // With no commit, whatever the developer's shell exports: the health check
+  // answers the release "unversioned".
+  VERCEL_GIT_COMMIT_SHA: "",
   // Better Auth starts the links of its e-mails with this address.
   BETTER_AUTH_URL: baseUrl,
   CRON_SECRET: e2eCronSecret,
@@ -54,8 +57,8 @@ export const closedSignUpEnvironment = {
 // A third server of the same build, on the port after that, whose database is
 // out of reach: one the container does not have. It shares the first server's
 // secret, so the seed's holder's cookie gets past its edge and its session
-// gate, which then fails to read the session. Only the error pages' tests go
-// to it.
+// gate, which then fails to read the session. Only the error pages' tests and
+// the health check's 503 go to it.
 export const databaseDownPort = port + 2;
 
 export const databaseDownUrl = `http://localhost:${databaseDownPort}`;
