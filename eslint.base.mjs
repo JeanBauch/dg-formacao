@@ -194,6 +194,25 @@ function restrictedImportsOf({
   ];
 }
 
+// eslint-config-next registers the TypeScript resolver by its file's path, not
+// by the name `typescript`, and the import plugin tries the resolvers in turn:
+// options under a key of our own would come after Next's, which resolves `@/`
+// by the root tsconfig. They go under Next's key, read from its configuration,
+// as resolving the package from here may give another path.
+function nextTypescriptResolver() {
+  const key = nextVitals
+    .flatMap((config) =>
+      Object.keys(config.settings?.["import/resolver"] ?? {}),
+    )
+    .find((name) => /[\\/]eslint-import-resolver-typescript[\\/]/.test(name));
+  if (key === undefined) {
+    throw new Error(
+      "eslint-config-next no longer registers eslint-import-resolver-typescript: point the `tsconfig` option at the resolver it uses now.",
+    );
+  }
+  return key;
+}
+
 // The rules every file in the repository follows. The root config adds the
 // ignores; the lint example test points `tsconfig` at its own type configuration.
 //
@@ -229,11 +248,22 @@ export function baseConfig({ tsconfig } = {}) {
       },
       // The alias `@/*` resolves through the tsconfig that owns the files.
       ...(tsconfig && {
-        settings: { "import/resolver": { typescript: { project: tsconfig } } },
+        settings: {
+          "import/resolver": {
+            [nextTypescriptResolver()]: { project: tsconfig },
+          },
+        },
       }),
     },
     // Section 9.12.1: imports between modules do not form a cycle.
-    { rules: { "import/no-cycle": "error" } },
+    // Before looking for one, the rule maps the strongly connected components of
+    // the whole import graph, dependencies included, and its own
+    // `ignoreExternal` does not reach that step: most of the lint's time went
+    // into node_modules. No cycle through a package comes back to this code.
+    {
+      settings: { "import/ignore": ["node_modules"] },
+      rules: { "import/no-cycle": "error" },
+    },
     {
       files: ["src/**/*.{ts,tsx,mts,js,jsx,mjs}"],
       ignores: [

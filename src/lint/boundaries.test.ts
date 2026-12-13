@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { resolve } from "node:path";
-import { ESLint } from "eslint";
+import { ESLint, type Linter } from "eslint";
 import ts from "typescript";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { baseConfig } from "../../eslint.base.mjs";
@@ -52,6 +52,49 @@ describe("an example lints the same however often it is linted", () => {
 
     expect(await lintExample(path)).toEqual(expected);
     expect(await lintExample(path)).toEqual(expected);
+  });
+});
+
+// What the import rules follow: an example stays among the examples, and the
+// real code stops at its dependencies, which is what makes the cycle rule
+// affordable.
+describe("the lint follows only the imports of the code it lints", () => {
+  test("`@/` in an example resolves by the examples' type configuration only", async () => {
+    const resolvingEslint = new ESLint({
+      cwd: examplesDir,
+      overrideConfigFile: true,
+      overrideConfig: baseConfig({
+        tsconfig: resolve(examplesDir, "tsconfig.json"),
+      }).concat({ rules: { "import/no-unresolved": "error" } }),
+    });
+
+    // The examples have `@/data/auth`; only the real code has `@/infra/mailer`.
+    const [file] = await resolvingEslint.lintText(
+      `import "@/data/auth";
+import "@/infra/mailer";
+`,
+      {
+        filePath: resolve(examplesDir, "src/data/auth/index-import.good.ts"),
+      },
+    );
+
+    expect(file.messages.map((m) => m.message)).toEqual([
+      "Unable to resolve path to module '@/infra/mailer'.",
+    ]);
+  });
+
+  test("the real code's lint does not follow the imports inside node_modules", async () => {
+    const { settings } = (await repoEslint.calculateConfigForFile(
+      resolve(repoRoot, "src/app/page.tsx"),
+    )) as Linter.Config;
+    const patterns = (settings?.["import/ignore"] ?? []) as string[];
+    const isIgnored = (path: string) =>
+      patterns.some((pattern) =>
+        new RegExp(pattern).test(resolve(repoRoot, path)),
+      );
+
+    expect(isIgnored("node_modules/next/server.js")).toBe(true);
+    expect(isIgnored("src/app/page.tsx")).toBe(false);
   });
 });
 
@@ -467,30 +510,24 @@ describe("only the jobs layer reaches the cleanups, and only the job's route rea
     expect(await lintExample("src/app/api/jobs/daily/route.ts")).toEqual([]);
   });
 
-  // The first type-aware lint of the Server Action's file has taken from 17 s
-  // to 35 s on a developer's machine, so these get twice the file's time.
   test.each([
     "src/app/page.tsx",
     "src/actions/auth/invite-staff.ts",
     "src/app/api/auth/[...all]/route.ts",
-  ])(
-    "the rules apply to the real code, in %s",
-    async (path) => {
-      const [file] = await repoEslint.lintText(
-        `import { purgeSecurityEvents } from "@/data/audit";
+  ])("the rules apply to the real code, in %s", async (path) => {
+    const [file] = await repoEslint.lintText(
+      `import { purgeSecurityEvents } from "@/data/audit";
 import { runDailyJob } from "@/jobs/daily";
 export const run = [purgeSecurityEvents, runDailyJob];
 `,
-        { filePath: resolve(repoRoot, path) },
-      );
+      { filePath: resolve(repoRoot, path) },
+    );
 
-      expect(file.messages.map((m) => m.message)).toEqual([
-        cleanupMessage,
-        jobsMessage,
-      ]);
-    },
-    60_000,
-  );
+    expect(file.messages.map((m) => m.message)).toEqual([
+      cleanupMessage,
+      jobsMessage,
+    ]);
+  });
 
   // An infrastructure file still imports the providers' packages.
   test("the rules apply to the real code, in src/infra/mailer/index.ts", async () => {
