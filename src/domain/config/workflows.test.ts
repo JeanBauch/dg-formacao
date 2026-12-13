@@ -446,12 +446,33 @@ describe("the CI Docker image job (B3.10)", () => {
     expect(parsedStrings(docker).join("\n")).not.toContain("secrets.");
   });
 
+  // A command or action that sends an image to a registry, or logs in to one:
+  // a push or a login on a line of docker's (its CLI, compose, the actions),
+  // or buildx's options that push, on a line of their own too.
+  const publishing =
+    /\bdocker(-compose)?\b.*\b(push|login)\b|--push\b|\bpush=true\b|type=registry/;
+
   test("publishes the image to no registry", () => {
     // Without a permission of its own, the job's token only reads.
     expect(docker?.permissions).toBeUndefined();
-    expect(parsedStrings(docker).join("\n")).not.toMatch(
-      /\bdocker\s+(image\s+)?(push|login)\b|--push\b|type=registry|docker\/(login|build-push)-action/,
-    );
+    expect(parsedStrings(docker).join("\n")).not.toMatch(publishing);
+  });
+
+  test.each([
+    "docker push dg-formacao",
+    "docker image push dg-formacao",
+    "docker manifest push ghcr.io/x/y",
+    "docker compose push",
+    "docker-compose push",
+    "docker buildx build --push .",
+    "docker buildx build --output type=registry,name=ghcr.io/x/y .",
+    "docker buildx build --output type=image,name=ghcr.io/x/y,push=true .",
+    "docker buildx bake --set *.output=type=image,push=true",
+    "docker login ghcr.io",
+    "docker/login-action@0123456789abcdef0123456789abcdef01234567",
+    "docker/build-push-action@0123456789abcdef0123456789abcdef01234567",
+  ])("a step running `%s` would count as publishing it", (command) => {
+    expect(command).toMatch(publishing);
   });
 
   const smoke = steps[stepRunning(/\bcurl\b/)]?.run ?? "";
@@ -529,7 +550,7 @@ describe("the CI Docker image job (B3.10)", () => {
   );
 
   // A redirect is not the page answering: curl does not follow it.
-  test.skipIf(!hasPosixBash()).each([
+  skipWithoutBash.each([
     ["503", "200"],
     ["307", "200"],
     ["200", "307"],
