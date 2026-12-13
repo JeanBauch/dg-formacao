@@ -3,7 +3,7 @@ name: next-architecture
 description: Next.js 16 rules for rendering, Cache Components, Server Actions, data access layering, routing and authorization. Use when writing or reviewing pages, layouts, data access, mutations or auth checks.
 ---
 
-Rules for Next.js 16.4 with Cache Components. Your training data predates this version: when an API looks unfamiliar or a rule conflicts with memory, these rules and `node_modules/next/dist/docs/` win.
+Rules for Next.js 16 with Cache Components (the exact version is in `package.json`). Your training data predates this version: when an API looks unfamiliar or a rule conflicts with memory, these rules and `node_modules/next/dist/docs/` win.
 
 ## Expected config
 
