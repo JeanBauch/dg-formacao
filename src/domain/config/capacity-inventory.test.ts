@@ -5,7 +5,8 @@ import { describe, expect, test } from "vitest";
 import { z } from "zod";
 
 // Seam 7 of the spec B (B5.1): the inventory of the free quotas the capacity
-// report watches (RNF-CAP-01). Changing plan is changing this file.
+// report watches (RNF-CAP-01). The table below pins the values taken from the
+// spec, so a change of plan edits both the inventory and that table.
 const inventoryPath = resolve(
   import.meta.dirname,
   "../../../ops/capacity.json",
@@ -22,7 +23,7 @@ function readMetrics() {
 // The values of B5.1, one row per metric: provider, metric, limit, unit,
 // window and how it is measured. GitHub has no metric: Actions has no limit on
 // the standard runners of a public repository.
-const quotas = [
+const expectedMetrics = [
   "vercel | active-cpu | 4 | hours | last-30-days | vercel-billing-usage",
   "vercel | invocations | 1000000 | invocations | last-30-days | vercel-billing-usage",
   "vercel | data-transfer | 100 | GB | last-30-days | vercel-billing-usage",
@@ -38,6 +39,7 @@ const quotas = [
   "r2 | storage | 10 | GB-month | month | r2-graphql-analytics",
   "r2 | class-a-operations | 1000000 | operations | month | r2-graphql-analytics",
   "r2 | class-b-operations | 10000000 | operations | month | r2-graphql-analytics",
+  // The window `day` is the UTC day, as Resend counts its daily quota (B5.1).
   "resend | daily-emails | 100 | emails | day | resend-quota-headers",
   "resend | monthly-emails | 3000 | emails | month | resend-quota-headers",
   "sentry | errors | 5000 | errors | month | sentry-stats-v2",
@@ -81,7 +83,15 @@ const metricSchema = z
   .refine((metric) => metric.warningPercent < metric.criticalPercent, {
     message: "the warning must be below the critical",
     path: ["warningPercent"],
-  });
+  })
+  .refine(
+    (metric) =>
+      (metric.measurement === "fixed-count") === (metric.used !== undefined),
+    {
+      message: "used goes with a fixed count, and only with it",
+      path: ["used"],
+    },
+  );
 
 // What is wrong with a metric, naming the fields; null when nothing is.
 function metricProblem(metric: unknown) {
@@ -89,7 +99,7 @@ function metricProblem(metric: unknown) {
   return result.success ? null : z.prettifyError(result.error);
 }
 
-function quotaRow(metric: Metric) {
+function metricRow(metric: Metric) {
   return ["provider", "metric", "limit", "unit", "window", "measurement"]
     .map((field) => String(metric[field]))
     .join(" | ");
@@ -97,12 +107,14 @@ function quotaRow(metric: Metric) {
 
 describe("the capacity inventory (B5.1)", () => {
   test("has each metric of B5.1 once, with its limit, unit, window and measurement, and none of GitHub", () => {
-    expect(readMetrics().map(quotaRow).sort()).toEqual([...quotas].sort());
+    expect(readMetrics().map(metricRow).sort()).toEqual(
+      [...expectedMetrics].sort(),
+    );
   });
 
   test("every metric has all its fields, none empty or unknown, and a limit above zero", () => {
     for (const metric of readMetrics()) {
-      expect(metricProblem(metric), quotaRow(metric)).toBe(null);
+      expect(metricProblem(metric), metricRow(metric)).toBe(null);
     }
   });
 
@@ -110,7 +122,7 @@ describe("the capacity inventory (B5.1)", () => {
     for (const metric of readMetrics()) {
       expect(
         [metric.warningPercent, metric.criticalPercent],
-        quotaRow(metric),
+        metricRow(metric),
       ).toEqual([70, 90]);
     }
   });
@@ -157,6 +169,8 @@ describe("the capacity inventory (B5.1)", () => {
     ["an empty field", { unit: " " }, /unit/],
     ["an unknown field", { warning: 70 }, /warning/],
     ["a limit of zero", { limit: 0 }, /limit/],
+    ["a fixed count and nothing used", { measurement: "fixed-count" }, /used/],
+    ["a used amount and no fixed count", { used: 1 }, /used/],
   ])("refuses a metric with %s, naming it", (_name, change, field) => {
     expect(metricProblem({ ...complete, ...change })).toMatch(field);
   });
