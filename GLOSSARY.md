@@ -311,6 +311,10 @@ Monitor do Better Stack que espera um ping de um job dentro do período e da car
 _No código_: `Heartbeat`, `httpHeartbeat`, `dailyJobHeartbeat`, `HeartbeatPingError`, `DAILY_JOB_HEARTBEAT_URL`.
 _Evitar_: ping (sozinho)
 
+**Health check**:
+Rota pública, sem sessão, que diz se a plataforma responde: faz uma consulta ao banco e devolve o ambiente e a release, ou 503 sem detalhe.
+_No código_: `GET /api/health`, `checkDatabase`.
+
 **Relatório de capacidade**:
 Relatório diário, rodado no GitHub Actions, que mede o uso de cada cota gratuita e abre issues quando ela se aproxima do teto.
 
