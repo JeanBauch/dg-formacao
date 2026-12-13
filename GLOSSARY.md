@@ -297,10 +297,16 @@ _No código_: `appRelease`, a partir de `VERCEL_GIT_COMMIT_SHA`.
 _Evitar_: versão, build
 
 **Cota gratuita**:
-Limite de uso de um plano gratuito de provedor, por dia ou por mês.
+Limite de uso de um plano gratuito de provedor: por dia, por mês, por ciclo de cobrança, nos últimos 30 dias ou como contagem fixa, sem janela.
+_No código_: `limit`, `unit` e `window` de cada métrica do inventário de cotas.
 
 **Gatilho de upgrade**:
 Nível de uso de uma cota que dispara a troca de plano ou de provedor.
+_No código_: `warningPercent` (70), `criticalPercent` (90) e `upgrade` de cada métrica do inventário de cotas.
+
+**Inventário de cotas**:
+Lista versionada de métricas, em que cada métrica é uma Cota gratuita, com o limite, a unidade, a janela, o nível de aviso (70%) e o crítico (90%), como é medida e o upgrade. A janela de um dia é o dia UTC. Trocar de plano é mudar essa lista.
+_No código_: `ops/capacity.json`, na lista `metrics`, com `measurement` para como se mede, `scope` nas cotas somadas na organização e `used` nas contagens fixas.
 
 **Job diário**:
 Tarefa agendada uma vez por dia na hospedagem, que faz as limpezas e mede o tamanho do banco, cada passo mesmo que um anterior tenha falhado, registra a execução no registro de execuções e, só com todos os passos certos, pinga o heartbeat.
