@@ -1,0 +1,34 @@
+# What the Docker image's build does not take from the folder. An exclude list,
+# since `next build` type-checks the whole repository.
+
+# History.
+.git
+
+# Environment files, which hold secrets, and keys, at any depth.
+**/.env*
+**/*.pem
+**/*.key
+
+# The host's dependencies and what its builds and tests leave.
+**/node_modules
+**/*.tsbuildinfo
+**/*.log
+.next
+out
+build
+coverage
+cache
+test-results
+playwright-report
+blob-report
+next-env.d.ts
+
+# The file adapter's mailbox and the E2E's signed-in states: live links and
+# sessions.
+.mailbox
+e2e/.auth
+
+# Local tool settings.
+.claude
+.vercel
+CLAUDE.local.md

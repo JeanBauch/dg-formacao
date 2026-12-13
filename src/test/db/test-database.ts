@@ -43,6 +43,10 @@ export const testDatabase = localDatabase("dg_formacao_test");
 // one above, which every run of the database tests drops and creates again.
 export const e2eDatabase = localDatabase("dg_formacao_e2e");
 
+// The database of the Docker image's smoke test (scripts/smoke-database.mts),
+// apart from the development one and from the two above.
+export const smokeDatabase = localDatabase("dg_formacao_smoke");
+
 // One connection, quiet about notices. The caller ends it.
 export function connect(url: string) {
   return postgres(url, { max: 1, onnotice: () => {} });
