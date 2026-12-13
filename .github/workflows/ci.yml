@@ -113,3 +113,72 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7
+
+  # The Docker image (B3.10, ADR-009, item 9), beside the `ci` job: built from
+  # the standalone output, started with fictitious values against a Postgres 17
+  # and smoke tested. It is published to no registry.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dg_formacao
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The database the container connects to: the roles and every migration.
+      - run: node scripts/smoke-database.mts
+      - run: >-
+          docker build
+          --build-arg APP_ENV=ci
+          --build-arg SIGNUP_ENABLED=true
+          --build-arg MAILER_ADAPTER=file
+          --build-arg DATABASE_URL=postgresql://dg_app:dg_app@localhost:5432/dg_formacao_smoke
+          --tag dg-formacao
+          .
+      # The container reaches the service's Postgres through the host.
+      - run: >-
+          docker run --detach --name dg-formacao-smoke
+          --add-host host.docker.internal:host-gateway
+          --publish 127.0.0.1:3000:3000
+          --env APP_ENV=ci
+          --env SIGNUP_ENABLED=true
+          --env MAILER_ADAPTER=file
+          --env DATABASE_URL=postgresql://dg_app:dg_app@host.docker.internal:5432/dg_formacao_smoke
+          dg-formacao
+      # The health check, which asks the database, and the home answer 200; a
+      # redirect does not count. It waits for the health check: 30 attempts,
+      # 2 s apart. On a failure, the container's log says why.
+      - name: Smoke test
+        run: |
+          status() {
+            curl --silent --output /dev/null --max-time 5 --write-out '%{http_code}' "$1" || true
+          }
+          for attempt in $(seq 1 30); do
+            health=$(status http://127.0.0.1:3000/api/health)
+            if [ "$health" = 200 ]; then break; fi
+            sleep 2
+          done
+          home=$(status http://127.0.0.1:3000/)
+          echo "GET /api/health: $health"
+          echo "GET /: $home"
+          if [ "$health" != 200 ] || [ "$home" != 200 ]; then
+            docker logs dg-formacao-smoke 2>&1
+            exit 1
+          fi

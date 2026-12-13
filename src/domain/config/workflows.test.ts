@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import { parse } from "yaml";
 
@@ -27,7 +28,18 @@ type Workflow = {
   permissions?: unknown;
   concurrency?: { "cancel-in-progress"?: unknown };
   // A job has steps, or calls a reusable workflow with its own `uses`.
-  jobs?: Record<string, { uses?: string; steps?: Step[] }>;
+  jobs?: Record<string, Job>;
+};
+
+type Job = {
+  uses?: string;
+  steps?: Step[];
+  needs?: unknown;
+  if?: unknown;
+  "continue-on-error"?: unknown;
+  "timeout-minutes"?: unknown;
+  permissions?: unknown;
+  services?: Record<string, { image?: unknown }>;
 };
 
 // Whether the `bash` the PATH resolves runs a script and passes it the
@@ -392,6 +404,177 @@ describe("the workflows of the repository (B6.9, SEG-3, SEG-4)", () => {
       workflowProblems(readFileSync(resolve(workflowsFolder, name), "utf8")),
     ).toEqual([]);
   });
+});
+
+// B3.10: every push to main builds the Docker image and smoke tests it, beside
+// the pipeline, so leaving Vercel stays possible (ADR-009).
+describe("the CI Docker image job (B3.10)", () => {
+  const ci = parse(
+    readFileSync(resolve(workflowsFolder, "ci.yml"), "utf8"),
+  ) as Workflow;
+  const docker = ci.jobs?.docker;
+  const steps = docker?.steps ?? [];
+  const stepRunning = (command: RegExp) =>
+    steps.findIndex((step) => command.test(step.run ?? ""));
+  const prepare = stepRunning(/\bnode scripts\/smoke-database\.mts\b/);
+  const build = stepRunning(/\bdocker build\b/);
+  const start = stepRunning(/\bdocker run\b/);
+
+  test("runs on the pushes to main, beside the `ci` job, not after it, for 15 minutes at most", () => {
+    expect(ci.on).toMatchObject({ push: { branches: ["main"] } });
+    expect(docker).toBeDefined();
+    expect(docker?.needs).toBeUndefined();
+    expect(docker?.if).toBeUndefined();
+    expect(docker?.["continue-on-error"]).toBeUndefined();
+    expect(docker?.["timeout-minutes"]).toBe(15);
+  });
+
+  test("prepares a database in a Postgres 17 service, then builds the image and starts it", () => {
+    expect(docker?.services?.postgres?.image).toBe("postgres:17");
+    expect(prepare).toBeGreaterThan(-1);
+    expect(build).toBeGreaterThan(prepare);
+    expect(start).toBeGreaterThan(build);
+  });
+
+  test("starts the container with APP_ENV=ci, as the application role on the prepared database", () => {
+    const command = steps[start]?.run ?? "";
+    expect(command).toContain("--env APP_ENV=ci");
+    expect(command).toContain(
+      "--env DATABASE_URL=postgresql://dg_app:dg_app@host.docker.internal:5432/dg_formacao_smoke",
+    );
+    // The fictitious values are all it takes: no secret of the repository.
+    expect(parsedStrings(docker).join("\n")).not.toContain("secrets.");
+  });
+
+  // A command or action that sends an image to a registry, or logs in to one:
+  // a push or a login on a line of docker's (its CLI, compose, the actions),
+  // or buildx's options that push, on a line of their own too.
+  const publishing =
+    /\bdocker(-compose)?\b.*\b(push|login)\b|--push\b|\bpush=true\b|type=registry/;
+
+  test("publishes the image to no registry", () => {
+    // Without a permission of its own, the job's token only reads.
+    expect(docker?.permissions).toBeUndefined();
+    expect(parsedStrings(docker).join("\n")).not.toMatch(publishing);
+  });
+
+  test.each([
+    "docker push dg-formacao",
+    "docker image push dg-formacao",
+    "docker manifest push ghcr.io/x/y",
+    "docker compose push",
+    "docker-compose push",
+    "docker buildx build --push .",
+    "docker buildx build --output type=registry,name=ghcr.io/x/y .",
+    "docker buildx build --output type=image,name=ghcr.io/x/y,push=true .",
+    "docker buildx bake --set *.output=type=image,push=true",
+    "docker login ghcr.io",
+    "docker/login-action@0123456789abcdef0123456789abcdef01234567",
+    "docker/build-push-action@0123456789abcdef0123456789abcdef01234567",
+  ])("a step running `%s` would count as publishing it", (command) => {
+    expect(command).toMatch(publishing);
+  });
+
+  const smoke = steps[stepRunning(/\bcurl\b/)]?.run ?? "";
+
+  // The smoke test's script run as the runner runs it, with `curl`, `docker`
+  // and `sleep` replaced: the health check and the home answer these statuses,
+  // once the server has refused the connection this many times. `000` is what
+  // curl writes when nothing answers.
+  function smokeTest({ health = "200", home = "200", refused = 0 }) {
+    const folder = mkdtempSync(join(tmpdir(), "smoke-"));
+    try {
+      const fakes = `
+        curl() {
+          local url
+          for url; do case "$url" in http://*) break ;; esac; done
+          echo "curl $url" >&2
+          echo "$url" >> "$CALLS"
+          if [ "$(wc -l < "$CALLS")" -le "$REFUSED" ]; then
+            printf 000
+            return 7
+          fi
+          case "$url" in
+            http://127.0.0.1:3000/api/health) printf '%s' "$HEALTH" ;;
+            http://127.0.0.1:3000/) printf '%s' "$HOME_PAGE" ;;
+            *) printf 404 ;;
+          esac
+        }
+        docker() { echo "docker $*"; }
+        sleep() { echo "sleep $*" >&2; }
+      `;
+      const run = spawnSync(
+        "bash",
+        ["--noprofile", "--norc", "-e", "-c", `${fakes}\n${smoke}`],
+        {
+          env: {
+            ...process.env,
+            // A relative path, which every bash reads.
+            CALLS: "calls",
+            REFUSED: String(refused),
+            HEALTH: health,
+            HOME_PAGE: home,
+          },
+          cwd: folder,
+          encoding: "utf8",
+        },
+      );
+      return {
+        status: run.status,
+        printsTheContainerLog: run.stdout.includes(
+          "docker logs dg-formacao-smoke",
+        ),
+        attempts: run.stderr.match(/^curl .*\/api\/health$/gm)?.length ?? 0,
+        pauses: run.stderr.match(/^sleep .*$/gm) ?? [],
+      };
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }
+
+  const skipWithoutBash = test.skipIf(!hasPosixBash());
+
+  skipWithoutBash(
+    "the smoke test passes when the health check and the home answer 200, once the server is up (skipped without a working POSIX bash on the PATH)",
+    () => {
+      expect(smokeTest({})).toMatchObject({
+        status: 0,
+        printsTheContainerLog: false,
+        attempts: 1,
+      });
+      expect(smokeTest({ refused: 3 })).toMatchObject({
+        status: 0,
+        attempts: 4,
+      });
+    },
+  );
+
+  // A redirect is not the page answering: curl does not follow it.
+  skipWithoutBash.each([
+    ["503", "200"],
+    ["307", "200"],
+    ["200", "307"],
+    ["200", "500"],
+  ])(
+    "the smoke test fails, printing the container's log, when the health check answers %s and the home %s",
+    (health, home) => {
+      const run = smokeTest({ health, home });
+      expect(run.status).toBe(1);
+      expect(run.printsTheContainerLog).toBe(true);
+      expect(smoke).not.toMatch(/--location\b|\s-[a-zA-Z]*L\b/);
+    },
+  );
+
+  skipWithoutBash(
+    "the smoke test gives up after 30 attempts, 2 s apart, when nothing answers",
+    () => {
+      const run = smokeTest({ refused: 1000 });
+      expect(run.status).toBe(1);
+      expect(run.printsTheContainerLog).toBe(true);
+      expect(run.attempts).toBe(30);
+      expect(new Set(run.pauses)).toEqual(new Set(["sleep 2"]));
+    },
+  );
 });
 
 // B6.6 and B6.7: the CI scans the commits for secrets and the dependencies
