@@ -3,7 +3,7 @@ name: seo
 description: SEO and Core Web Vitals rules for public Next.js 16 pages: metadata, canonical, status codes, sitemap and robots, JSON-LD, images, fonts and scripts. Use when writing or reviewing public pages or their tests.
 ---
 
-Rules for public, indexable pages in Next.js 16.4. Private areas get `noindex` and stop here.
+Rules for public, indexable pages in Next.js 16 (the exact version is in `package.json`). Private areas get `noindex` and stop here.
 
 ## Metadata
 
