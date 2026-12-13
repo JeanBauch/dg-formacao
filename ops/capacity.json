@@ -1,0 +1,229 @@
+{
+  "metrics": [
+    {
+      "provider": "vercel",
+      "metric": "active-cpu",
+      "limit": 4,
+      "unit": "hours",
+      "window": "last-30-days",
+      "warningPercent": 70,
+      "criticalPercent": 90,
+      "measurement": "vercel-billing-usage",
+      "upgrade": "Vercel Pro"
+    },
+    {
+      "provider": "vercel",
+      "metric": "invocations",
+      "limit": 1000000,
+      "unit": "invocations",
+      "window": "last-30-days",
+      "warningPercent": 70,
+      "criticalPercent": 90,
+      "measurement": "vercel-billing-usage",
+      "upgrade": "Vercel Pro"
+    },
+    {
+      "provider": "vercel",
+      "metric": "data-transfer",
+      "limit": 100,
+      "unit": "GB",
+      "window": "last-30-days",
+      "warningPercent": 70,
+      "criticalPercent": 90,
+      "measurement": "vercel-billing-usage",
+      "upgrade": "Vercel Pro"
+    },
+    {
+      "provider": "vercel",
+      "metric": "cdn-requests",
+      "limit": 1000000,
+      "unit": "requests",
+      "window": "last-30-days",
+      "warningPercent": 70,
+      "criticalPercent": 90,
+      "measurement": "vercel-billing-usage",
+      "upgrade": "Vercel Pro"
+    },
+    {
+      "provider": "vercel",
+      "metric": "image-transformations",
+      "limit": 5000,
+      "unit": "transformations",
+      "window": "last-30-days",
+      "warningPercent": 70,
+      "criticalPercent": 90,
+      "measurement": "vercel-billing-usage",
+      "upgrade": "Vercel Pro"
+    },
+    {
+      "provider": "vercel",
+      "metric": "provisioned-memory",
+      "limit": 360,
+      "unit": "GB-hours",
+      "window": "last-30-days",
+      "warningPercent": 70,
+      "criticalPercent": 90,
+      "measurement": "manual",
+      "upgrade": "Vercel Pro"
+    },
+    {
+      "provider": "supabase",
+      "metric": "database-size",
+      "limit": 500,
+      "unit": "MB",
+      "window": "billing-cycle",
+      "warningPercent": 70,
+      "criticalPercent": 90,
+      "measurement": "job-runs",
+      "upgrade": "Supabase Pro, ou migrar o banco (ADR-0009)",
+      "scope": "organization"
+    },
+    {
+      "provider": "supabase",
+      "metric": "egress",
+      "limit": 5,
+      "unit": "GB",
+      "window": "billing-cycle",
+      "warningPercent": 70,
+      "criticalPercent": 90,
+      "measurement": "manual",
+      "upgrade": "Revisar consultas e cache; depois, Supabase Pro",
+      "scope": "organization"
+    },
+    {
+      "provider": "r2",
+      "metric": "storage",
+      "limit": 10,
+      "unit": "GB-month",
+      "window": "month",
+      "warningPercent": 70,
+      "criticalPercent": 90,
+      "measurement": "r2-graphql-analytics",
+      "upgrade": "plano pago do Cloudflare R2"
+    },
+    {
+      "provider": "r2",
+      "metric": "class-a-operations",
+      "limit": 1000000,
+      "unit": "operations",
+      "window": "month",
+      "warningPercent": 70,
+      "criticalPercent": 90,
+      "measurement": "r2-graphql-analytics",
+      "upgrade": "plano pago do Cloudflare R2"
+    },
+    {
+      "provider": "r2",
+      "metric": "class-b-operations",
+      "limit": 10000000,
+      "unit": "operations",
+      "window": "month",
+      "warningPercent": 70,
+      "criticalPercent": 90,
+      "measurement": "r2-graphql-analytics",
+      "upgrade": "plano pago do Cloudflare R2"
+    },
+    {
+      "provider": "resend",
+      "metric": "daily-emails",
+      "limit": 100,
+      "unit": "emails",
+      "window": "day",
+      "warningPercent": 70,
+      "criticalPercent": 90,
+      "measurement": "resend-quota-headers",
+      "upgrade": "Plano pago do Resend ou Amazon SES"
+    },
+    {
+      "provider": "resend",
+      "metric": "monthly-emails",
+      "limit": 3000,
+      "unit": "emails",
+      "window": "month",
+      "warningPercent": 70,
+      "criticalPercent": 90,
+      "measurement": "resend-quota-headers",
+      "upgrade": "Plano pago do Resend ou Amazon SES"
+    },
+    {
+      "provider": "sentry",
+      "metric": "errors",
+      "limit": 5000,
+      "unit": "errors",
+      "window": "month",
+      "warningPercent": 70,
+      "criticalPercent": 90,
+      "measurement": "sentry-stats-v2",
+      "upgrade": "Corrigir os erros mais frequentes e ajustar a amostragem"
+    },
+    {
+      "provider": "axiom",
+      "metric": "query-compute",
+      "limit": 10,
+      "unit": "GB-hours",
+      "window": "month",
+      "warningPercent": 70,
+      "criticalPercent": 90,
+      "measurement": "manual",
+      "upgrade": "Axiom Cloud"
+    },
+    {
+      "provider": "axiom",
+      "metric": "storage",
+      "limit": 25,
+      "unit": "GB",
+      "window": "month",
+      "warningPercent": 70,
+      "criticalPercent": 90,
+      "measurement": "manual",
+      "upgrade": "Axiom Cloud"
+    },
+    {
+      "provider": "axiom",
+      "metric": "fields-per-dataset",
+      "limit": 256,
+      "unit": "fields",
+      "window": "none",
+      "warningPercent": 70,
+      "criticalPercent": 90,
+      "measurement": "manual",
+      "upgrade": "Axiom Cloud"
+    },
+    {
+      "provider": "axiom",
+      "metric": "datasets",
+      "limit": 3,
+      "unit": "datasets",
+      "window": "none",
+      "warningPercent": 70,
+      "criticalPercent": 90,
+      "measurement": "fixed-count",
+      "upgrade": "Axiom Cloud",
+      "used": 2
+    },
+    {
+      "provider": "axiom",
+      "metric": "monitors",
+      "limit": 3,
+      "unit": "monitors",
+      "window": "none",
+      "warningPercent": 70,
+      "criticalPercent": 90,
+      "measurement": "fixed-count",
+      "upgrade": "Axiom Cloud",
+      "used": 0
+    },
+    {
+      "provider": "better-stack",
+      "metric": "monitors-and-heartbeats",
+      "limit": 10,
+      "unit": "monitors",
+      "window": "none",
+      "warningPercent": 70,
+      "criticalPercent": 90,
+      "measurement": "fixed-count",
+      "upgrade": "plano pago do Better Stack",
+      "used": 6
+    }
+  ]
+}
