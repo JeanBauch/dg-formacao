@@ -183,6 +183,8 @@ A v2.9 traz a demanda da #2: a equipe libera cursos específicos para pessoas es
 | Entra no MVP: a fundação na R1 (o valor `by_grant`, a regra única de acesso ao curso, as consultas em cache só com cursos `free`, o “não encontrado” e a carga por CSV com a política de acesso), a regra única na R2, um caso de teste na R3, a funcionalidade inteira na R4 e o RIPD na R5 | Seções 10.1 e 10.4 | Aceito (#2) |
 | Depois do MVP: o e-mail genérico ao liberar, sem o título do curso (pós-MVP), e o curso restrito visível e bloqueado no catálogo, com o pedido de acesso (futuro) | RF-ADM-19, RF-CAT-15, seção 10.2 | Aceito (#2) |
 
+Corrige também a linha do Supabase Free na 9.13: o tamanho do banco conta por organização (doc conferida em 14/12).
+
 ## 2. Visão, escopo e premissas
 
 ### 2.1 Visão
@@ -1118,7 +1120,7 @@ Os planos gratuitos param o serviço quando uma cota estoura: na Vercel Hobby, a
 | Vercel Hobby | Transferência de dados da CDN | 100 GB por mês | Idem |
 | Vercel Hobby | Requisições na CDN | 1 milhão por mês | Idem |
 | Vercel Hobby | Transformações de imagem | 5.000 por mês | Idem; deve ficar perto de zero (RNF-PER-07) |
-| Supabase Free | Tamanho do banco, por projeto | 500 MB | Média diária do tamanho no ciclo, pelos tamanhos que o job diário grava em `job_runs`, e o tamanho de cada tabela, com o papel só de leitura |
+| Supabase Free | Tamanho do banco, por organização | 500 MB | Média diária do tamanho no ciclo, pelos tamanhos que o job diário grava em `job_runs`, e o tamanho de cada tabela, com o papel só de leitura |
 | Supabase Free | Tráfego de saída da organização (produção + staging) | 5 GB sem cache, por ciclo de cobrança | Sem API conhecida: painel do Supabase na revisão mensal. O relatório estima o egress dos dumps do ciclo (gatilho abaixo) |
 | Cloudflare R2 | Armazenamento | 10 GB-mês | API GraphQL de analytics (`r2StorageAdaptiveGroups`) |
 | Cloudflare R2 | Operações classe A e classe B | 1 milhão e 10 milhões por mês | API GraphQL de analytics (`r2OperationsAdaptiveGroups`) |

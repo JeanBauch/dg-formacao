@@ -50,7 +50,7 @@ The first migration is custom. It creates the `app` and `extensions` schemas and
 
 ### Unverified
 
-No index uses the extension yet (the catalog arrives in R3). The search index is meant to use the schema-qualified operator class:
+No index uses the extension yet (the catalog arrives in R1). The search index is meant to use the schema-qualified operator class:
 
 ```ts
 index('courses_search_text_trgm').using('gin', t.searchText.op('extensions.gin_trgm_ops'))
