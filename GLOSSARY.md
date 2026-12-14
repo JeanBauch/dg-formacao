@@ -61,6 +61,11 @@ _Evitar_: capacidade, direito
 **Convite**:
 Criação de uma conta de equipe pelo admin, já com o papel definido.
 
+**Liberação de acesso**:
+Registro do admin que dá a uma conta acesso a um curso restrito. Chaveada pela conta, não pelo perfil: é acesso, não é do aluno (ADR-004).
+_No código_: a permissão `course:grant`.
+_Evitar_: liberação (sozinho, que também nomeia a liberação fragmentada de aulas), permissão, convite
+
 **Suspensão**:
 Ação do admin que impede uma conta de entrar e encerra as sessões dela.
 _No código_: `ban` (plugin `admin`).
@@ -72,7 +77,7 @@ _No código_: `account_locked` (evento), `sign_in_locked` (motivo), `isSignInLoc
 _Evitar_: conta bloqueada, bloqueio (sozinho)
 
 **Ação sensível**:
-Ação de equipe que exige login recente: convidar ou suspender conta, mudar papel, aprovar ou arquivar curso.
+Ação de equipe que exige login recente: convidar ou suspender conta, mudar papel, aprovar ou arquivar curso, liberar ou revogar curso restrito.
 
 **Aceite**:
 Ato de aceitar os Termos de Uso e a Política de Privacidade, registrado com a versão e a data de cada documento e sem IP. Acontece no cadastro e, na conta de equipe, ao definir a senha do convite. Pendente: o texto e a base legal, DP-04.
@@ -94,7 +99,7 @@ _No código_: `profiles.is_primary`.
 _Evitar_: perfil principal
 
 **Perfil padrão**:
-Perfil que vê o catálogo completo.
+Perfil que vê o catálogo sem a restrição de público-alvo.
 _No código_: `kind = standard`.
 
 **Perfil infantil**:
@@ -121,11 +126,16 @@ Uma das duas variantes do catálogo, `standard` ou `child`, conforme o tipo do p
 ### Catálogo
 
 **Catálogo**:
-O conjunto dos cursos publicados, com busca, filtros e ordenação.
+O conjunto dos cursos publicados, com busca, filtros e ordenação. O curso restrito só entra nele para a conta com liberação de acesso.
 
 **Curso**:
 Unidade publicável do catálogo, feita de módulos, aulas e materiais. Pendente: o nome na interface ("formação" como termo genérico), DP-07.
 _No código_: `courses`.
+
+**Curso restrito**:
+Curso que só a conta com liberação de acesso vê; para as demais, inclusive o visitante, ele não existe. Não é público-alvo, que é faixa etária.
+_No código_: `access_policy = by_grant`; os demais cursos têm `access_policy = free`.
+_Evitar_: curso privado, curso oculto; confundir com o grupo de rotas `(restricted)`, que é o backoffice
 
 **Formato**:
 Classificação derivada do curso: só vídeo, só leitura ou misto. Pendente: os rótulos na interface (Curso, Estudo e Conteúdo Misto), DP-07.

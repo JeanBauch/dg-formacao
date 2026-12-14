@@ -1,6 +1,6 @@
-# DG Formação (Plataforma de Cursos Evangélicos) — Requisitos v2.8
+# DG Formação (Plataforma de Cursos Evangélicos) — Requisitos v2.9
 
-Versão 2.8 · 05/12/2026 · Rascunho para validação · Evolui a v2.7 com o que a spec R0-B (operação e cadeia de suprimentos, #59) decidiu diferente dos documentos do projeto: `job_runs` só do job diário, o inventário de cotas e o gatilho do egress dos dumps, a espera de 30 dias e a pausa do time na Vercel Hobby, o CI e a restauração, o Dependabot no lugar do Renovate e o bloqueio de login com a resposta de uma senha errada: seção 1.10. Os desvios da v2.7 (seção 1.9, a ressalva do “não encontrado” e do “proibido” com resposta 200 e a limpeza do `rate_limits` pelo Better Auth), os da v2.6 (seção 1.8, a ressalva do “não encontrado” e o nome do grupo de rotas do backoffice, `(restricted)`), os da v2.5 (seção 1.7) e as decisões da v2.4 (descoberta F1 e desenho do sistema F4, ADRs em `docs/adr/`, glossário em `GLOSSARY.md`) continuam valendo. O caminho deste documento é fixo (`docs/requisitos/requisitos.md`); a versão fica aqui no cabeçalho
+Versão 2.9 · 13/12/2026 · Rascunho para validação · Evolui a v2.8 com os cursos restritos e a liberação de acesso, decididos no grilling da #2: seção 1.11. A v2.8 evoluiu a v2.7 com o que a spec R0-B (operação e cadeia de suprimentos, #59) decidiu diferente dos documentos do projeto: `job_runs` só do job diário, o inventário de cotas e o gatilho do egress dos dumps, a espera de 30 dias e a pausa do time na Vercel Hobby, o CI e a restauração, o Dependabot no lugar do Renovate e o bloqueio de login com a resposta de uma senha errada: seção 1.10. Os desvios da v2.7 (seção 1.9, a ressalva do “não encontrado” e do “proibido” com resposta 200 e a limpeza do `rate_limits` pelo Better Auth), os da v2.6 (seção 1.8, a ressalva do “não encontrado” e o nome do grupo de rotas do backoffice, `(restricted)`), os da v2.5 (seção 1.7) e as decisões da v2.4 (descoberta F1 e desenho do sistema F4, ADRs em `docs/adr/`, glossário em `GLOSSARY.md`) continuam valendo. O caminho deste documento é fixo (`docs/requisitos/requisitos.md`); a versão fica aqui no cabeçalho
 
 ## 1. Controle do documento
 
@@ -8,7 +8,7 @@ Versão 2.8 · 05/12/2026 · Rascunho para validação · Evolui a v2.7 com o qu
 
 | ID | Decisão | Impacto |
 | --- | --- | --- |
-| D-01 | Plataforma gratuita; pode mudar em até 24 meses | MVP sem pagamento. O modelo já traz `access_policy` por curso (valor inicial `free`), sem implementar cobrança |
+| D-01 | Plataforma gratuita; pode mudar em até 24 meses | MVP sem pagamento. O modelo já traz `access_policy` por curso (valor inicial `free`), sem implementar cobrança. Na v2.9 ganha o valor `by_grant`: o curso restrito, visto só pelas contas com liberação de acesso (RF-CAT-13, #2) |
 | D-02 | Professores são equipes internas (5 a 10) | Backoffice enxuto. Mantém fluxo de revisão e auditoria |
 | D-03 | Plataforma evangélica com público infantil; conteúdo controlado e revisado | Revisão editorial obrigatória antes de publicar; regras de menores (seção 7) |
 | D-04 | Faixa etária autodeclarada não é controle confiável | A faixa etária não é usada como controle de acesso. A restrição vem do perfil infantil, definido pelo responsável (RN-04, ADR-004) |
@@ -168,6 +168,21 @@ A v2.8 traz para este documento o que a spec R0-B (#59) decidiu diferente da v2.
 | A lista de eventos do registro de segurança ganha o início do bloqueio de login (`account_locked`, que existe no código desde a A5.1; a RNF-SEG-15 nunca o listou) | RNF-SEG-15 | Aceito na spec B (#59); correção do documento |
 | A lista de eventos do registro de segurança ganha as tentativas durante o bloqueio de login (`sign_in_failed` com o motivo novo `sign_in_locked`) | RNF-SEG-15 | Aceito na spec B (#59); a implementar |
 
+### 1.11 Alterações da v2.9
+
+A v2.9 traz a demanda da #2: a equipe libera cursos específicos para pessoas específicas, como o curso para casamento e o onboarding de um ministério. O pedido acontece fora do sistema; a plataforma só registra a liberação. As decisões estão no comentário da #2 e também ajustam o `GLOSSARY.md` (os termos novos **Curso restrito** e **Liberação de acesso**, e **Ação sensível**, **Catálogo** e **Perfil padrão**). Sem ADR: cada decisão se reverte por expansão. Os IDs continuam sem renumeração; os RFs novos tomam o número seguinte de cada seção.
+
+| Mudança | Requisitos afetados | Status |
+| --- | --- | --- |
+| Curso restrito: a política de acesso ganha o valor `by_grant`. O curso restrito fica fora de toda consulta em cache (catálogo, home pública, busca e sitemap) e só a conta com liberação de acesso o vê; para as demais, inclusive o visitante, a página responde “não encontrado”. A restrição mora na política de acesso, não numa categoria: o curso mantém as suas categorias temáticas | D-01, RF-CAT-13, seções 4, 9.5 e 9.12.2 | Aceito (#2); a implementar |
+| Filtro “Especiais” no catálogo e seção “Especiais” na home logada, só para a conta com ao menos uma liberação de acesso, com os cursos liberados a ela, calculados por conta e fora do cache. “Especiais” é rótulo provisório da interface | RF-CAT-14, RF-HOM-10, seção 9.12.2 | Aceito (#2); a implementar |
+| Liberação de acesso: chaveada pela conta, não pelo perfil; só o admin libera e revoga (permissão `course:grant`), só para conta existente, localizada pelo e-mail exato; individual e sem prazo; ação sensível; gravada no registro de auditoria só com os IDs do curso e da conta. A revogação encerra o acesso na hora, e a matrícula e o progresso ficam ocultos até a exclusão da conta. O pedido e o aviso ao aluno ficam fora do sistema | RF-ADM-18, seções 4 e 9.12.3 | Aceito (#2); a implementar |
+| O diff de uma ação sobre uma conta nunca guarda dados que identificam a pessoa (nome, e-mail, telefone): registra qual campo mudou, sem os valores | RNF-OBS-10 | Aceito (#2); a implementar |
+| Na exclusão da conta, as liberações de acesso são apagadas; o registro de auditoria fica como está, sem exceção à regra de só inserção. As ligações restantes do ID da conta vencem sozinhas (backups em 30 dias, registro de segurança em 6 meses) e entram no RIPD. A retenção do registro de auditoria vai ao jurídico | RN-15, RPV-11, DP-11 | Aceito (#2); a retenção depende do jurídico |
+| A lista de liberações de acesso é dado sensível (seção 7.2): entra no RIPD e na base legal do tratamento | Seção 7.2, RPV-11, DP-04 | Aceito (#2) |
+| Entra no MVP: a fundação na R1 (o valor `by_grant`, a regra única de acesso ao curso, as consultas em cache só com cursos `free`, o “não encontrado” e a carga por CSV com a política de acesso), a regra única na R2, um caso de teste na R3, a funcionalidade inteira na R4 e o RIPD na R5 | Seções 10.1 e 10.4 | Aceito (#2) |
+| Depois do MVP: o e-mail genérico ao liberar, sem o título do curso (pós-MVP), e o curso restrito visível e bloqueado no catálogo, com o pedido de acesso (futuro) | RF-ADM-19, RF-CAT-15, seção 10.2 | Aceito (#2) |
+
 ## 2. Visão, escopo e premissas
 
 ### 2.1 Visão
@@ -233,7 +248,7 @@ Desde a v2.4, o glossário vive no `GLOSSARY.md`, na raiz do repositório, com o
 
 ## 4. Papéis e permissões (RBAC)
 
-Papéis guardados: **Instrutor** e **Admin**, na Conta. Uma conta com ao menos um deles é uma **conta de equipe**, criada por convite do admin (o primeiro admin nasce pelo comando de bootstrap, com a mesma escrita do convite), e pode acumular os dois. **Visitante** (sem sessão) e **Aluno** (quem estuda por um perfil) aparecem na tabela abaixo, mas não são papéis guardados; no código, a conta sem papel de equipe tem o valor padrão `user` do plugin `admin`. As permissões são chaves (`course:create`, `course:update:own`, `course:publish`, `course:review`, `taxonomy:manage`, `user:manage`) verificadas no servidor. O papel de cada conta fica no banco, e o mapa de papel para permissões fica no código, numa função pura `can(ator, permissão, recurso)` testada como matriz (aceito na v2.4). Com papéis fixos, tabelas de permissões não se pagam no MVP; elas voltam por uma migration de expansão se o admin precisar criar papéis.
+Papéis guardados: **Instrutor** e **Admin**, na Conta. Uma conta com ao menos um deles é uma **conta de equipe**, criada por convite do admin (o primeiro admin nasce pelo comando de bootstrap, com a mesma escrita do convite), e pode acumular os dois. **Visitante** (sem sessão) e **Aluno** (quem estuda por um perfil) aparecem na tabela abaixo, mas não são papéis guardados; no código, a conta sem papel de equipe tem o valor padrão `user` do plugin `admin`. As permissões são chaves (`course:create`, `course:update:own`, `course:publish`, `course:review`, `course:grant`, `taxonomy:manage`, `user:manage`) verificadas no servidor; `course:grant` (v2.9) libera e revoga o acesso a curso restrito (RF-ADM-18). O papel de cada conta fica no banco, e o mapa de papel para permissões fica no código, numa função pura `can(ator, permissão, recurso)` testada como matriz (aceito na v2.4). Com papéis fixos, tabelas de permissões não se pagam no MVP; elas voltam por uma migration de expansão se o admin precisar criar papéis.
 
 **Conta de equipe não tem perfil infantil** (v2.4). A permissão é da conta, não do perfil: uma criança num perfil infantil, na sessão de um instrutor, alcançaria o backoffice. Por isso uma conta com papel de equipe não cria perfil infantil, e uma conta que já tem perfil infantil não recebe papel. Quem é da equipe e tem filhos usa duas contas, com e-mails diferentes (RF-AUT-08 e RF-PRF-02).
 
@@ -248,6 +263,7 @@ Papéis guardados: **Instrutor** e **Admin**, na Conta. Uma conta com ao menos u
 | Editar curso de outro instrutor | Não | Não | Não | Sim |
 | Gerenciar categorias, públicos e tags | Não | Não | Não | Sim |
 | Gerenciar equipe, papéis e alunos | Não | Não | Não | Sim |
+| Liberar e revogar curso restrito (v2.9) | Não | Não | Não | Sim |
 | Ver métricas | Não | Não | Dos seus cursos | Todas |
 | Ver audit log | Não | Não | Não | Sim |
 
@@ -256,7 +272,7 @@ Papéis guardados: **Instrutor** e **Admin**, na Conta. Uma conta com ao menos u
 | Situação | Resposta |
 | --- | --- |
 | Sem sessão numa área privada ou em `/media/{id}` | Redireciona para o login (página) ou 401 (rota) |
-| Recurso fora do alcance da conta ou do perfil: curso fora do escopo do catálogo, em rascunho ou arquivado sem matrícula; perfil, matrícula ou arquivo de outra conta; curso de outro instrutor no backoffice; backoffice aberto por conta sem papel | 404 |
+| Recurso fora do alcance da conta ou do perfil: curso fora do escopo do catálogo, em rascunho ou arquivado sem matrícula; curso restrito sem liberação de acesso da conta (v2.9); perfil, matrícula ou arquivo de outra conta; curso de outro instrutor no backoffice; backoffice aberto por conta sem papel | 404 |
 | Recurso visível, mas ação não permitida (por exemplo, o instrutor pedindo para aprovar o próprio curso) | 403; numa página, 200 com a recusa na página (abaixo) |
 | Sessão de equipe com mais de 12 h ou ação sensível sem login recente (seção 9.12.3) | Pede novo login (`reauth`) |
 
@@ -320,6 +336,9 @@ Prioridades: **MVP**, **Pós-MVP** (até cerca de 6 meses) e **Futuro** (até 24
 | RF-CAT-10 | Registrar buscas sem resultado para análise | MVP |
 | RF-CAT-11 | Categorias por seed (lista fechada). Tela para o admin adicionar e remover | Pós-MVP |
 | RF-CAT-12 | Filtro por tags/pílulas, com vocabulário fechado e limite por curso (RN-14), e busca por livro bíblico e tema | Futuro |
+| RF-CAT-13 | **Curso restrito** (v2.9, #2): curso com a política de acesso `by_grant`, visto só pelas contas com liberação de acesso (RF-ADM-18). Fica fora de toda consulta em cache: catálogo, home pública, busca, “Mais populares” e sitemap usam só cursos `free`. Uma única regra de acesso ao curso vale para a página, a matrícula, as aulas e os materiais (`/media/{id}`): o curso restrito exige uma liberação de acesso da conta da sessão **e** as regras de sempre (publicado, ou arquivado com matrícula, RN-01). Sem isso, inclusive para o visitante, a resposta é “não encontrado” (seção 4), com `noindex`. O perfil infantil continua sob a RN-04 mesmo com a conta liberada. A restrição mora na política de acesso, não numa categoria: o curso restrito mantém as suas categorias temáticas. O pedido de acesso acontece fora do sistema, e a plataforma não avisa o aluno quando a liberação é registrada | MVP (R1 sem o ramo da liberação; R4 com ele) |
+| RF-CAT-14 | Filtro “Especiais” (rótulo provisório): opção que só aparece no catálogo da conta com ao menos uma liberação de acesso e lista só os cursos restritos liberados a ela. É calculado por conta, fora do cache, como “Continue assistindo” (seção 9.12.2). Na URL de uma conta sem liberação, o filtro é ignorado e o catálogo aparece sem ele | MVP (R4) |
+| RF-CAT-15 | Curso restrito visível e bloqueado no catálogo, com cadeado e o botão “solicitar acesso”. Os dois entram juntos | Futuro |
 
 ### 5.4 Página do curso (RF-CUR)
 
@@ -379,6 +398,7 @@ Prioridades: **MVP**, **Pós-MVP** (até cerca de 6 meses) e **Futuro** (até 24
 | RF-HOM-07 | Curadoria dinâmica pelo admin: seções e itens como dados, tela, reordenação e agendamento | Pós-MVP |
 | RF-HOM-08 | Selos editoriais dos cards da home (“Em Destaque”, “Novo”, “Seleção da Equipe”) vêm da configuração no código; “Novo” pode ser calculado (curso publicado há menos de 30 dias). O selo “Recomendado” do protótipo é trocado, porque não há recomendação | MVP |
 | RF-HOM-09 | Contadores e promessas de marketing (“Mais de 30 cursos”, “+1.400 membros ativos”, “HD 1080p”) só aparecem se forem calculados a partir dos dados ou comprovados; caso contrário, saem | MVP |
+| RF-HOM-10 | Seção “Especiais” (rótulo provisório) na home logada, só para a conta com ao menos uma liberação de acesso, com os cursos restritos liberados a ela: a mesma consulta por conta do filtro da RF-CAT-14, fora do cache (v2.9) | MVP (R4) |
 
 ### 5.8 Backoffice e fluxo editorial (RF-ADM)
 
@@ -387,13 +407,13 @@ Implementa a ADR-001: backoffice próprio mínimo (C) e carga inicial por planil
 | ID | Requisito | Prioridade |
 | --- | --- | --- |
 | RF-ADM-01 | Lista de cursos com filtros por status e editor do curso | MVP |
-| RF-ADM-02 | Formulário do curso: título, sinopse, descrição, capa, trailer (opcional), nível, categorias (uma principal), públicos-alvo, autores, “o que você vai aprender” e pré-requisitos | MVP |
+| RF-ADM-02 | Formulário do curso: título, sinopse, descrição, capa, trailer (opcional), nível, categorias (uma principal), públicos-alvo, autores, “o que você vai aprender”, pré-requisitos e a política de acesso (`free` ou `by_grant`, v2.9) | MVP |
 | RF-ADM-03 | Editor de currículo: módulos e aulas, reordenação por arrastar, tipo da aula, URL do YouTube (o sistema extrai e valida o ID), duração do vídeo ou tempo estimado de leitura (`estimated_minutes`), miniatura da aula de vídeo (enviada pela equipe; na falta dela, a capa do curso) e upload do PDF e dos materiais direto do navegador para o storage, por URL assinada de envio | MVP |
 | RF-ADM-04 | Estados do curso e transições (RN-01): o instrutor envia para aprovação; o admin aprova ou mantém em rascunho | MVP |
 | RF-ADM-05 | Revisão simples: o admin abre a pré-visualização somente leitura e decide entre Aprovar (publica) e Manter em rascunho. Sem checklist, comentários ou edição na plataforma; o motivo é combinado fora dela. Ficam registrados o revisor, a decisão e a data. O instrutor não publica o próprio curso | MVP |
 | RF-ADM-06 | Validações de publicação (RN-02) | MVP |
 | RF-ADM-07 | Pré-visualização somente leitura, como o aluno vê, sem criar matrícula nem progresso e sem ações de edição; disponível ao editor do curso e, durante a revisão, ao admin | MVP |
-| RF-ADM-08 | Carga inicial por planilha/CSV validada: cria cursos, módulos e aulas como rascunho e devolve relatório de erros por linha | MVP |
+| RF-ADM-08 | Carga inicial por planilha/CSV validada: cria cursos, módulos e aulas como rascunho e devolve relatório de erros por linha. A planilha aceita a política de acesso do curso (`free` ou `by_grant`, v2.9) | MVP |
 | RF-ADM-09 | Arquivar em vez de excluir aulas, módulos e cursos | MVP |
 | RF-ADM-10 | Audit log das ações do backoffice (quem, o quê, quando, antes e depois) | MVP |
 | RF-ADM-11 | Gestão da equipe (convites e papéis) e consulta e suspensão de contas de alunos | MVP |
@@ -403,6 +423,8 @@ Implementa a ADR-001: backoffice próprio mínimo (C) e carga inicial por planil
 | RF-ADM-15 | Telas de gestão de categorias, públicos-alvo e tags | Pós-MVP |
 | RF-ADM-16 | Evolução do fluxo editorial: checklist, comentários e parecer na plataforma, notificações ao instrutor, vários revisores e edição de curso publicado por versão | Futuro |
 | RF-ADM-17 | Cadastro de autores (nome de exibição, bio e foto), independente das contas de equipe, para autores coletivos como “Família IBAV” e casais, que não têm conta | MVP |
+| RF-ADM-18 | **Liberação de acesso** (v2.9, #2). Na tela de um curso restrito (RF-CAT-13), o admin vê as contas liberadas, cada uma com o botão de revogar, e libera uma conta por vez. Regras: (a) só o admin, com a permissão `course:grant`; o editor do curso não libera; (b) a liberação é da conta, não do perfil: os perfis padrão da conta veem o curso e o perfil infantil continua sob a RN-04; a matrícula e o progresso continuam por perfil (ADR-004); (c) só conta existente, localizada pelo e-mail exato, sem busca por parte do nome; sem liberação pendente para quem não tem conta: a pessoa se cadastra antes, combinado fora do sistema; (d) individual e sem prazo: termina pela revogação; (e) liberar e revogar são ações sensíveis (seção 9.12.3); (f) toda liberação e toda revogação entram no registro de auditoria (RF-ADM-10), só com os IDs do curso e da conta, nunca com o e-mail digitado na busca; (g) a revogação encerra o acesso na hora, inclusive de quem já se matriculou; a matrícula e o progresso não são apagados: ficam ocultos, guardados até a exclusão da conta (RN-15), e voltam se o curso for liberado de novo; (h) a exclusão da conta apaga as liberações dela (RN-15). Liberação em lista, validade, liberação pendente por e-mail e liberação pelo editor do curso ficam para depois, sem data (seção 10.3) | MVP (R4) |
+| RF-ADM-19 | Aviso por e-mail genérico quando o admin registra uma liberação de acesso, sem o título do curso. No MVP, quem atendeu o pedido avisa a pessoa fora do sistema | Pós-MVP |
 
 ### 5.9 Páginas institucionais, legais e rodapé (RF-INS)
 
@@ -436,7 +458,7 @@ O protótipo tem duas páginas institucionais e vários links de rodapé que os 
 | RN-12 | **Telefone:** pertence à conta. Finalidades: segurança e recuperação da conta, verificação do responsável e comunicações operacionais. Uso em marketing exige consentimento específico e separado. Nunca é exibido a terceiros e é mascarado em telas e logs |
 | RN-13 | **Categorias:** lista fechada; cada curso tem de 1 a 3 (limite configurável), uma delas principal |
 | RN-14 | **Tags/pílulas (futuro):** vocabulário fechado, criado só pelo admin, N:N com o curso, com limite máximo por curso (sugestão: 5) validado no servidor |
-| RN-15 | **Exclusão:** não há exclusão self-service no MVP. O titular pede a exclusão da conta ou de perfis ao encarregado (direito do titular, LGPD art. 18) e a equipe a executa dentro do prazo legal, removendo perfis, progresso e matrículas. Dados agregados e anonimizados de analytics permanecem |
+| RN-15 | **Exclusão:** não há exclusão self-service no MVP. O titular pede a exclusão da conta ou de perfis ao encarregado (direito do titular, LGPD art. 18) e a equipe a executa dentro do prazo legal, removendo perfis, progresso e matrículas. Dados agregados e anonimizados de analytics permanecem. A exclusão da conta apaga também as liberações de acesso dela (v2.9); o registro de auditoria fica como está, só de inserção, porque o diff de ação sobre conta não guarda dados que identificam a pessoa (RNF-OBS-10). O ID da conta excluída ainda se liga à pessoa nos backups por 30 dias e no registro de segurança por 6 meses; essa janela entra no RIPD (RPV-11) |
 | RN-16 | Nível: vocabulário fechado (Iniciante, Intermediário, Avançado e Todos os níveis), obrigatório no curso e exibido nos cards e na página do curso |
 | RN-17 | Público-alvo exibido: quando o curso tem todos os públicos, o rótulo é “Todas as idades”. Os rótulos seguem o protótipo (Jovens, Adultos, 60+) mais Infantil e Jovens+ (DP-06). “Todos os níveis” é nível, não público |
 | RN-18 | Autor e conta: o autor exibido no curso (ex.: “Pr. Marcos Vieira”, “Ana e Paulo Mendes”, “Família IBAV”) é um cadastro próprio e pode não ter conta. Quem edita o curso é uma conta de equipe ligada a ele (RBAC) |
@@ -459,7 +481,7 @@ Pelo que está publicado em fontes jurídicas e na imprensa, a Lei 15.211/2025 (
 
 ### 7.2 Privacidade e segurança dos dados
 
-A LGPD classifica convicção religiosa como dado pessoal sensível (art. 5º, II), com hipóteses legais mais restritas (art. 11). Como não há recomendações nem personalização por preferência, o risco principal é o histórico de estudo e a matrícula numa plataforma evangélica, que ainda podem permitir inferir a crença. Os requisitos abaixo valem também por causa dos menores e dos operadores contratados e ficam sujeitos à análise do jurídico. O protótipo reforça o ponto: o perfil exibe “Membro & Aluno IBAV” e o rodapé cita “Área de Membros”, o que indicaria vínculo religioso explícito (DP-17).
+A LGPD classifica convicção religiosa como dado pessoal sensível (art. 5º, II), com hipóteses legais mais restritas (art. 11). Como não há recomendações nem personalização por preferência, o risco principal é o histórico de estudo e a matrícula numa plataforma evangélica, que ainda podem permitir inferir a crença. A lista de liberações de acesso a cursos restritos (RF-ADM-18, v2.9) revela ainda mais, como o papel na igreja ou a intenção de casar: é dado sensível, lido só pelo admin. Os requisitos abaixo valem também por causa dos menores e dos operadores contratados e ficam sujeitos à análise do jurídico. O protótipo reforça o ponto: o perfil exibe “Membro & Aluno IBAV” e o rodapé cita “Área de Membros”, o que indicaria vínculo religioso explícito (DP-17).
 
 | ID | Requisito | Prioridade |
 | --- | --- | --- |
@@ -467,7 +489,7 @@ A LGPD classifica convicção religiosa como dado pessoal sensível (art. 5º, I
 | RPV-08 | Sem publicidade nem SDKs de rastreamento de terceiros, e nenhum compartilhamento de dados de uso além dos operadores contratados. O embed do YouTube só carrega após o clique (RF-APR-01) | MVP |
 | RPV-09 | Analytics first-party com identificadores pseudonimizados; nenhum e-mail, telefone ou nome em eventos e logs | MVP |
 | RPV-10 | Criptografia em trânsito e em repouso. O acesso do admin a dados de alunos é restrito por permissão e registrado no audit log | MVP |
-| RPV-11 | Relatório de Impacto à Proteção de Dados (RIPD) elaborado antes do lançamento e encarregado (DPO) designado, com canal publicado. O RIPD inclui o registro de segurança, que guarda IP (RNF-SEG-15) | MVP |
+| RPV-11 | Relatório de Impacto à Proteção de Dados (RIPD) elaborado antes do lançamento e encarregado (DPO) designado, com canal publicado. O RIPD inclui o registro de segurança, que guarda IP (RNF-SEG-15), e, desde a v2.9, a lista de liberações de acesso a cursos restritos (dado sensível, seção 7.2), a matrícula e o progresso guardados depois da revogação (RF-ADM-18) e a janela em que o ID de uma conta excluída ainda se liga à pessoa (RN-15) | MVP |
 | RPV-12 | Operadores (autenticação, e-mail, SMS, hospedagem) com contrato de tratamento de dados; preferência por região Brasil e avaliação de transferência internacional (art. 33) quando não houver. Os operadores e regiões do desenho da v2.3 estão na seção 9.12.10; os backups do banco ficam fora do Brasil, criptografados antes do envio, e entram na avaliação | MVP |
 | RPV-13 | Retenção: política de contas inativas (sugestão: aviso e anonimização após 24 meses sem acesso, a validar) e exclusão a pedido (RF-AUT-09) | MVP |
 | RPV-14 | Cookies: apenas essenciais por padrão; qualquer cookie não essencial exige consentimento prévio | MVP |
@@ -514,7 +536,7 @@ Todos os itens desta seção fazem parte do MVP, conforme a decisão D-07. Os va
 | RNF-OBS-07 | **Monitoramento sintético:** disponibilidade a cada 3 min (home e `/api/health`, pelo Better Stack) e fluxos críticos completos com Playwright no GitHub Actions a cada 6 h e após cada deploy: home, login, abrir curso e marcar aula concluída em produção, com uma conta sintética excluída das métricas, e recuperação de senha no staging. Uma queda total aparece em até 3 min; um defeito só num fluxo pode levar até 6 h para aparecer |
 | RNF-OBS-08 | **Dashboards:** saúde do serviço e jobs (Axiom), funil de produto (painel do admin, RF-ADM-12), vídeo, e capacidade e custo (relatório de capacidade, RNF-CAP) |
 | RNF-OBS-09 | **Runbooks** para os incidentes mais prováveis (banco lento, falha de e-mail, provedor de autenticação fora, vídeo quebrado, deploy com erro) e post-mortem sem culpados para incidentes relevantes |
-| RNF-OBS-10 | **Audit log** append-only para ações do backoffice e para acessos do admin a dados de alunos. O diff guarda inteiros os campos de até 256 caracteres; um campo mais longo entra como tamanho e hash SHA-256 |
+| RNF-OBS-10 | **Audit log** append-only para ações do backoffice e para acessos do admin a dados de alunos. O diff guarda inteiros os campos de até 256 caracteres; um campo mais longo entra como tamanho e hash SHA-256. O diff de uma ação sobre uma conta nunca guarda dados que identificam a pessoa (nome, e-mail, telefone): quando um deles muda, a linha registra qual campo mudou, sem os valores; o convite de equipe já segue isso, guardando só o papel (v2.9) |
 
 ### 8.4 Analytics de produto
 
@@ -716,7 +738,7 @@ tags(id, slug, name, is_active)                         -- futuro
 courses(id, slug, title, synopsis, description, cover_key, trailer_video_id NULL,   -- → videos (RN-09)
         level[beginner|intermediate|advanced|all], language, learning_outcomes jsonb, prerequisites,
         status[draft|in_review|published|archived],
-        release_mode[full|incremental], access_policy[free], on_new_lesson[keep_completed],
+        release_mode[full|incremental], access_policy[free|by_grant], on_new_lesson[keep_completed],
         content_format[video|reading|mixed], total_duration_seconds, lesson_count,
         video_count, reading_count, attachment_count,        -- derivados (RN-08, RN-10)
         search_text,                                         -- título + autores, sem acentos; recalculado quando
@@ -725,6 +747,8 @@ courses(id, slug, title, synopsis, description, cover_key, trailer_video_id NULL
 authors(id, display_name, bio, photo_key, account_id NULL)   -- autor exibido; pode não ter conta (RN-18)
 course_authors(course_id, author_id, position)
 course_editors(course_id, account_id)                     -- quem edita o curso (RBAC own)
+-- liberação de acesso (v2.9, R4): curso restrito, conta, quem liberou e quando; uma por curso e conta,
+-- chaveada pela conta (RF-ADM-18). O nome físico fica para a spec da R4
 course_categories(course_id, category_id, is_primary)
 course_audiences(course_id, audience_id)
 course_tags(course_id, tag_id)                          -- futuro
@@ -965,6 +989,7 @@ Os sete módulos (`auth`, `catalog`, `learning`, `editorial`, `home`, `analytics
 - **Páginas públicas** (home, catálogo, curso, institucionais): shell estático, com os dados em funções `'use cache'` que declaram `cacheLife` e tags (`catalog`, `course:<id>`, `home` e `popular`).
 - **Partes por perfil** nas páginas públicas (progresso nos cards, CTA do curso, “Continue assistindo”): folhas em `<Suspense>` com altura reservada e uma única consulta `progressMap(perfil)` por requisição.
 - **Escopo do catálogo:** o cache é por escopo (`standard` ou `child`), nunca por perfil. São só duas variantes, e a restrição da RN-04 continua na consulta do servidor.
+- **Curso restrito** (v2.9): toda consulta em cache usa só cursos `free`, e o cache por escopo não muda. O filtro e a seção “Especiais” (RF-CAT-14 e RF-HOM-10) são folhas por sessão, fora do cache, como “Continue assistindo”, com os cursos liberados à conta. A página de um curso restrito não entra no cache público.
 - **Invalidação:** aprovação, retorno a rascunho e arquivamento chamam `updateTag` na Server Action; o job diário chama `revalidateTag('popular', 'max')`.
 - **Perfil ativo:** guardado no servidor, ligado à sessão do dispositivo (tabela `session_profiles`), e conferido a cada requisição contra a conta da sessão (RNF-SEG-07). Um cookie próprio, mesmo assinado, poderia ser copiado e reaproveitado para pular o PIN.
 - **Catálogo na URL:** busca, filtros e ordenação vêm da URL (RF-CAT-08), lidos dentro de `<Suspense>`; o resultado de cada combinação também fica em cache.
@@ -975,7 +1000,7 @@ Os sete módulos (`auth`, `catalog`, `learning`, `editorial`, `home`, `analytics
 - **Contas de equipe sem MFA no MVP** (RF-AUT-08). Proteções no lugar, todas de configuração ou de pouco código:
   - senha de no mínimo 12 caracteres para instrutor e admin;
   - sessão de no máximo 12 h, sem “Lembrar de mim”;
-  - confirmação da senha antes de ações sensíveis (convidar ou suspender conta, mudar papel, aprovar ou arquivar curso);
+  - confirmação da senha antes de ações sensíveis (convidar ou suspender conta, mudar papel, aprovar ou arquivar curso, liberar ou revogar curso restrito, v2.9);
   - rate limit e bloqueio de login progressivo (RF-AUT-05). Na conta em bloqueio de login, a resposta é a de uma senha errada (`INVALID_EMAIL_OR_PASSWORD`, 401), sem verificar a senha e com um hash descartado para igualar o tempo, e o titular recebe um aviso por e-mail por sequência de falhas, dentro do orçamento diário (v2.8);
   - audit log de toda ação do backoffice (RF-ADM-10).
 
@@ -1146,13 +1171,13 @@ Para ver a capacidade a qualquer momento: a lista de issues com o rótulo `capac
 
 ### 10.1 MVP
 
-Conta com verificação de e-mail e reset de senha; perfis do titular e infantis, com acompanhamento pelo responsável; home com seções definidas no código e “Continue assistindo”; catálogo com busca, filtros e ordenação; página do curso; player do YouTube sob demanda e leitura em PDF; conclusão manual, progresso, “Meus cursos” e retomada; backoffice mínimo com pré-visualização, aprovação e importação por planilha; RBAC; consentimento, privacidade, RIPD e encarregado; PIN do titular para sair de perfil infantil; observabilidade completa; analytics first-party; CI/CD, staging e backups; acompanhamento da capacidade dos provedores (RNF-CAP).
+Conta com verificação de e-mail e reset de senha; perfis do titular e infantis, com acompanhamento pelo responsável; home com seções definidas no código e “Continue assistindo”; catálogo com busca, filtros e ordenação; página do curso; player do YouTube sob demanda e leitura em PDF; conclusão manual, progresso, “Meus cursos” e retomada; backoffice mínimo com pré-visualização, aprovação e importação por planilha; cursos restritos, com liberação de acesso pelo admin (v2.9); RBAC; consentimento, privacidade, RIPD e encarregado; PIN do titular para sair de perfil infantil; observabilidade completa; analytics first-party; CI/CD, staging e backups; acompanhamento da capacidade dos provedores (RNF-CAP).
 
 ### 10.2 Pós-MVP e futuro
 
-**Pós-MVP:** MFA (TOTP) para contas de equipe, login social, curadoria dinâmica da home, certificados de conclusão, anotações por aula, avisos por e-mail (com consentimento), aula de pré-visualização gratuita, upload de foto do titular, exclusão de conta e perfis pelo próprio usuário, evolução do fluxo editorial (checklist, comentários, notificações), OTP por telefone (conforme DP-05), “Salvos”, conclusão automática ao fim do vídeo, progresso gradual, verificação de vídeos e duração pela API, telas de categorias, públicos e tags, tags e pílulas com filtro, agendamento da home, exportação automática de dados e “sair de todos os dispositivos”.
+**Pós-MVP:** MFA (TOTP) para contas de equipe, login social, curadoria dinâmica da home, certificados de conclusão, anotações por aula, avisos por e-mail (com consentimento), aula de pré-visualização gratuita, upload de foto do titular, exclusão de conta e perfis pelo próprio usuário, evolução do fluxo editorial (checklist, comentários, notificações), OTP por telefone (conforme DP-05), “Salvos”, conclusão automática ao fim do vídeo, progresso gradual, verificação de vídeos e duração pela API, telas de categorias, públicos e tags, tags e pílulas com filtro, agendamento da home, exportação automática de dados, “sair de todos os dispositivos” e o e-mail genérico ao liberar um curso restrito (RF-ADM-19).
 
-**Futuro (até 24 meses):** Bunny ou Mux e depois pipeline próprio de vídeo (transcrição, conversão, streaming); liberação fragmentada de aulas; monetização com proteção de conteúdo; certificados, avaliações e quizzes; contas individuais de menores (ADR-004, opção C) se exigido; app ou PWA; busca dedicada (ADR-005).
+**Futuro (até 24 meses):** Bunny ou Mux e depois pipeline próprio de vídeo (transcrição, conversão, streaming); liberação fragmentada de aulas; monetização com proteção de conteúdo; certificados, avaliações e quizzes; contas individuais de menores (ADR-004, opção C) se exigido; app ou PWA; busca dedicada (ADR-005); curso restrito visível e bloqueado no catálogo, com pedido de acesso (RF-CAT-15).
 
 ### 10.3 O que o modelo já prepara
 
@@ -1165,7 +1190,8 @@ Conta com verificação de e-mail e reset de senha; perfis do titular e infantis
 | Filtro por faixa etária | `audiences` com idade mínima e máxima e `course_audiences` N:N (já no MVP) |
 | Mux ou Bunny | Tabela `videos` com `provider` e `external_id`, usada por aulas e trailers (RN-09); interface `VideoPlayer` com testes de contrato (seção 9.12.5) |
 | Liberação fragmentada | `courses.release_mode`, `lessons.status` e `published_at`, `on_new_lesson` (RN-05) |
-| Monetização | `courses.access_policy` (hoje `free`); a matrícula vira o ponto de verificação de acesso |
+| Monetização | `courses.access_policy` (hoje `free` e `by_grant`); a matrícula vira o ponto de verificação de acesso |
+| Liberação de acesso por perfil, com validade, em lista, pendente por e-mail ou pelo editor do curso | A liberação é um registro próprio por curso e conta, e a regra de acesso ao curso é uma só (RF-CAT-13): perfil e validade entram como colunas opcionais, a liberação pendente como tabela nova, a liberação em lista como outra tela sobre a mesma escrita, e o editor do curso como uma linha no mapa de `can()` |
 | Aula de pré-visualização | `lessons.is_preview` |
 | Contas individuais de menores | Tudo o que é do aluno está chaveado por `profile_id` |
 | Novos campos de perfil | Colunas tipadas em `profiles` |
@@ -1183,11 +1209,13 @@ Aceitas na v2.4 (18/11/2026). Cada fatia vira uma especificação no harness de 
 | Fatia | Conteúdo |
 | --- | --- |
 | R0 Esqueleto e operação | Template do harness; Next.js, Drizzle, Supabase (schema `app`) e Better Auth (cadastro, verificação de e-mail, reset de senha, convite de equipe); registro de segurança (RNF-SEG-15); pipeline backup → migrations → deploy; Sentry, Axiom e Better Stack; backup noturno; relatório de capacidade; regras de lint de fronteiras (provedores da ADR-009 e interface pública dos módulos, seção 9.12.1) e de tipos (`no-unsafe-argument` e `no-unsafe-assignment`, seção 9.6); Dockerfile standalone |
-| R1 Vitrine | Design system com os tokens do DESIGN.md, home, catálogo, página do curso, páginas institucionais, carga por CSV, SEO e CSP |
-| R2 Aprender | Matrícula, aula em vídeo (miniatura + `VideoPlayer`), aula em PDF (pdf.js), materiais por `/media/{id}`, conclusão, progresso, Meus cursos e “Continue assistindo” |
-| R3 Família | Perfis, “Quem está assistindo?”, perfil infantil e escopo do catálogo, PIN do titular, acompanhamento do responsável e consentimentos |
-| R4 Backoffice | Formulários, editor de currículo, envio direto ao R2 com variantes de imagem, revisão, equipe, autores e métricas |
-| R5 Lançamento | Teste de carga (150 simultâneos), revisão de segurança com OWASP ZAP, RIPD, runbooks e plano de e-mail para o lançamento |
+| R1 Vitrine | Design system com os tokens do DESIGN.md, home, catálogo, página do curso, páginas institucionais, carga por CSV, SEO e CSP. Do curso restrito (v2.9): o valor `by_grant` da política de acesso; a regra única de acesso ao curso, que na R1 só libera `free`; as consultas em cache só com cursos `free`; a página do curso restrito com “não encontrado” para quem não tem acesso; a carga por CSV aceitando a política de acesso |
+| R2 Aprender | Matrícula, aula em vídeo (miniatura + `VideoPlayer`), aula em PDF (pdf.js), materiais por `/media/{id}`, conclusão, progresso, Meus cursos e “Continue assistindo”. A matrícula, as aulas e `/media/{id}` usam a regra única de acesso ao curso (v2.9) |
+| R3 Família | Perfis, “Quem está assistindo?”, perfil infantil e escopo do catálogo, PIN do titular, acompanhamento do responsável e consentimentos. Um caso de teste: o perfil infantil de uma conta liberada não vê o curso restrito fora dos públicos permitidos (RN-04, v2.9) |
+| R4 Backoffice | Formulários, editor de currículo, envio direto ao R2 com variantes de imagem, revisão, equipe, autores e métricas. Do curso restrito (v2.9): a tabela de liberações por conta; o ramo da liberação na regra única; o filtro “Especiais” e a seção da home por conta; a tela de liberar pelo e-mail exato e revogar; a permissão `course:grant` e o registro de auditoria, com a regra do diff sem dados que identificam a pessoa (RNF-OBS-10) |
+| R5 Lançamento | Teste de carga (150 simultâneos), revisão de segurança com OWASP ZAP, RIPD, runbooks e plano de e-mail para o lançamento. O RIPD inclui a lista de liberações de acesso (RPV-11, v2.9) |
+
+A divisão do curso restrito põe na R1 a fundação que evita retrabalho (a regra única, o cache só com `free` e o “não encontrado”). O resto é aditivo e chega inteiro na R4, onde a funcionalidade fica utilizável, com o dado sensível entrando junto com a permissão e a auditoria (v2.9).
 
 **Verificações do R0.** Estes pontos do desenho dependem de fatos que só se confirmam ao criar as contas. Cada um vira um item do R0, e uma resposta negativa volta para este documento:
 
@@ -1235,14 +1263,14 @@ Aceitas na v2.4 (18/11/2026). Cada fatia vira uma especificação no harness de 
 | DP-01 | Modelo de identidade | Decidido em 05/11/2026: conta com perfis (ADR-004). Contas individuais vinculadas ficam como evolução, se o jurídico exigir | Produto |
 | DP-02 | Idade limite do perfil infantil. As fontes consultadas divergem entre “até 16 anos” e “menos de 16 anos”; definir o valor de `child_profile_max_age` e confirmar que o titular tem 18 anos ou mais | 16 (a confirmar) | Jurídico |
 | DP-03 | Quais públicos-alvo são permitidos para perfil infantil (`allowed_for_child`) | Infantil e Jovens | Produto e curadoria de conteúdo |
-| DP-04 | Base legal do tratamento e texto do aceite no cadastro (RPV-07) | Consentimento do responsável no cadastro | Jurídico e encarregado |
+| DP-04 | Base legal do tratamento e texto do aceite no cadastro (RPV-07). Desde a v2.9, inclui a lista de liberações de acesso a cursos restritos, dado sensível que pode revelar o papel na igreja ou a intenção de casar (seção 7.2, RF-ADM-18) | Consentimento do responsável no cadastro | Jurídico e encarregado |
 | DP-05 | Consentimento do responsável (RPV-04), telefone obrigatório ao criar perfil infantil e verificação por OTP; provedor de SMS ou WhatsApp | Declaração com registro no MVP; OTP no pós-MVP, salvo exigência | Jurídico e Tecnologia |
 | DP-06 | Faixas de idade dos públicos-alvo | Infantil 4–11; Jovens 12–17; Jovens+ 18–29; Adultos 30–59; 60+ (rótulo do protótipo para Seniors) | Produto e conteúdo |
 | DP-07 | Nomenclatura: entidade “Curso” versus formato “Curso, Estudo, Misto” | Resolvida pelo protótipo para o MVP: formatos Curso, Estudo e Conteúdo Misto; “formações” como termo genérico | Produto e UX |
 | DP-08 | Acesso de matriculados a cursos arquivados (RN-01) | Mantém acesso | Produto |
 | DP-09 | Região e provedores (autenticação, banco, storage, e-mail) | Decidido em 17/11/2026: Vercel com funções em gru1, Supabase São Paulo (só Postgres), Cloudflare R2, Resend e Better Auth na aplicação (ADR-007 e 008) | Tecnologia |
 | DP-10 | Encarregado (DPO) designado e RIPD elaborado | Antes do lançamento | Direção e jurídico |
-| DP-11 | Retenção de contas inativas e de logs | 24 meses para contas inativas; logs por 30 dias (limite do plano gratuito do Axiom; o arquivamento por 90 dias sai do MVP). Registro de segurança, com IP (RNF-SEG-15, v2.4): 6 meses, o prazo de guarda de registros de acesso do Marco Civil da Internet (art. 15); confirmar se o artigo, que trata de provedor com fins econômicos, se aplica à igreja, e se os eventos de uma conta excluída podem seguir até o fim do prazo | Jurídico e Tecnologia |
+| DP-11 | Retenção de contas inativas e de logs | 24 meses para contas inativas; logs por 30 dias (limite do plano gratuito do Axiom; o arquivamento por 90 dias sai do MVP). Registro de segurança, com IP (RNF-SEG-15, v2.4): 6 meses, o prazo de guarda de registros de acesso do Marco Civil da Internet (art. 15); confirmar se o artigo, que trata de provedor com fins econômicos, se aplica à igreja, e se os eventos de uma conta excluída podem seguir até o fim do prazo. Registro de auditoria (v2.9): sem retenção definida, só de inserção, e as linhas de uma conta excluída ficam com o ID dela (RN-15); confirmar o prazo de guarda. Se o jurídico pedir a pseudonimização do alvo na exclusão, ela roda depois sobre as linhas antigas, achando as contas excluídas pelo cruzamento com a tabela de contas | Jurídico e Tecnologia |
 | DP-12 | Metas numéricas dos KPIs | Após 4 semanas de baseline | Produto |
 | DP-13 | PIN do titular para sair do perfil infantil (RF-PRF-11). Sem PIN, a criança pode trocar para o perfil do titular | Decidido em 17/11/2026: PIN no MVP. É o sistema de bloqueio que o Decreto 12.880/2026 pede para dispensar a aferição de idade (alerta 1.2); o jurídico confirma o enquadramento | Produto e jurídico |
 | DP-14 | Edição de curso publicado (RN-05) | Decidido em 17/11/2026: nada muda no MVP. O curso publicado segue bloqueado (o admin devolve a rascunho, o instrutor edita e reenvia). A correção editorial de textos sem despublicar fica para depois | Produto e conteúdo |
