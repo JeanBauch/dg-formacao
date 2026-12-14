@@ -5,6 +5,8 @@ AGENTS.md
 .claude/
 # requirements keep unpadded tables on purpose; Prettier would realign every row
 docs/requisitos/
+# a verbatim copy of the prototype's design tokens (RNF-UX-05); formatting it would break the copy
+docs/DESIGN.md
 # written by drizzle-kit on every generate; formatting it only creates churn
 drizzle/meta/
 # gitleaks-action's report, left in the CI checkout before the format check
