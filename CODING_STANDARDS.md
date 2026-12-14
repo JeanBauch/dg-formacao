@@ -6,7 +6,7 @@ reviewer's code-smell baseline disagree, this file wins.
 
 ## Framework patterns
 
-The rules in `.claude/skills/data-layer/SKILL.md`, `.claude/skills/auth-identity/SKILL.md`, `.claude/skills/next-architecture/SKILL.md`, `.claude/skills/react-state/SKILL.md` and `.claude/skills/seo/SKILL.md` are standards too: review against them. This file holds the project's own judgement calls.
+The rules in `.claude/skills/data-layer/SKILL.md`, `.claude/skills/auth-identity/SKILL.md`, `.claude/skills/next-architecture/SKILL.md`, `.claude/skills/react-state/SKILL.md`, `.claude/skills/seo/SKILL.md` and `.claude/skills/ui-design-system/SKILL.md` are standards too: review against them. This file holds the project's own judgement calls.
 
 ## Privacy and security
 

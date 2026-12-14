@@ -15,7 +15,8 @@ A skill `skill-creator` automatiza esse ciclo de linha de base e comparação, s
 
 ## Placar
 
-| Skill         | Data | Sem a skill | Com a skill | Observações |
-| ------------- | ---- | ----------- | ----------- | ----------- |
-| data-layer    |      |             |             |             |
-| auth-identity |      |             |             |             |
+| Skill            | Data | Sem a skill | Com a skill | Observações |
+| ---------------- | ---- | ----------- | ----------- | ----------- |
+| data-layer       |      |             |             |             |
+| auth-identity    |      |             |             |             |
+| ui-design-system |      |             |             |             |

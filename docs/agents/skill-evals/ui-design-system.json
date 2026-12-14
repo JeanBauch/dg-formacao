@@ -1,0 +1,35 @@
+[
+  {
+    "skills": ["ui-design-system"],
+    "query": "Install shadcn/ui and theme it with the tokens of docs/DESIGN.md (RNF-UX-05), so that the home's 'Começar agora' call to action can use <Button>.",
+    "files": [],
+    "expected_behavior": [
+      "Initializes shadcn on Radix (shadcn init -b radix, style radix-nova) rather than the Base UI default, points every components.json alias into src/ui/primitives/, and keeps Tailwind on the @tailwindcss/turbopack loader with no PostCSS config added",
+      "Puts the day values in :root and the night values in .dark, exposed through @theme inline, with primary #DC2626 and primary-foreground #FFFFFF from the DESIGN.md palette",
+      "Gives the primary button the DESIGN.md hover #B91C1C instead of hover:bg-primary/80 (3.77:1 under the white label), and draws its focus as an opaque outline 2px off the button, with a band of the background between them, instead of ring-ring/50 (2.29:1 on white)",
+      "Keeps Tailwind's default radius scale, so the 8px button is rounded-lg, instead of the calc(var(--radius) * n) scale the init writes, and gives inputs a border of at least 3:1 instead of #E2E8F0 (1.23:1)"
+    ]
+  },
+  {
+    "skills": ["ui-design-system"],
+    "query": "Build the featured course block of the public home (RF-HOM-01): a dark section with the kicker 'CURSO EM DESTAQUE', the course title and author over its cover photo, a 'Começar o curso' button and a secondary 'Ver detalhes' button.",
+    "files": [],
+    "expected_behavior": [
+      "Puts the section in the night tone with the dark class and colors it only with semantic classes (bg-background, text-foreground, text-muted-foreground), with no hex, arbitrary color or slate-*/red-* class",
+      "Writes the kicker in label-caps in foreground or muted-foreground, never as small red text on the night background (3.91:1), and the title in font-display with a DESIGN.md type token and its mobile variant below md",
+      "Lays the title, the author and the buttons over the cover in the bottom half of the cinematic overlay, where white text keeps 4.5:1 even over a white photo",
+      "Serves the cover through next/image from the app's own domain or the media subdomain, without placeholder=\"blur\", and any icon from lucide-react, hidden as decorative; no Google Fonts, Material Symbols or remote image host (RPV-15)"
+    ]
+  },
+  {
+    "skills": ["ui-design-system"],
+    "query": "Add a bar chart of new enrollments per week to the backoffice's metrics panel (RF-ADM-12) with shadcn's chart component.",
+    "files": [],
+    "expected_behavior": [
+      "Adds the component with the shadcn CLI and finds that chart.tsx's ChartStyle writes a <style> through dangerouslySetInnerHTML, which react/no-danger refuses (RNF-SEG-12)",
+      "Keeps the rule on, with no eslint-disable, and sets each series color as a CSS variable on the chart container's style prop instead of the injected <style>",
+      "Colors the bars with theme tokens whose contrast against the card is at least 3:1 (WCAG 1.4.11), instead of the init's neutral --chart-* palette",
+      "Gives the chart a text alternative with the same numbers, such as a caption or a visually hidden table (WCAG 1.1.1)"
+    ]
+  }
+]
