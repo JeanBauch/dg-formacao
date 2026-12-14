@@ -29,14 +29,16 @@ Read when a change touches profiles, profile switching, the PIN, the child catal
 
 - `scope = kind === 'child' ? 'child' : 'standard'`. Visitors without a session get `standard`.
 - Catalog, home, search, course page, lesson and `/media/{id}` reads all take the scope (skill `data-layer`). A course outside the scope returns `notFound()`, so a child profile cannot even learn that it exists.
+- A restricted course (Curso restrito, `GLOSSARY.md`) that the account holds no access grant for returns `notFound()` too, and a grant never widens the child scope (RN-04; skill `data-layer`, Course access; no code yet, from R1).
 
 ## Holder's read-only view (RF-PRF-05)
 
-Open only from an active `standard` profile, and only for the user's own child profiles. It reads enrollments and progress and writes nothing: no enrollment, no progress, no change of active profile.
+Open only from an active `standard` profile, and only for the user's own child profiles. It reads enrollments and progress and writes nothing: no enrollment, no progress, no change of active profile. The enrollment and progress of a restricted course whose grant was revoked stay hidden, in this view too (RF-ADM-18, R4).
 
 ## Tests
 
-- A child profile never sees a restricted course in the catalog, home, search, course page, lesson or media route.
+- A child profile never sees a course outside the child scope in the catalog, home, search, course page, lesson or media route.
+- A child profile of a granted account never sees the restricted course outside the child scope (R3).
 - Switching from child to standard without a PIN fails; five wrong PINs lock entry; a correct PIN after the lock expires succeeds.
 - Another user's profile id returns `notFound()` from `setActiveProfile` and from the holder's view.
 - Requests to `/api/auth/*` cannot change the active profile.

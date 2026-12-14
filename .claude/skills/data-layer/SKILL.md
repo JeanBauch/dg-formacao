@@ -32,13 +32,13 @@ The decisions behind these rules are in ADR-007 and ADR-009 (`docs/adr/`), and t
 
 - **Owner-scoped:** every read or write of a profile's data filters by the session's user in SQL. A profile's rows join through `profiles.user_id = userId`. The filter sits in the query itself, so a missed check elsewhere still returns nothing.
 - **DTOs out:** select the columns the caller needs and return a DTO; raw rows stay inside `src/data`.
-- **Catalog scope:** catalog reads take the scope (`standard` | `child`) as an argument and apply RN-04 in the `WHERE` clause.
+- **Catalog scope:** catalog reads take the scope (`standard` | `child`) as an argument and apply RN-04 in the `WHERE` clause. A restricted course adds a condition of its own (Unverified, Course access, below).
 - **Lists:** paginate (24 per page, RF-CAT-08) with a stable order that ends in `id`.
 
 ## Writes
 
 - **Transactions:** a multi-statement change runs in `db.transaction(async (tx) => ...)`, with every statement on `tx`.
-  - A thrown error rolls back; `tx.rollback()` aborts on purpose (comes in R3: no code calls it yet).
+  - A thrown error rolls back; `tx.rollback()` aborts on purpose (no code calls it yet).
   - E-mail, storage and HTTP calls happen after the commit, inside `after()` when the response should not wait for them.
 - **Idempotent by constraint:** enrollment and lesson completion upsert on their unique keys with `onConflictDoNothing({ target: [...] })` or `onConflictDoUpdate`. A double click or a retry then changes nothing (RNF-DAD-02).
 - **Read-then-write:** a write that depends on a read runs with that read in one transaction. What keeps the read true until the commit depends on what it reads:
@@ -50,7 +50,7 @@ The decisions behind these rules are in ADR-007 and ADR-009 (`docs/adr/`), and t
     - `acceptance:<userId>`: the password definitions of one account, which record the acceptance. Test: `src/data/auth/password-definition.db.test.ts`, "sent twice at once > with the acceptance, records it once, and sets the password once".
     - `security-log-daily-cap:<day>`: the security log's overflow rows of a day that had none at the first read (A5.14), in `src/data/audit/security-events.ts`.
 - **Bulk cleanup:** it sends the database no ids from the app, since Postgres takes at most 65,535 values in one statement (B4.13). It runs a fixed number of statements, whatever the number of rows (NF-6, NF-B1), and ids that one statement needs from another pass inside the database, in a statement with a CTE. Tests: "the cleanup's statements (NF-B1, NF-6)" in `users-without-holder-profile.db.test.ts` and `rate-limit-cleanup.db.test.ts` compare the statements and their values with 2 and with 20 rows, and "the purge's statements (NF-6)" in `security-events-purge.db.test.ts` compares the statements; in `src/app/api/jobs/daily/route.db.test.ts`, "the daily job with 70,000 accounts without the holder's profile (B4.13, NF-B1)" compares the statements' text with 2 and with 70,000 accounts.
-- **Deletion:** courses, modules and lessons are archived, not deleted (comes in R3: no table has the archive column yet); personal data is deleted for real (RN-15).
+- **Deletion:** courses, modules and lessons are archived, not deleted (comes in R1, with the catalog tables: no table has the archive column yet); personal data is deleted for real (RN-15).
 
 ## Failures that carry values
 
@@ -99,9 +99,22 @@ Follow [MIGRATIONS.md](MIGRATIONS.md) for every schema change. Each migration ex
 
 ## Unverified
 
-No code or test backs these rules yet. The first three belong to the catalog, which arrives in R3: no `courses` or `media_objects` table exists. They are the intended design; check each against the code when the catalog lands. The index snippet and the search text rule are also in the Unverified part of [MIGRATIONS.md](MIGRATIONS.md).
+No code or test backs these rules yet. The first three belong to the catalog, which arrives in R1: no `courses` or `media_objects` table exists. They are the intended design; check each against the code when the catalog lands. The index snippet and the search text rule are also in the Unverified part of [MIGRATIONS.md](MIGRATIONS.md).
 
 - **Derived columns** (`content_format`, totals, `search_text`): each comes from one pure function in `src/domain`, and every write path that changes an input calls it.
 - **References, never URLs:** files are referenced through `media_objects.id` and videos through `videos.id`. URLs are generated at read time.
 - **Search:** normalize the term with the same `normalizeSearchText` that writes `courses.search_text`, escape `%` and `_`, then use `ilike`, which the GIN trigram index serves.
 - **The check of the roles in the pipeline reads `job_runs` too** (B3.5). Its step belongs to #79, and to #84 in production: no code or workflow has it yet. Until then, only the tests of `src/data/db/roles.db.test.ts` above prove the roles' reach.
+
+### Course access (requirements v2.9)
+
+No code yet. The rules come from RF-CAT-13 and 14, RF-HOM-10, RF-ADM-18, RN-04, RN-15 and sections 4, 7.2, 9.5, 9.12.2 and 10.4; each one names the slice that brings it. They cover public pages too: caching, the sitemap, metadata and JSON-LD.
+
+- **Policy (R1):** `access_policy` is `free` or `by_grant`, the restricted course (Curso restrito, `GLOSSARY.md`). It is not a target audience.
+- **One rule** decides the access to a course, for the course page, enrollment, lessons and `/media/{id}`. A restricted course requires an access grant of the session's account **and** the usual rules: published, or archived with an enrollment (RN-01), and the child scope (RN-04). In R1 the rule lets only `free` through; R2's enrollment, lessons and media use it; R4 adds the grant.
+- **Cache (R1):** every cached query reads only `free` courses: catalog, home, search, "Mais populares" and sitemap. The cache stays per catalog scope.
+- **The account's granted courses (R4),** in the catalog filter and the home section "Especiais" (a provisional label), are read per session, never in `"use cache"`, not even one keyed by the account: an exception to the session-derived cache of skill `next-architecture`.
+- **Public surface (R1):** a restricted course is absent from the sitemap, the metadata and the JSON-LD. Without a grant, the visitor included, the answer is the same as for an address that does not exist, with `noindex`.
+- **The granted account's page (R4)** has `noindex` too, and is read outside the cache.
+- **Grants (R4):** they belong to the account (`user_id`), not to a profile. The list of grants shows only to the admin; the access check reads only the grant of the session's account. A revocation takes effect at once: the enrollment and the progress stay, hidden. Deleting the account deletes its grants, and the audit log stays as it is. The table's name is for the R4 spec.
+- **Tests:** a granted account, an account with no grant, a visitor and a child profile of the granted account.

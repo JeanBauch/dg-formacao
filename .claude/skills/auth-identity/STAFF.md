@@ -4,7 +4,7 @@ Read when a change touches staff roles, invites, staff sessions, sensitive backo
 
 ## Capabilities
 
-- `can()` in `src/domain` maps roles to the capability keys of section 4 of the spec (`course:create`, `course:update:own`, `course:publish`, `course:review`, `taxonomy:manage`, `user:manage`), as RBAC.md describes.
+- `can()` in `src/domain` maps roles to the capability keys of section 4 of the spec (`course:create`, `course:update:own`, `course:publish`, `course:review`, `taxonomy:manage`, `user:manage`), as RBAC.md describes. Section 4 also has `course:grant` (grant and revoke access to a restricted course, admin only, RF-ADM-18): `can()` does not have it yet, it comes in R4.
 - The admin plugin's HTTP endpoints (`/api/auth/admin/*`) are switched off through `disabledPaths` and answer 404 (CONFIG.md). Staff operations go through Server Actions, which call the plugin's permission check from the server. That call works with the route disabled: in 1.7.15 `disabledPaths` is checked by the HTTP router (`onRequest`, `better-auth/dist/api/index.mjs`) and read elsewhere only by the OpenAPI generator, never by `auth.api`. Test: `src/data/auth/admin-permissions.db.test.ts`, "the admin plugin's permission check, with its HTTP route disabled (A4.18, U11)".
 - The plugin's roles and `ac`, built with `createAccessControl` from the plugin's default statements, are in `src/data/auth/admin-access.ts`. The `admin` role gets every statement except the impersonation ones: nobody acts as a student, and many students are minors. `instructor` and `user` get none. The statements are pinned by "the admin plugin's statements, pinned to Better Auth 1.7.29" (same file), so an upgrade that changes them forces a decision. 1.7.16 added `user:set-phone`, and the `admin` role holds it by the same rule.
 - **The plugin keeps several roles comma-separated in `role` and honours all of them** (confirmed in 1.7.15, `better-auth/dist/plugins/admin/has-permission.mjs`). Tests: the same file, "the admin plugin's permission check for an account with both staff roles (A4.8, U4)"; for `can()`, `src/domain/auth/permissions.test.ts`. Two caveats:
@@ -69,7 +69,7 @@ Tests, in `src/data/db/seed.db.test.ts`. The group "the seed of the staff (A1.8)
 These are the MVP's protections in place of MFA (RF-AUT-08). `requireStaff` enforces them on every call (the `fresh` rule is the option read above):
 
 - **Session age at most 12 hours,** counted from `sessionCreatedAt`. An older session redirects to sign-in with `reauth=1`. Every sign-in that succeeds ends the session its request's cookie carried, staff or not, so the new sign-in ends the old session; a refused sign-in leaves it. A page redirects (`reauthSignInPath`, which keeps the path to return to), and an action returns `reauth` as its result. The limit lives in the session gate, which reads the role from the database on each read, and there are no session hooks. A session renewed in the database keeps its age, with or without "remember me". Tests: `session.db.test.ts`, "the session gate and a staff session's 12 hours (A4.9, A4.10)"; `sign-in.db.test.ts`, "a sign-in from a browser that holds a session's cookie (A4.9)".
-- **`fresh: true` for sensitive actions:** inviting or suspending an account, changing a role, approving or archiving a course. The session must have been created within the last 10 minutes. Otherwise the action returns `{ status: 'reauth' }` and the UI sends the user to sign in again, then back to the action.
+- **`fresh: true` for sensitive actions:** inviting or suspending an account, changing a role, approving or archiving a course, and granting or revoking access to a restricted course (R4). The session must have been created within the last 10 minutes. Otherwise the action returns `{ status: 'reauth' }` and the UI sends the user to sign in again, then back to the action.
 - **Roles are read from the database on every call.** The session cookie cache is off, so a demotion takes effect on the next request (RBAC.md).
 
 ## Staff passwords
@@ -93,6 +93,7 @@ A staff sign-in records `staff_sign_in_succeeded` in place of `sign_in_succeeded
 
 - Suspending a student or staff member (RF-ADM-11) uses the admin plugin's ban, which also revokes that account's sessions.
 - Every staff write records the actor, action, entity, and the before and after values in `audit_log`, in the same transaction as the change (RF-ADM-10).
+- A diff of an action on an account never holds data that identifies the person (name, e-mail, phone): when one of them changes, the row says which field changed, without the values (RNF-OBS-10). A grant or a revocation records only the course's and the account's IDs, never the e-mail typed in the search (RF-ADM-18, R4). `auditDiff` (`src/domain/audit`) does not filter these fields today, and the R4 spec decides where the rule is applied.
 
 ## Tests
 
