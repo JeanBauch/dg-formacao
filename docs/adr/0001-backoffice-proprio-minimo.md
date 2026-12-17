@@ -9,6 +9,6 @@ A equipe de conteúdo é interna e pequena, de 5 a 10 pessoas (D-02), e todo cur
 
 ## Consequências
 
-- Quatro telas mínimas: lista de cursos, formulário do curso, editor de currículo e pré-visualização com aprovação. Mais um importador CSV.
+- Quatro telas mínimas: lista de cursos, formulário do curso, editor de currículo e pré-visualização com aprovação. Mais um importador da planilha `.xlsx` do modelo (atualizado em 17/12/2026 pela #136, D7.2: no lugar do CSV).
 - O fluxo editorial inclui o envio para revisão e a aprovação (RF-ADM-04 e 05).
-- As categorias entram por seed.
+- As categorias e os públicos entram por migration (atualizado em 17/12/2026 pela #136, D1.2: no lugar do seed, que recusa os ambientes hospedados).

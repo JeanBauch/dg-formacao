@@ -7,18 +7,20 @@ Rules for this project's interface: one design system (RNF-UX-05), WCAG 2.1 AA (
 
 The values are in [TOKENS.md](TOKENS.md): the colors of each tone, the checked contrast pairs, type, shape, space and elevation. They come from `docs/DESIGN.md`, a verbatim copy of the prototype's design tokens. Where the two differ, TOKENS.md wins, and its Divergences section gives the reason for each. DESIGN.md stays a verbatim copy: a new or changed value goes to TOKENS.md, with its reason.
 
+When you build or change a screen that exists in the prototype, read [PROTOTYPE.md](PROTOTYPE.md) first: it finds the section in the prototype's source and says which source wins when two differ.
+
 ## Accessibility (RNF-UX-01)
 
 - **Contrast.** Text needs 4.5:1. Large text needs 3:1: 24px and up, or 18.66px at weight 700, which here means the `display-*`, `headline-xl` and `headline-lg` tokens. What identifies a control or its state needs 3:1 against every color it touches (1.4.11): an input's border, the focus indicator, an icon that carries meaning, a chart's bars. Every pair on screen is a row of TOKENS.md's Checked pairs. For a new pair, compute it (WCAG relative luminance, with a translucent color first composited over what lies under it) and add its row before the code uses it.
 - **Fields.** Each field has its `<label>`, tied by an id from `useId`. Its error is its description (`aria-describedby`), and the field is `aria-invalid` while the error shows. A message about the whole form has `role="alert"`. The model is `src/ui/auth/fields.tsx`. Tests: `e2e/sign-up.spec.ts`, "a sign-up without … is refused with what to do, linked to its field (A2.3)"; `e2e/password-screens.spec.ts`, 'on "Esqueci minha senha", an e-mail the server refuses is said at the e-mail field (A3.11)'.
 - **Focus.** The keyboard reaches every link, button and field in the order the screen shows them, each with a focus that can be seen. Test: `expectLabelsAndVisibleFocus` (`e2e/support/screen.ts`), which checks the labels too and reads the focused control's outline, called by the A3.11 tests such as '"Redefinir senha" has labels and a visible focus, and loads nothing from third parties (A3.11)'. That is why the primitives draw their focus as an outline (Unverified, Components).
-- **Reflow.** At 320 CSS px of width, a page reads with no horizontal scroll (1.4.10). RNF-UX-02's 360px is the smallest screen supported, a different bound. No test yet (Unverified, Verify).
+- **Reflow.** At 320 CSS px of width, a page reads with no horizontal scroll (1.4.10). It is the one limit: RNF-UX-02's smallest supported width is the same 320px. No test yet (Unverified, Verify).
 - **Text alternatives (1.1.1).** An image that informs has an `alt` that says what it shows; a decorative one has `alt=""`. A chart also gives its numbers in text. Text that is only decoration, such as the ranking's watermark numbers, is `aria-hidden`, and its meaning lives in the markup (an `<ol>`).
 
 ## Third parties and raw HTML
 
 - **First-party (RPV-15).** Fonts, icons, images and scripts come from the app's origin or its media subdomain. The YouTube player loads only after the person clicks play. Test: `thirdPartyRequestsOf` (`e2e/support/screen.ts`), in the same A3.11 tests ("… loads nothing from third parties").
-- **Markup by React (RNF-SEG-12).** `react/no-danger` refuses `dangerouslySetInnerHTML` (`eslint.base.mjs`). A generated file that uses it is rewritten without it, and the rule stays on everywhere. Test: `src/lint/boundaries.test.ts`, "raw HTML is forbidden (A6.6)" > "dangerouslySetInnerHTML is react/no-danger".
+- **Markup by React (RNF-SEG-12).** `react/no-danger` refuses `dangerouslySetInnerHTML` (`eslint.base.mjs`). A generated file that uses it is rewritten without it, and the rule stays on. One exception is decided for R1 and is not in the code yet (#135, C9.8): the single JSON-LD component disables the rule on the line that uses it, and nowhere else, with its escaping tested. Test: `src/lint/boundaries.test.ts`, "raw HTML is forbidden (A6.6)" > "dangerouslySetInnerHTML is react/no-danger".
 
 ## Verify
 
@@ -42,13 +44,14 @@ No code or test backs these rules yet. They arrive with the design system of R1 
 
 ### Theme (R1)
 
-- `src/app/globals.css` holds the whole theme, in this order: `@import "tailwindcss"`, the init's `@import "tw-animate-css"` and `@import "shadcn/tailwind.css"`, the dark variant, the `:root` and `.dark` variables of TOKENS.md, `@theme inline` mapping each `--color-*` to them and the fonts to next/font's variables, and `@theme` for type, shadow and container.
+- `src/app/globals.css` holds the whole theme, in this order: `@import "tailwindcss"`, the init's `@import "tw-animate-css"` and `@import "shadcn/tailwind.css"`, the dark variant, the `:root` and `.dark` variables of TOKENS.md, `@theme inline` mapping each `--color-*` to them and the fonts to next/font's variables, and `@theme static` for type, shadow and container. Tailwind emits only the variables some class uses, and `static` emits them all, so a test can read every value; the colors stay in `@theme inline` (#135, C1.1).
 - What the init and create-next-app leave that TOKENS.md lacks goes away: the `--radius-*: calc(var(--radius) * n)` lines (the radius scale is Tailwind's default), the `--chart-*` and `--sidebar-*` variables until their component arrives, the Geist fonts and the `prefers-color-scheme` block.
 - The base layer keeps `border-border`, and its `outline-ring/50` becomes `outline-ring` (D18).
 
 ### Tones (R1)
 
-- **Day** is `:root`. **Night** is the `dark` class on a section's element: the header, the hero, the featured course, the footer, and every frame over a photo (a thumbnail, a card with the overlay). The tone is the section's alone: the operating system's theme plays no part, so there is no `prefers-color-scheme` rule and no theme provider such as `next-themes`.
+- **Day** is `:root`. **Night** is the `dark` class on a section's element: the header by default, the hero, the featured course, the footer, and every frame over a photo (a thumbnail, a card with the overlay). The tone is the section's alone: the operating system's theme plays no part, so there is no `prefers-color-scheme` rule and no theme provider such as `next-themes`.
+- **Header tone** (#135, C3.13 to C3.18). On a page with a night hero, the header is night over the hero, turns day when the hero's end passes under it, and turns night again back at the top; a night section further down does not darken it. On any other page it stays night. Its background is opaque in both tones, with the pairs D1, D3 and D12 in day and N1 and N3 in night. The change has no transition under reduced motion. The mobile menu takes the header's tone; if it is a portal, the tone is set on it.
 - **Semantic classes** color everything: `bg-background`, `text-foreground`, `text-muted-foreground`, `bg-primary`, `border-border` and the rest of TOKENS.md's Colors. The same markup then works in either tone. The one literal color is the play button's glass (TOKENS.md, Elevation).
 - **Portals** (dialog, popover, menu, select, toast) mount in `<body>`, so their content takes the day tone, even when the trigger sits in a night section.
 
@@ -85,12 +88,14 @@ The policy is ADR-010 (`docs/adr/0010-csp-sem-nonce.md`), with no nonce: a nonce
 
 - `style-src 'self' 'unsafe-inline'` lets Radix's inline styles and next/font's styles through.
 - `img-src` has no `data:`, so `next/image` goes without `placeholder="blur"`: in production it writes the blurred image as a `data:` URL in an inline style, which the CSP blocks. The image's frame shows `bg-muted` while it loads. In this project, this rule prevails over the `blurDataURL` tip of skill `seo`.
-- An image comes from the app or from the media subdomain. A background or an icon written as a `data:` URL is blocked the same way, so it becomes a file of the app.
+- R1's policy holds no third-party origin but Sentry's in `connect-src`: `img-src 'self'`, `frame-src 'none'`. YouTube and R2's signed URLs arrive with R2, the media subdomain with R4 (ADR-010, note of R1).
+- An image comes from the app and, from R4, from the media subdomain. A background or an icon written as a `data:` URL is blocked the same way, so it becomes a file of the app.
 
 ### Verify (R1)
 
-- **axe:** requirements 9.1 name Playwright with axe, and `@axe-core/playwright` is not installed (4.14 on npm, December 2026). Each public page gets an axe run with the tags `wcag2a`, `wcag2aa`, `wcag21a` and `wcag21aa`, with no violation. axe cannot measure text over a photo or a gradient, so those pairs come from Checked pairs.
-- **Reflow:** each public page, at a viewport 320px wide, has no horizontal scroll: the `scrollWidth` of `<html>` equals its `clientWidth`.
+- **axe:** requirements 9.1 name Playwright with axe. R1 installs `@axe-core/playwright` (4.14 on npm, December 2026; not in `package.json` yet) with one helper (#135). Each public page gets an axe run with the tags `wcag2a`, `wcag2aa`, `wcag21a` and `wcag21aa`, with no violation. axe cannot measure text over a photo or a gradient, so those pairs come from Checked pairs.
+- **Three engines** (#135, C1.7): CI will install Chromium, Firefox and WebKit, and run on all three the tests marked for them: the header's, the reflow's and the doctrines', and the carousel's with spec #136. The rest stays on Chromium only.
+- **Reflow:** each screen, at a viewport 320px wide, has no horizontal scroll: the `scrollWidth` of `<html>` equals its `clientWidth`. One helper, which each screen's test calls (#135, C1.6).
 - **Focus:** `expectLabelsAndVisibleFocus` passes on the primitives as it is, because their focus is an outline (Components).
 
 ### Version traps (R1)

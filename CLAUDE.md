@@ -15,6 +15,7 @@ Claude Code reads this file instead of AGENTS.md, so the Next.js agent rules are
 - Local services: the database tests need the local Postgres; start it with `pnpm db:up` (Docker must be running).
 - Development database, in this order: `pnpm db:up` · `pnpm db:roles part-1` · `pnpm db:migrate` · `pnpm db:roles part-2` · `pnpm db:seed`.
 - `pnpm test:e2e` needs the local Postgres (`pnpm db:up`) and a `pnpm build` of the current code, made with the variables of CI's build step exported: `APP_ENV=local` (`ci` if `CI` is set in your shell), `SIGNUP_ENABLED=true`, `DATABASE_URL=postgresql://dg_app:dg_app@localhost:5432/dg_formacao_e2e`, `MAILER_ADAPTER=file` and `SENTRY_DSN=http://chaveficticia@localhost:3190/1`. The E2E serves the last build, even a stale one, and the build's `APP_ENV` must equal the servers' (`ci` when `CI` is set, `local` otherwise, in `e2e/support/environment.ts`): otherwise the browser-reporting test fails on the environment.
+- Decided for R1 and not in the code yet (#135, C1.7 and C9.7): once their tickets land, the build for the E2E also exports `SEARCH_INDEXING_ENABLED=true`, and the E2E runs on Firefox and WebKit besides Chromium, so install them too (`pnpm exec playwright install chromium firefox webkit`).
 - `pnpm build` needs the required configuration variables, from `.env.local` or exported in the shell.
 - Like the database tests, `pnpm test:e2e` never runs at the same time as another test run: its setup alters the roles, which belong to the whole Postgres instance.
 

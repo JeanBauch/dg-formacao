@@ -13,6 +13,7 @@ The theme's values, for `src/app/globals.css` when the design system of R1 lands
 7. **Spacing keeps Tailwind's numeric scale.** DESIGN.md's `space-*` are steps of it, 0.25rem each, so they get no names of their own (Space and layout).
 8. **One ghost border, white 10%.** DESIGN.md gives 10% to 15%, 12% and 20% for borders on dark surfaces. They identify no control, so one value, `--border`, is enough.
 9. **One red, #DC2626.** DESIGN.md's Primary is "#DC2626 / #E52427"; the hover (#B91C1C) and every checked pair are #DC2626's. #E52427 stays in the logo's SVG.
+10. **Text over the heroes' and the sign-in's photos sits on a veil of 70% or more, in white only** (#135). The prototype's gradient varies behind the text, with muted gray; over a white photo, muted gray under a 70% veil is 2.78:1 (G6). The gradient stays on the rest of the photo.
 
 ## Colors
 
@@ -20,7 +21,7 @@ Day is `:root`, night is `.dark` (SKILL.md, Tones). `@theme inline` exposes each
 
 | Variable | Day | Night | DESIGN.md |
 |---|---|---|---|
-| `--background` | #FFFFFF | #0B111E | Canvas Light; Secondary, the night ground of the header, hero, featured course and footer |
+| `--background` | #FFFFFF | #0B111E | Canvas Light; Secondary, the night ground of the header (its default tone), hero, featured course and footer |
 | `--foreground` | #0F172A | #FFFFFF | On-Light Primary; On-Dark Primary |
 | `--card`, `--popover` | #FFFFFF | #1E293B | Tertiary: cards and modals at night |
 | `--card-foreground`, `--popover-foreground`, `--secondary-foreground`, `--accent-foreground` | #0F172A | #FFFFFF | as `--foreground` |
@@ -78,6 +79,12 @@ Computed with the WCAG 2.x formula; a translucent color is first composited over
 | N9L | night | primary as large text on background | #DC2626 on #0B111E | 3.91:1 | 3:1 | yes |
 | N10 | night | destructive on background | #FFB4AB on #0B111E | 11.11:1 | 4.5:1 | yes |
 | N15 | night | destructive on card and popover | #FFB4AB on #1E293B | 8.62:1 | 4.5:1 | yes |
+| N16 | night | foreground on the start of Nossa Fé's last block's gradient | #FFFFFF on #0E1726 | 17.96:1 | 4.5:1 | yes |
+| N17 | night | foreground on the gradient's middle | #FFFFFF on #142035 | 16.31:1 | 4.5:1 | yes |
+| N18 | night | muted-foreground on the gradient's start | #94A3B8 on #0E1726 | 7.00:1 | 4.5:1 | yes |
+| N19 | night | muted-foreground on the gradient's middle | #94A3B8 on #142035 | 6.36:1 | 4.5:1 | yes |
+| N20 | night | primary as small text on the gradient's start | #DC2626 on #0E1726 | 3.72:1 | 4.5:1 | **no** |
+| N21 | night | primary as small text on the gradient's middle | #DC2626 on #142035 | 3.38:1 | 4.5:1 | **no** |
 
 ### Controls and states (1.4.11)
 
@@ -113,15 +120,17 @@ The worst photo for each pair: black under a light element, white under a dark o
 | G2 | play icon (primary) on the glass, over a white photo | #DC2626 on #FFFFFF | 4.83:1 | 3:1 | yes |
 | G3 | foreground on the night pill (background at 70%), over a white photo | #FFFFFF on #545862 | 7.09:1 | 4.5:1 | yes |
 | G4 | the same pill at 60%, its floor | #FFFFFF on #6D7078 | 4.95:1 | 4.5:1 | yes |
+| G5 | foreground on the veil (background at 70%) of a hero or the sign-in, over a white photo | #FFFFFF on #545862 | 7.09:1 | 4.5:1 | yes |
+| G6 | muted-foreground on the same veil | #94A3B8 on #545862 | 2.78:1 | 4.5:1 | **no** |
 
 The cinematic overlay over a white photo, under white text: 1.55:1 at the top, 4.73:1 at half its height, 17.91:1 at the bottom. It reaches 4.5:1 at 48.1% of the height and 3:1 at 31.8%.
 
 ## Type
 
-Each token is a `--text-<name>` in `@theme`, with its line height, letter spacing and weight, so the class `text-<name>` sets all four. Sizes are in rem (px ÷ 16):
+Each token is a `--text-<name>` in `@theme static`, with its line height, letter spacing and weight, so the class `text-<name>` sets all four. Sizes are in rem (px ÷ 16):
 
 ```css
-@theme {
+@theme static {
   --text-display-hero: 3.25rem;
   --text-display-hero--line-height: 3.75rem;
   --text-display-hero--letter-spacing: -0.03em;
@@ -166,13 +175,14 @@ Tailwind's default radius scale, unchanged (divergence 6):
 
 - **Spacing:** DESIGN.md's steps on Tailwind's scale (divergence 7): `space-xs` 1, `space-sm` 2, `space-md` 4, `space-lg` 6, `space-xl` 10, `space-2xl` 16, `space-3xl` 24. So `p-6` is `space-lg`.
 - **Grid:** `grid-cols-4 md:grid-cols-8 xl:grid-cols-12`, gutters `gap-4 xl:gap-6`, page margins `px-5 md:px-8 xl:px-12`. Tailwind's `md` (48rem) and `xl` (80rem) are DESIGN.md's 768px and 1280px.
-- **Width:** `--container-content: 82.5rem` (1320px) in `@theme`, used as `mx-auto max-w-content`.
+- **Width:** `--container-content: 82.5rem` (1320px) in `@theme static`, used as `mx-auto max-w-content`.
 - **Night sections** have `py-24` (`space-3xl`).
 
 ## Elevation
 
 - **Overlay:** a utility in `globals.css`, `@utility overlay-cinematic { background-image: linear-gradient(180deg, rgb(11 17 30 / 0.2) 0%, rgb(7 11 19 / 0.95) 100%); }`. Text over it sits in its bottom half (divergence 5), and the frame carries `dark`.
-- **Card hover**, on the day's cards: `--shadow-card-hover: 0 12px 30px -10px rgb(11 17 30 / 0.08)` in `@theme`. At rest the card has `border border-border`; on hover, `hover:shadow-card-hover motion-safe:hover:-translate-y-0.75`, a 3px lift, with `transition duration-150`.
+- **Veil** (heroes and sign-in, divergence 10): `background` at 70% or more behind the text, in the frame's night tone, and the text is `text-foreground` only (G5, G6).
+- **Card hover**, on the day's cards: `--shadow-card-hover: 0 12px 30px -10px rgb(11 17 30 / 0.08)` in `@theme static`. At rest the card has `border border-border`; on hover, `hover:shadow-card-hover motion-safe:hover:-translate-y-0.75`, a 3px lift, with `transition duration-150`.
 - **Play button:** `rounded-full bg-white/85 backdrop-blur-md`, the one literal color, since the glass is white in either tone (`blur-md` is 12px). Its icon is `text-primary` (G1, G2).
 - **Pill over a photo:** in the frame's night tone, `bg-background/70 text-foreground` in `label-caps` (G3; 60% is the floor, G4).
 
