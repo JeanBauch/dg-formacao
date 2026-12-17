@@ -1,6 +1,6 @@
-# DG Formação (Plataforma de Cursos Evangélicos) — Requisitos v2.9
+# DG Formação (Plataforma de Cursos Evangélicos) — Requisitos v2.10
 
-Versão 2.9 · 13/12/2026 · Rascunho para validação · Evolui a v2.8 com os cursos restritos e a liberação de acesso, decididos no grilling da #2: seção 1.11. A v2.8 evoluiu a v2.7 com o que a spec R0-B (operação e cadeia de suprimentos, #59) decidiu diferente dos documentos do projeto: `job_runs` só do job diário, o inventário de cotas e o gatilho do egress dos dumps, a espera de 30 dias e a pausa do time na Vercel Hobby, o CI e a restauração, o Dependabot no lugar do Renovate e o bloqueio de login com a resposta de uma senha errada: seção 1.10. Os desvios da v2.7 (seção 1.9, a ressalva do “não encontrado” e do “proibido” com resposta 200 e a limpeza do `rate_limits` pelo Better Auth), os da v2.6 (seção 1.8, a ressalva do “não encontrado” e o nome do grupo de rotas do backoffice, `(restricted)`), os da v2.5 (seção 1.7) e as decisões da v2.4 (descoberta F1 e desenho do sistema F4, ADRs em `docs/adr/`, glossário em `GLOSSARY.md`) continuam valendo. O caminho deste documento é fixo (`docs/requisitos/requisitos.md`); a versão fica aqui no cabeçalho
+Versão 2.10 · 17/12/2026 · Rascunho para validação · Evolui a v2.9 com o que as specs C (#135) e D (#136), da fatia R1, decidiram diferente dos documentos do projeto: seção 1.12. A v2.9 evoluiu a v2.8 com os cursos restritos e a liberação de acesso, decididos no grilling da #2: seção 1.11. A v2.8 evoluiu a v2.7 com o que a spec R0-B (operação e cadeia de suprimentos, #59) decidiu diferente dos documentos do projeto: `job_runs` só do job diário, o inventário de cotas e o gatilho do egress dos dumps, a espera de 30 dias e a pausa do time na Vercel Hobby, o CI e a restauração, o Dependabot no lugar do Renovate e o bloqueio de login com a resposta de uma senha errada: seção 1.10. Os desvios da v2.7 (seção 1.9, a ressalva do “não encontrado” e do “proibido” com resposta 200 e a limpeza do `rate_limits` pelo Better Auth), os da v2.6 (seção 1.8, a ressalva do “não encontrado” e o nome do grupo de rotas do backoffice, `(restricted)`), os da v2.5 (seção 1.7) e as decisões da v2.4 (descoberta F1 e desenho do sistema F4, ADRs em `docs/adr/`, glossário em `GLOSSARY.md`) continuam valendo. O caminho deste documento é fixo (`docs/requisitos/requisitos.md`); a versão fica aqui no cabeçalho
 
 ## 1. Controle do documento
 
@@ -185,6 +185,36 @@ A v2.9 traz a demanda da #2: a equipe libera cursos específicos para pessoas es
 
 Corrige também a linha do Supabase Free na 9.13: o tamanho do banco conta por organização (doc conferida em 14/12).
 
+### 1.12 Alterações da v2.10
+
+A v2.10 traz para este documento o que as specs C (#135) e D (#136), as duas da fatia R1, decidiram diferente da v2.9. As mesmas decisões também ajustam o `GLOSSARY.md` (os termos **Importação por planilha** e **Registro de segurança**), os ADR-0001 e ADR-0010 (com anotação datada), as skills `ui-design-system` (com o TOKENS.md), `seo`, `data-layer` e `next-architecture`, e o `CLAUDE.md`. Os IDs continuam sem renumeração. Nada disto está no código ainda: cada linha vira realidade com os tickets das duas specs.
+
+| Mudança | Requisitos afetados | Status |
+| --- | --- | --- |
+| A largura mínima passa de 360 px para 320 px CSS, pela WCAG 1.4.10, num limite só, com teste | RNF-UX-02 | Aceito na spec C (#135); a implementar |
+| `dangerouslySetInnerHTML` ganha uma exceção: o componente único de JSON-LD, com o escape testado | RNF-SEG-12, seções 9.11 e 9.12.9 | Aceito na spec C (#135); a implementar |
+| A regra dos links (`https:` ou caminho relativo) vale para texto rico. O contato da configuração do site pode ser um e-mail, com `mailto:` | RNF-SEG-12 | Aceito na spec C (#135); a implementar |
+| Os textos seguem em arquivos por feature, como no R0, sem o next-intl, que entra se vier um segundo idioma | Seção 9.1 | Aceito na spec C (#135); a implementar |
+| Na R1, a CSP não leva as origens do YouTube, do subdomínio de mídia nem do R2: cada uma entra com a fatia que a usa. A decisão da ADR-010 não muda | Seção 9.11 | Aceito na spec C (#135); a implementar |
+| O bucket `public` e o subdomínio de mídia entram na R4, com o envio de imagens (as issues #59 e #61 diziam “R1 e R2”) | Seção 9.12.4 | Aceito na spec C (#135); a implementar |
+| As telas do R0, o cabeçalho e o rodapé, as páginas de erro e a navegação do backoffice entram na R1 | Seção 10.4 | Aceito na spec C (#135); a implementar |
+| Na R1, o cabeçalho da pessoa logada tem “Minha conta” e “Sair”; o resto vem com a R2 e a R3. A conta com papel de equipe vê também “Backoffice” | RF-INS-03 | Aceito na spec C (#135); a implementar |
+| O link do Google Maps fica, sem imagem de mapa e sem o selo “Aberto aos fins de semana”, que o protótipo mostra | RF-INS-01 | Aceito na spec C (#135); a implementar |
+| Indexação fechada por padrão em todo ambiente, produção inclusive; abrir é um passo de antes do lançamento | Seção 10.4 | Aceito na spec C (#135); a implementar |
+| A importação lê o `.xlsx` do modelo, no lugar do CSV, em duas etapas | RF-ADM-08, seções 9.2, 9.6, 10.4 e 11 | Aceito na spec D (#136); a implementar |
+| Permissão `course:import`: só o admin importa cursos por planilha | Seção 4 | Aceito na spec D (#136); a implementar |
+| Colunas opcionais novas: a chamada e o código da planilha (único) no curso, e o “Sobre esta aula” na aula | Seção 9.5 | Aceito na spec D (#136); a implementar |
+| Buscas sem resultado: só conta o termo em que a pessoa parou; linha de transbordo do dia, sem o termo, teto de 200 termos e retenção de 180 dias (valores provisórios) | RF-CAT-10, seção 9.5 | Aceito na spec D (#136); a implementar |
+| Contador genérico por chave e janela. O IP fica na chave, de janela de um minuto, como já fica no rate limit da autenticação; o registro de segurança deixa de ser o único lugar com IP | Seção 9.5, RNF-SEG-15 | Aceito na spec D (#136); a implementar |
+| Exceção ao “nunca apagados”: a reimportação apaga os módulos e as aulas de um rascunho que nunca foi publicado | RN-05 | Aceito na spec D (#136); a implementar |
+| Categorias e públicos por migration, no lugar do seed, que recusa os ambientes hospedados | RF-CAT-11, seção 9.2 | Aceito na spec D (#136); a implementar |
+| O cache por combinação vale para os filtros de lista fechada; com termo, a consulta vai ao banco a cada requisição | Seção 9.12.2 | Aceito na spec D (#136); a implementar |
+| O curso e a categoria que não existem respondem 200 com `noindex`, e o filtro sem resultado também, com o estado vazio | Seção 4 | Aceito na spec D (#136); a implementar |
+| O trailer passa para a R2. Na R1, a importação guarda o link, e a página do curso mostra a capa | RF-CUR-08, seção 10.4 | Aceito na spec D (#136); a implementar |
+| O job diário ganha dois passos (buscas sem resultado e linhas vencidas do contador), com a contagem de cada um no registro da execução | Seção 9.12.6 | Aceito na spec D (#136); a implementar |
+| O nível aparece na página do curso, nos cards de “Mais populares” e no curso em destaque; o card do catálogo segue a RF-CAT-01, que não o lista | RN-16 | Aceito na spec D (#136); a implementar |
+| Autor sem foto aparece com as iniciais | RF-CUR-07 | Aceito na spec D (#136); a implementar |
+
 ## 2. Visão, escopo e premissas
 
 ### 2.1 Visão
@@ -250,7 +280,7 @@ Desde a v2.4, o glossário vive no `GLOSSARY.md`, na raiz do repositório, com o
 
 ## 4. Papéis e permissões (RBAC)
 
-Papéis guardados: **Instrutor** e **Admin**, na Conta. Uma conta com ao menos um deles é uma **conta de equipe**, criada por convite do admin (o primeiro admin nasce pelo comando de bootstrap, com a mesma escrita do convite), e pode acumular os dois. **Visitante** (sem sessão) e **Aluno** (quem estuda por um perfil) aparecem na tabela abaixo, mas não são papéis guardados; no código, a conta sem papel de equipe tem o valor padrão `user` do plugin `admin`. As permissões são chaves (`course:create`, `course:update:own`, `course:publish`, `course:review`, `course:grant`, `taxonomy:manage`, `user:manage`) verificadas no servidor; `course:grant` (v2.9) libera e revoga o acesso a curso restrito (RF-ADM-18). O papel de cada conta fica no banco, e o mapa de papel para permissões fica no código, numa função pura `can(ator, permissão, recurso)` testada como matriz (aceito na v2.4). Com papéis fixos, tabelas de permissões não se pagam no MVP; elas voltam por uma migration de expansão se o admin precisar criar papéis.
+Papéis guardados: **Instrutor** e **Admin**, na Conta. Uma conta com ao menos um deles é uma **conta de equipe**, criada por convite do admin (o primeiro admin nasce pelo comando de bootstrap, com a mesma escrita do convite), e pode acumular os dois. **Visitante** (sem sessão) e **Aluno** (quem estuda por um perfil) aparecem na tabela abaixo, mas não são papéis guardados; no código, a conta sem papel de equipe tem o valor padrão `user` do plugin `admin`. As permissões são chaves (`course:create`, `course:update:own`, `course:publish`, `course:review`, `course:grant`, `course:import`, `taxonomy:manage`, `user:manage`) verificadas no servidor; `course:grant` (v2.9) libera e revoga o acesso a curso restrito (RF-ADM-18), e `course:import` (v2.10) importa cursos por planilha (RF-ADM-08). O papel de cada conta fica no banco, e o mapa de papel para permissões fica no código, numa função pura `can(ator, permissão, recurso)` testada como matriz (aceito na v2.4). Com papéis fixos, tabelas de permissões não se pagam no MVP; elas voltam por uma migration de expansão se o admin precisar criar papéis.
 
 **Conta de equipe não tem perfil infantil** (v2.4). A permissão é da conta, não do perfil: uma criança num perfil infantil, na sessão de um instrutor, alcançaria o backoffice. Por isso uma conta com papel de equipe não cria perfil infantil, e uma conta que já tem perfil infantil não recebe papel. Quem é da equipe e tem filhos usa duas contas, com e-mails diferentes (RF-AUT-08 e RF-PRF-02).
 
@@ -266,6 +296,7 @@ Papéis guardados: **Instrutor** e **Admin**, na Conta. Uma conta com ao menos u
 | Gerenciar categorias, públicos e tags | Não | Não | Não | Sim |
 | Gerenciar equipe, papéis e alunos | Não | Não | Não | Sim |
 | Liberar e revogar curso restrito (v2.9) | Não | Não | Não | Sim |
+| Importar cursos por planilha (v2.10) | Não | Não | Não | Sim |
 | Ver métricas | Não | Não | Dos seus cursos | Todas |
 | Ver audit log | Não | Não | Não | Sim |
 
@@ -278,7 +309,7 @@ Papéis guardados: **Instrutor** e **Admin**, na Conta. Uma conta com ao menos u
 | Recurso visível, mas ação não permitida (por exemplo, o instrutor pedindo para aprovar o próprio curso) | 403; numa página, 200 com a recusa na página (abaixo) |
 | Sessão de equipe com mais de 12 h ou ação sensível sem login recente (seção 9.12.3) | Pede novo login (`reauth`) |
 
-**Numa página, o status é 200** (v2.6 e v2.7). O “não encontrado” e o “proibido” decididos pela sessão, pelo papel ou pela posse respondem 200, porque com Cache Components o status fica fixo quando o shell começa a resposta: o “não encontrado” com a página de não encontrado e o `noindex`; o “proibido” com a recusa na página, sem o formulário nem os dados que ele guarda. Route Handlers e Server Actions seguem a tabela. O registro de segurança grava o status da tabela, 404 ou 403, e não o 200 da página (A4.6).
+**Numa página, o status é 200** (v2.6 e v2.7). O “não encontrado” e o “proibido” decididos pela sessão, pelo papel ou pela posse respondem 200, porque com Cache Components o status fica fixo quando o shell começa a resposta: o “não encontrado” com a página de não encontrado e o `noindex`; o “proibido” com a recusa na página, sem o formulário nem os dados que ele guarda. Route Handlers e Server Actions seguem a tabela. O registro de segurança grava o status da tabela, 404 ou 403, e não o 200 da página (A4.6). Na R1, o curso e a categoria que não existem também respondem 200 com `noindex` (v2.10, #136): o curso de propósito, porque a partir da R4 um 404 só para o inexistente revelaria o curso restrito; a categoria, salvo se um teste provar um 404 real sem Proxy. Um filtro sem resultado responde 200 com `noindex` e o estado vazio.
 
 Numa Server Action, a recusa volta como resultado (`not_found` ou `forbidden`), sem alterar dados; numa rota, como 401, 403 ou 404. As recusas vindas de sessão autenticada, por posse ou por permissão de equipe, vão para o registro de segurança (RNF-SEG-15); um 404 de visitante anônimo não vai.
 
@@ -335,8 +366,8 @@ Prioridades: **MVP**, **Pós-MVP** (até cerca de 6 meses) e **Futuro** (até 24
 | RF-CAT-07 | Os filtros se combinam: AND entre filtros de tipos diferentes; busca, filtros e ordenação funcionam juntos | MVP |
 | RF-CAT-08 | Estado do catálogo na URL (compartilhável), contagem de resultados (“8 formações encontradas”), estado vazio com a ação “limpar filtros” e paginação ou “carregar mais” acima de 24 resultados. URL e estado vazio não existem no protótipo | MVP |
 | RF-CAT-09 | Perfis infantis recebem o catálogo já restrito pelo servidor (RN-04), sem possibilidade de remover a restrição pelo cliente | MVP |
-| RF-CAT-10 | Registrar buscas sem resultado para análise | MVP |
-| RF-CAT-11 | Categorias por seed (lista fechada). Tela para o admin adicionar e remover | Pós-MVP |
+| RF-CAT-10 | Registrar buscas sem resultado para análise: só o termo em que a pessoa parou, sem conta, perfil nem IP, com teto diário e retenção (v2.10, seção 9.5) | MVP |
+| RF-CAT-11 | Categorias por migration (lista fechada), e os públicos também, porque o seed recusa os ambientes hospedados (v2.10; antes, por seed). Tela para o admin adicionar e remover | Pós-MVP |
 | RF-CAT-12 | Filtro por tags/pílulas, com vocabulário fechado e limite por curso (RN-14), e busca por livro bíblico e tema | Futuro |
 | RF-CAT-13 | **Curso restrito** (v2.9, #2): curso com a política de acesso `by_grant`, visto só pelas contas com liberação de acesso (RF-ADM-18). Fica fora de toda consulta em cache: catálogo, home pública, busca, “Mais populares” e sitemap usam só cursos `free`. Uma única regra de acesso ao curso vale para a página, a matrícula, as aulas e os materiais (`/media/{id}`): o curso restrito exige uma liberação de acesso da conta da sessão **e** as regras de sempre (publicado, ou arquivado com matrícula, RN-01). Sem isso, inclusive para o visitante, a resposta é “não encontrado” (seção 4), com `noindex`. O perfil infantil continua sob a RN-04 mesmo com a conta liberada. A restrição mora na política de acesso, não numa categoria: o curso restrito mantém as suas categorias temáticas. O pedido de acesso acontece fora do sistema, e a plataforma não avisa o aluno quando a liberação é registrada | MVP (R1 sem o ramo da liberação; R4 com ele) |
 | RF-CAT-14 | Filtro “Especiais” (rótulo provisório): opção que só aparece no catálogo da conta com ao menos uma liberação de acesso e lista só os cursos restritos liberados a ela. É calculado por conta, fora do cache, como “Continue assistindo” (seção 9.12.2). Na URL de uma conta sem liberação, o filtro é ignorado e o catálogo aparece sem ele | MVP (R4) |
@@ -352,8 +383,8 @@ Prioridades: **MVP**, **Pós-MVP** (até cerca de 6 meses) e **Futuro** (até 24
 | RF-CUR-04 | Currículo em módulos expansíveis, com título, resumo curto, tipo e duração de cada aula. O visitante vê o currículo e abrir a aula exige login: o cadeado vale só para visitante, e o aluno logado tem todas as aulas abertas | MVP |
 | RF-CUR-05 | CTA principal conforme o estado: Visitante “Entrar para assistir”; Aluno “Começar o curso”, “Continuar” ou “Rever”, com barra de progresso quando matriculado. O botão “Fazer inscrição gratuita” da lateral executa a mesma ação | MVP |
 | RF-CUR-06 | SEO: slug estável, título e descrição de página próprios por curso (o protótipo repete o mesmo título), Open Graph e dados estruturados (BreadcrumbList e Organization; o JSON-LD de Course pode ficar, mas o Google não exibe resultado rico de curso desde junho de 2025); renderização no servidor | MVP |
-| RF-CUR-07 | Bloco “Sobre o autor” (nome, bio, foto) e “Este curso inclui” gerado a partir dos dados (horas de vídeo, nº de PDFs e áudios, acesso em celular, tablet e computador). O item de certificado só aparece se o recurso existir (DP-15) | MVP |
-| RF-CUR-08 | Trailer opcional do curso: vídeo promocional público, carregado só após o clique (YouTube no MVP). A “Aula 01 grátis” do protótipo fica para o pós-MVP (DP-20) | MVP (trailer) e Pós-MVP (aula grátis) |
+| RF-CUR-07 | Bloco “Sobre o autor” (nome, bio, foto; sem foto, as iniciais, v2.10) e “Este curso inclui” gerado a partir dos dados (horas de vídeo, nº de PDFs e áudios, acesso em celular, tablet e computador). O item de certificado só aparece se o recurso existir (DP-15) | MVP |
+| RF-CUR-08 | Trailer opcional do curso: vídeo promocional público, carregado só após o clique (YouTube no MVP). Entra na R2 (v2.10): na R1, a importação guarda o link, e a página do curso mostra a capa. A “Aula 01 grátis” do protótipo fica para o pós-MVP (DP-20) | MVP (trailer) e Pós-MVP (aula grátis) |
 | RF-CUR-09 | “Copiar link” do curso e canal “Fale com a equipe pedagógica” (RF-INS-05) | MVP |
 | RF-CUR-10 | Botão “Salvar” (assistir mais tarde) | Pós-MVP |
 
@@ -415,7 +446,7 @@ Implementa a ADR-001: backoffice próprio mínimo (C) e carga inicial por planil
 | RF-ADM-05 | Revisão simples: o admin abre a pré-visualização somente leitura e decide entre Aprovar (publica) e Manter em rascunho. Sem checklist, comentários ou edição na plataforma; o motivo é combinado fora dela. Ficam registrados o revisor, a decisão e a data. O instrutor não publica o próprio curso | MVP |
 | RF-ADM-06 | Validações de publicação (RN-02) | MVP |
 | RF-ADM-07 | Pré-visualização somente leitura, como o aluno vê, sem criar matrícula nem progresso e sem ações de edição; disponível ao editor do curso e, durante a revisão, ao admin | MVP |
-| RF-ADM-08 | Carga inicial por planilha/CSV validada: cria cursos, módulos e aulas como rascunho e devolve relatório de erros por linha. A planilha aceita a política de acesso do curso (`free` ou `by_grant`, v2.9) | MVP |
+| RF-ADM-08 | Carga inicial pela planilha `.xlsx` do modelo, validada (v2.10; antes, “planilha/CSV”): cria cursos, módulos e aulas como rascunho e devolve relatório de erros por linha. A planilha aceita a política de acesso do curso (`free` ou `by_grant`, v2.9) | MVP |
 | RF-ADM-09 | Arquivar em vez de excluir aulas, módulos e cursos | MVP |
 | RF-ADM-10 | Audit log das ações do backoffice (quem, o quê, quando, antes e depois) | MVP |
 | RF-ADM-11 | Gestão da equipe (convites e papéis) e consulta e suspensão de contas de alunos | MVP |
@@ -434,9 +465,9 @@ O protótipo tem duas páginas institucionais e vários links de rodapé que os 
 
 | ID | Requisito | Prioridade |
 | --- | --- | --- |
-| RF-INS-01 | Página “Quem Somos”: história, missão e visão, seis princípios, localização com endereço, horários de culto e link para o Google Maps. Conteúdo estático versionado no código | MVP |
+| RF-INS-01 | Página “Quem Somos”: história, missão e visão, seis princípios, localização com endereço, horários de culto e link para o Google Maps, sem a imagem do mapa e sem o selo “Aberto aos fins de semana” do protótipo (v2.10). Conteúdo estático versionado no código | MVP |
 | RF-INS-02 | Página “Nossa Fé”: oito doutrinas em acordeão com referências bíblicas e versículos-guia. Os links “Declaração de Fé”, “Confissão de Fé”, “Declaração Doutrinária” e “Visão Doutrinária” apontam para ela | MVP |
-| RF-INS-03 | Cabeçalho único (Início, Quem Somos, Nossa Fé, Catálogo; visitante: Entrar e Criar conta; logado: perfil ativo, Meu perfil, Meus cursos e Sair; menu mobile) e rodapé único, no lugar das cinco variantes do protótipo, com navegação, endereço, Termos de Uso, Política de Privacidade e Fale Conosco | MVP |
+| RF-INS-03 | Cabeçalho único (Início, Quem Somos, Nossa Fé, Catálogo; visitante: Entrar e Criar conta; logado: perfil ativo, Meu perfil, Meus cursos e Sair, e, na conta com papel de equipe, “Backoffice” (v2.10); na R1, o logado vê “Minha conta” e “Sair”, e o resto vem com a R2 e a R3; menu mobile) e rodapé único, no lugar das cinco variantes do protótipo, com navegação, endereço, Termos de Uso, Política de Privacidade e Fale Conosco | MVP |
 | RF-INS-04 | Páginas “Termos de Uso” e “Política de Privacidade”, versionadas (RPV-05 e RPV-07), linkadas no cadastro e no rodapé. No protótipo todos esses links estão sem destino | MVP |
 | RF-INS-05 | Canal de contato (“Fale Conosco”, “Suporte ao Aluno”, “equipe pastoral” e “equipe pedagógica”): no MVP, um único e-mail ou WhatsApp institucional ou formulário externo, sem fórum nem tíquetes (DP-16 e DP-22) | MVP |
 | RF-INS-06 | Páginas “Dúvidas Frequentes” (linkada no cadastro) e “Sobre o Ministério” | Pós-MVP |
@@ -451,7 +482,7 @@ O protótipo tem duas páginas institucionais e vários links de rodapé que os 
 | RN-02 | **Pré-requisitos para enviar para aprovação:** título, sinopse, descrição, capa, ao menos 1 categoria (uma principal), ao menos 1 público-alvo, ao menos 1 autor (RN-18; na v2.3, “instrutor”), ao menos 1 módulo e 1 aula, e todas as aulas completas (vídeo com provedor, ID e duração; leitura com PDF anexado e tempo estimado de leitura, `estimated_minutes`). A publicação exige ainda a aprovação do admin (RN-01) |
 | RN-03 | **Conclusão:** o status fica materializado na matrícula. Ao marcar uma aula, se todas as aulas publicadas estiverem concluídas, o curso vira concluído e grava `completed_at` (e `first_completed_at` na primeira vez). Ao desmarcar uma aula de um curso concluído, ele volta a em andamento. O status só é recalculado por ação do aluno, nunca por edição do curso (RN-05) |
 | RN-04 | **Perfil infantil e acesso:** (a) ao criar o perfil, o titular define se ele é infantil; (b) perfil infantil é para menores até a idade limite legal (`child_profile_max_age`; 16, a confirmar em DP-02); (c) perfil infantil só vê cursos com ao menos um público-alvo marcado como permitido para crianças (`allowed_for_child`; inicialmente Infantil e Jovens); (d) perfil padrão vê o catálogo completo; (e) o filtro de faixa etária do catálogo (RF-CAT-05) é só um filtro de busca; (f) nenhuma idade autodeclarada é usada para restringir conteúdo. Pendente de validação (DP-02 e DP-03) |
-| RN-05 | **Disponibilização:** o curso tem `release_mode` `full` (MVP) ou `incremental` (futuro). No MVP, é publicado com todas as aulas. A aula tem `status` e `published_at` próprios, então liberar aulas depois não exige mudar o schema. Curso `publicado` é bloqueado para edição: para alterar, o admin o devolve a `rascunho`, o instrutor edita e reenvia para aprovação (edição por versão, sem tirar o curso do ar, fica para o futuro; DP-14). Aulas e módulos nunca são apagados, só arquivados. Nova aula não reabre matrículas concluídas (`on_new_lesson = keep_completed`); matrículas em andamento passam a refletir o novo total. A correção de textos sem despublicar foi avaliada na v2.3 e fica para depois do MVP (DP-14) |
+| RN-05 | **Disponibilização:** o curso tem `release_mode` `full` (MVP) ou `incremental` (futuro). No MVP, é publicado com todas as aulas. A aula tem `status` e `published_at` próprios, então liberar aulas depois não exige mudar o schema. Curso `publicado` é bloqueado para edição: para alterar, o admin o devolve a `rascunho`, o instrutor edita e reenvia para aprovação (edição por versão, sem tirar o curso do ar, fica para o futuro; DP-14). Aulas e módulos nunca são apagados, só arquivados, com uma exceção (v2.10): a reimportação apaga os módulos e as aulas de um rascunho que nunca foi publicado. Nova aula não reabre matrículas concluídas (`on_new_lesson = keep_completed`); matrículas em andamento passam a refletir o novo total. A correção de textos sem despublicar foi avaliada na v2.3 e fica para depois do MVP (DP-14) |
 | RN-07 | **Popularidade:** número de novas matrículas nos últimos 30 dias, calculado por job diário e gravado em `course_stats`; desempate pela data de publicação. A ordenação nunca agrega ao vivo |
 | RN-08 | **Formato (derivado):** Curso se todas as aulas são de vídeo, Estudo se todas são de leitura, Conteúdo Misto nos demais casos (rótulos do protótipo: Curso, Estudo e Conteúdo Misto). Materiais complementares não contam. Recalculado ao alterar o currículo e gravado em coluna indexada |
 | RN-09 | **Vídeo por provedor:** todo vídeo, de aula ou trailer, é um registro em `videos` com `provider` (`youtube` no MVP, depois `mux` ou `bunny`) e `external_id`; aulas e cursos apontam para esse registro, nunca para uma URL. A URL de embed é gerada pelo adaptador do provedor. IDs de aula, matrícula e progresso não dependem do provedor, então a migração é um script que troca `provider` e `external_id` em `videos`, vídeo a vídeo, sem tocar no resto. Vídeos do YouTube ficam em canal institucional (decidido em 17/11/2026, DP-23) |
@@ -461,7 +492,7 @@ O protótipo tem duas páginas institucionais e vários links de rodapé que os 
 | RN-13 | **Categorias:** lista fechada; cada curso tem de 1 a 3 (limite configurável), uma delas principal |
 | RN-14 | **Tags/pílulas (futuro):** vocabulário fechado, criado só pelo admin, N:N com o curso, com limite máximo por curso (sugestão: 5) validado no servidor |
 | RN-15 | **Exclusão:** não há exclusão self-service no MVP. O titular pede a exclusão da conta ou de perfis ao encarregado (direito do titular, LGPD art. 18) e a equipe a executa dentro do prazo legal, removendo perfis, progresso e matrículas. Dados agregados e anonimizados de analytics permanecem. A exclusão da conta apaga também as liberações de acesso dela (v2.9); o registro de auditoria fica como está, só de inserção, porque o diff de ação sobre conta não guarda dados que identificam a pessoa (RNF-OBS-10). O ID da conta excluída ainda se liga à pessoa nos backups por 30 dias e no registro de segurança por 6 meses; essa janela entra no RIPD (RPV-11) |
-| RN-16 | Nível: vocabulário fechado (Iniciante, Intermediário, Avançado e Todos os níveis), obrigatório no curso e exibido nos cards e na página do curso |
+| RN-16 | Nível: vocabulário fechado (Iniciante, Intermediário, Avançado e Todos os níveis), obrigatório no curso e exibido na página do curso, nos cards de “Mais populares” e no curso em destaque; o card do catálogo segue a RF-CAT-01, que não o lista (v2.10) |
 | RN-17 | Público-alvo exibido: quando o curso tem todos os públicos, o rótulo é “Todas as idades”. Os rótulos seguem o protótipo (Jovens, Adultos, 60+) mais Infantil e Jovens+ (DP-06). “Todos os níveis” é nível, não público |
 | RN-18 | Autor e conta: o autor exibido no curso (ex.: “Pr. Marcos Vieira”, “Ana e Paulo Mendes”, “Família IBAV”) é um cadastro próprio e pode não ter conta. Quem edita o curso é uma conta de equipe ligada a ele (RBAC) |
 
@@ -575,17 +606,17 @@ Coleta first-party, sem SDK de publicidade, com eventos de schema versionado e i
 | RNF-SEG-09 | Sessão por cookie httpOnly, Secure e SameSite; nenhum token em localStorage. O protótipo usa localStorage (ibav:session) só para simular o login |
 | RNF-SEG-10 | **Contas técnicas e credenciais** (DP-27). Vale só para as contas do desenvolvedor nos provedores (GitHub, Vercel, Supabase, Cloudflare, Resend, Sentry, Axiom, Better Stack), não para os usuários da plataforma. Verificação em duas etapas ativada nas configurações de cada provedor, sem código nem custo (o GitHub já a exige de quem publica código); códigos de recuperação no gerenciador de senhas; tokens de API com o menor escopo possível, um por uso e com validade quando o provedor permitir; runbook de rotação de segredos |
 | RNF-SEG-11 | **Cabeçalhos de segurança** em todas as respostas, verificados por teste automatizado: HSTS (2 anos, `includeSubDomains`; `preload` depois que o domínio estabilizar), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` negando câmera, microfone e geolocalização, e `Cross-Origin-Opener-Policy: same-origin` |
-| RNF-SEG-12 | **Defesas contra XSS além da CSP:** `dangerouslySetInnerHTML` proibido (erro de lint); textos ricos (descrição do curso, “O que você vai aprender”) em Markdown restrito, renderizado por componentes React, sem HTML cru; links aceitos só com `https:` ou caminho relativo; nenhum script de terceiros (RPV-15) |
+| RNF-SEG-12 | **Defesas contra XSS além da CSP:** `dangerouslySetInnerHTML` proibido (erro de lint), com uma única exceção, o componente de JSON-LD, com o escape testado (v2.10); textos ricos (descrição do curso, “O que você vai aprender”) em Markdown restrito, renderizado por componentes React, sem HTML cru; nos textos ricos, links aceitos só com `https:` ou caminho relativo (o contato da configuração do site pode ser um e-mail, com `mailto:`, ou um endereço `https:`, v2.10); nenhum script de terceiros (RPV-15) |
 | RNF-SEG-13 | **Código e repositório público** (DP-24): ruleset na `main` (PR obrigatório, CI verde, sem force push); varredura de segredos com bloqueio no push, mais gitleaks no CI; CodeQL em todo PR; Dependabot; relato privado de vulnerabilidades (`SECURITY.md`). Workflows com `permissions` mínimas, actions fixadas por SHA e sem `pull_request_target`. Logs e resumos de job nunca imprimem dados pessoais nem segredos, e issues e PRs não descrevem vulnerabilidades ainda abertas |
 | RNF-SEG-14 | **Dados:** conexões ao banco só com TLS; dados reais de produção nunca vão para desenvolvimento, CI ou staging (RNF-QUA-02), nem para cópias locais fora do runbook de restauração; as chaves de cifra (backups, HMAC do analytics, segredo do Better Auth) são separadas entre si e ficam fora do banco e do repositório |
-| RNF-SEG-15 | **Registro de segurança** (v2.4). Uma tabela própria no Postgres (`security_events`) guarda, para investigar incidentes e ataques: login com sucesso e com falha, pedido e conclusão de reset de senha, recusa por rate limit (429), início do bloqueio de login (`account_locked`) e as tentativas durante ele (`sign_in_failed` com o motivo `sign_in_locked`), bloqueio do PIN, login de conta de equipe e recusas de autorização vindas de sessão autenticada (seção 4). Cada linha tem horário, evento, conta (se houver), IP completo e user agent. Todo evento é agregado por minuto: uma linha por evento, conta, faixa de IP, rota e minuto, com contador e primeiro e último horário. Há um teto diário de linhas novas, com transbordo sem IP, para que um ataque não esgote a cota do banco. No pior caso, o registro ocupa cerca de 100 MB em 6 meses. O IP completo permite bloquear um atacante no firewall da Vercel ou da Cloudflare; um hash só permitiria correlacionar. É o único lugar que guarda o IP: a sessão, os logs da aplicação e a interface não o têm. Ninguém o lê pela interface; numa investigação, o responsável técnico consulta por SQL, com um papel só de leitura. Retenção de 6 meses, apagada pelo job diário, a confirmar pelo jurídico (DP-11); os eventos de uma conta excluída seguem o mesmo prazo. Entra no RIPD (RPV-11) |
+| RNF-SEG-15 | **Registro de segurança** (v2.4). Uma tabela própria no Postgres (`security_events`) guarda, para investigar incidentes e ataques: login com sucesso e com falha, pedido e conclusão de reset de senha, recusa por rate limit (429), início do bloqueio de login (`account_locked`) e as tentativas durante ele (`sign_in_failed` com o motivo `sign_in_locked`), bloqueio do PIN, login de conta de equipe e recusas de autorização vindas de sessão autenticada (seção 4). Cada linha tem horário, evento, conta (se houver), IP completo e user agent. Todo evento é agregado por minuto: uma linha por evento, conta, faixa de IP, rota e minuto, com contador e primeiro e último horário. Há um teto diário de linhas novas, com transbordo sem IP, para que um ataque não esgote a cota do banco. No pior caso, o registro ocupa cerca de 100 MB em 6 meses. O IP completo permite bloquear um atacante no firewall da Vercel ou da Cloudflare; um hash só permitiria correlacionar. É o único registro que guarda o IP: a sessão, os logs da aplicação e a interface não o têm. Fora dele, o IP só aparece na chave dos contadores de limite: o do rate limit da autenticação (`rate_limits`) e, na R1, o contador genérico (v2.10, seção 9.5). Ninguém o lê pela interface; numa investigação, o responsável técnico consulta por SQL, com um papel só de leitura. Retenção de 6 meses, apagada pelo job diário, a confirmar pelo jurídico (DP-11); os eventos de uma conta excluída seguem o mesmo prazo. Entra no RIPD (RPV-11) |
 
 ### 8.6 Acessibilidade e usabilidade
 
 | ID | Requisito |
 | --- | --- |
 | RNF-UX-01 | WCAG 2.1 nível AA |
-| RNF-UX-02 | Duas últimas versões de Chrome, Edge, Firefox e Safari, mais iOS Safari e Chrome Android; layout responsivo a partir de 360 px |
+| RNF-UX-02 | Duas últimas versões de Chrome, Edge, Firefox e Safari, mais iOS Safari e Chrome Android; layout responsivo a partir de 320 px CSS de largura, o reflow da WCAG 1.4.10 (v2.10) |
 | RNF-UX-03 | pt-BR com textos externalizados |
 | RNF-UX-04 | Linguagem simples nas telas de responsável e de criança; mensagens de erro acolhedoras e acionáveis |
 | RNF-UX-05 | Design system único, baseado nos tokens do docs/DESIGN.md, no lugar de uma configuração do Tailwind por página (hoje as cores primárias e as superfícies mudam de tela para tela), com cabeçalho e rodapé únicos |
@@ -651,7 +682,7 @@ Navegador ──► Vercel Hobby (CDN + funções em gru1, São Paulo)
 | --- | --- | --- |
 | Framework | Next.js 16.4 (App Router, Cache Components, React Compiler, `partialPrefetching`), TypeScript estrito, pnpm | ADR-006 |
 | Interface | Tailwind CSS v4 (`@theme` com os tokens do DESIGN.md), shadcn/ui com Radix (escolhido em 17/11/2026: os modelos conhecem muito mais código shadcn com Radix, então erram menos), lucide, `next/font` (Epilogue e Plus Jakarta Sans servidas pelo próprio domínio), Embla nos carrosséis, dnd-kit no editor de currículo | Tema único (RNF-UX-05) e nenhum terceiro no front (RPV-15) |
-| Validação e textos | Zod 4; next-intl com um único locale (pt-BR) | P-02 e RNF-UX-03 |
+| Validação e textos | Zod 4; textos da interface (pt-BR) em arquivos por feature; o next-intl entra se vier um segundo idioma (v2.10) | P-02 e RNF-UX-03 |
 | Banco | Postgres 17 no Supabase Free (São Paulo), usado só como Postgres | ADR-007 e RNF-DAD-04 |
 | ORM e migrations | Drizzle ORM 0.45.x fixado e drizzle-kit (migrations em SQL versionado) | A versão 1.0 ainda é RC, com mudanças incompatíveis |
 | Autenticação | Better Auth (plugin `admin`; rate limit no banco). O plugin `twoFactor` entra no pós-MVP | ADR-008 |
@@ -669,7 +700,7 @@ Desde a v2.4, cada ADR vive num arquivo de `docs/adr/` (`0001-…` a `0010-…`)
 
 | ADR | Decisão | Consequências para esta versão |
 | --- | --- | --- |
-| ADR-001 | Backoffice próprio mínimo (C) com carga inicial por planilha (D) | Quatro telas mínimas (lista, formulário do curso, editor de currículo, pré-visualização com aprovação) e um importador CSV. O fluxo editorial inclui revisão e aprovação (RF-ADM-04 e 05). Categorias por seed |
+| ADR-001 | Backoffice próprio mínimo (C) com carga inicial por planilha (D) | Quatro telas mínimas (lista, formulário do curso, editor de currículo, pré-visualização com aprovação) e um importador da planilha `.xlsx` do modelo (v2.10). O fluxo editorial inclui revisão e aprovação (RF-ADM-04 e 05). Categorias e públicos por migration (v2.10) |
 | ADR-002 | PDFs e materiais em object storage com URL assinada, metadados no banco | `source = storage` ou `external_url`; o Drive só como contingência. TTL curto e visualizador com fallback para celular. Na v2.3: Cloudflare R2, com acesso pela rota estável `/media/{id}` (RF-APR-05) |
 | ADR-003 | Autenticação gerenciada. **Substituída na v2.3 pela ADR-008** (Better Auth na própria aplicação) | Continuam valendo: papéis no banco e e-mail transacional com SPF, DKIM e DMARC. O MFA para admin passou para o pós-MVP (RF-AUT-08). OTP por telefone depende do provedor de SMS (DP-05) |
 | ADR-004 | Aceita em 05/11/2026 | Seção 9.3 |
@@ -743,6 +774,7 @@ courses(id, slug, title, synopsis, description, cover_key, trailer_video_id NULL
         release_mode[full|incremental], access_policy[free|by_grant], on_new_lesson[keep_completed],
         content_format[video|reading|mixed], total_duration_seconds, lesson_count,
         video_count, reading_count, attachment_count,        -- derivados (RN-08, RN-10)
+        -- v2.10, R1: a chamada e o código da planilha, os dois opcionais, o código único; nomes no ticket
         search_text,                                         -- título + autores, sem acentos; recalculado quando
                                                              -- muda o título ou o nome de um autor (ADR-005)
         published_at, updated_at, archived_at)
@@ -763,6 +795,7 @@ lessons(id, module_id, type[video|reading], title, summary, position,
         estimated_minutes NULL, thumbnail_key NULL,          -- leitura (RN-02) e miniatura própria (RF-APR-01)
         status, published_at, is_preview, archived_at)       -- sem duration_seconds: a duração vem do vídeo
                                                              -- ou de estimated_minutes (RN-10, v2.4)
+        -- v2.10, R1: o "Sobre esta aula", opcional, para a página da aula da R2
 videos(id, provider[youtube|mux|bunny], external_id, duration_seconds, status[ok|unavailable],
        last_checked_at NULL, created_at)                    -- todo vídeo, de aula ou trailer (RN-09)
 lesson_documents(lesson_id, source[storage|external_url], storage_key, external_url, mime, size_bytes, pages)
@@ -785,10 +818,16 @@ analytics_events(id, name, schema_version, profile_hash, course_id NULL, lesson_
                                                         -- brutos por 90 dias; profile_hash = HMAC do profile_id (RPV-09)
 analytics_daily(day, name, course_id NULL, count)       -- resumo diário, mantido (RNF-DAD-05)
 search_misses(day, term_normalized, count)              -- buscas sem resultado, sem vínculo ao perfil (RF-CAT-10)
+                                                        -- v2.10: só o termo em que a pessoa parou; até 200 termos
+                                                        -- novos por dia (UTC), os seguintes somam numa linha de
+                                                        -- transbordo do dia, sem o termo; retenção de 180 dias
+-- contador genérico (v2.10, R1): chave, janela e contagem, somadas numa instrução só. Na busca, a chave
+-- leva o IP (IPv4 inteiro, IPv6 pelos primeiros 64 bits), com janela de um minuto; o job diário apaga
+-- as linhas vencidas. O nome físico fica para o ticket
 job_runs(job, started_at, finished_at, status, details jsonb)   -- só o job diário grava; details: linhas apagadas por limpeza, tamanho do banco, passo que falhou
 security_events(id, at, last_at, event, account_id NULL, ip inet NULL, user_agent varchar(256), route,
                 details jsonb, count, dedupe_key UNIQUE)
-                                                        -- registro de segurança, único lugar com IP; 6 meses
+                                                        -- registro de segurança, único registro com IP; 6 meses
                                                         -- (RNF-SEG-15, retenção a confirmar na DP-11)
                                                         -- event: enum fechado (sign_in_succeeded, sign_in_failed,
                                                         -- staff_sign_in_succeeded, password_reset_requested,
@@ -828,7 +867,7 @@ Na v2.3, “API-first” vira **casos de uso primeiro**. A interface do sistema 
 | `setLessonCompletion(perfil, aula, concluída)` | Server Action, idempotente | `POST` e `DELETE /lessons/{id}/complete` | MVP |
 | `listMyCourses(perfil, status)` | Server Component | `GET /me/courses` | MVP |
 | `createProfile`, `updateProfile`, `setActiveProfile`, `verifyPin` | Server Actions | `/me/profiles` | MVP |
-| `admin.*`: cursos, currículo, revisão, importação CSV, autores, equipe | Server Actions do backoffice | `/admin/...` | MVP |
+| `admin.*`: cursos, currículo, revisão, importação por planilha em duas etapas (v2.10), autores, equipe | Server Actions do backoffice | `/admin/...` | MVP |
 
 **Rotas HTTP**
 
@@ -951,7 +990,9 @@ Na v2.3, “API-first” vira **casos de uso primeiro**. A interface do sistema 
 
 **Decisão:** B no MVP. Revisar quando a issue #89754 for resolvida ou o SRI sair do experimental, e migrar para A se a plataforma passar a exibir HTML vindo de usuários ou de terceiros. A política inclui `default-src 'self'`; `script-src 'self' 'unsafe-inline' https://www.youtube.com` (IFrame API, só depois do clique); `style-src 'self' 'unsafe-inline'`; `img-src 'self'` e o subdomínio de mídia; `media-src` e `connect-src` com `'self'`, o endpoint de URLs assinadas do R2 e o do Sentry; `worker-src 'self'` (pdf.js); `frame-src https://www.youtube-nocookie.com`; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'`. Um teste automatizado confere o cabeçalho em todas as rotas (RNF-SEG-11).
 
-**Consequências.** A CSP sozinha não basta contra XSS: a RNF-SEG-12 (sem `dangerouslySetInnerHTML`, Markdown restrito, links validados, nenhum script de terceiros) passa a ser obrigatória, e a revisão de código a verifica.
+**Na R1 (v2.10, #135).** A política começa sem as origens que nenhuma tela usa ainda: `script-src 'self' 'unsafe-inline'`; `img-src 'self'`; `media-src 'self'`; `connect-src 'self'` e a origem do DSN do Sentry, quando o build tem um DSN; `frame-src 'none'`. As demais diretivas são as de cima. O YouTube e as URLs assinadas do R2 entram na R2, e o subdomínio de mídia, na R4. A decisão não muda.
+
+**Consequências.** A CSP sozinha não basta contra XSS: a RNF-SEG-12 (sem `dangerouslySetInnerHTML` fora da exceção do JSON-LD, Markdown restrito, links validados, nenhum script de terceiros) passa a ser obrigatória, e a revisão de código a verifica.
 
 ### 9.12 Desenho técnico
 
@@ -994,7 +1035,7 @@ Os sete módulos (`auth`, `catalog`, `learning`, `editorial`, `home`, `analytics
 - **Curso restrito** (v2.9): toda consulta em cache usa só cursos `free`, e o cache por escopo não muda. O filtro e a seção “Especiais” (RF-CAT-14 e RF-HOM-10) são folhas por sessão, fora do cache, como “Continue assistindo”, com os cursos liberados à conta. A página de um curso restrito não entra no cache público.
 - **Invalidação:** aprovação, retorno a rascunho e arquivamento chamam `updateTag` na Server Action; o job diário chama `revalidateTag('popular', 'max')`.
 - **Perfil ativo:** guardado no servidor, ligado à sessão do dispositivo (tabela `session_profiles`), e conferido a cada requisição contra a conta da sessão (RNF-SEG-07). Um cookie próprio, mesmo assinado, poderia ser copiado e reaproveitado para pular o PIN.
-- **Catálogo na URL:** busca, filtros e ordenação vêm da URL (RF-CAT-08), lidos dentro de `<Suspense>`; o resultado de cada combinação também fica em cache.
+- **Catálogo na URL:** busca, filtros e ordenação vêm da URL (RF-CAT-08), lidos dentro de `<Suspense>`; o resultado de cada combinação de filtros de lista fechada também fica em cache; com termo de busca, que é livre, a consulta vai ao banco a cada requisição (v2.10).
 
 #### 9.12.3 Autenticação, sessão e perfis
 
@@ -1016,7 +1057,7 @@ Os sete módulos (`auth`, `catalog`, `learning`, `editorial`, `home`, `analytics
 
 - **Três buckets no R2:** `public` (capas, fotos de autores e miniaturas, servidos por um subdomínio próprio pela CDN da Cloudflare); `private` (PDFs e MP3, só por URL assinada); `backups` (dumps do banco criptografados, com chave de acesso própria e regra de ciclo de vida de 30 dias).
 - **Envio:** o navegador pede uma URL assinada de envio a uma Server Action, que autoriza e registra o arquivo como pendente em `media_objects`, e envia direto ao R2. Os arquivos não passam pela função da Vercel, que aceita no máximo 4,5 MB no corpo da requisição. Depois do envio, o servidor confere o tipo real (pelos primeiros bytes), o tamanho e o hash antes de anexar (RNF-SEG-04).
-- **Imagens:** ao anexar, o servidor gera as variantes AVIF e WebP em três larguras e grava no bucket público. O `next/image` usa um loader que aponta para elas, sem a otimização da hospedagem (RNF-PER-07).
+- **Imagens:** ao anexar, o servidor gera as variantes AVIF e WebP em três larguras e grava no bucket público. O `next/image` usa um loader que aponta para elas, sem a otimização da hospedagem (RNF-PER-07). O bucket `public` e o subdomínio de mídia entram na R4, com o envio de imagens; na R1, o loader aponta para o próprio app (v2.10).
 - **Leitura:** `/media/{id}` confere a sessão, o escopo do perfil ativo (RN-04) e o estado do curso, e redireciona para uma URL assinada de 10 min (RNF-SEG-04).
 - **Imutabilidade:** ver RNF-DIS-06.
 
@@ -1037,7 +1078,7 @@ Os sete módulos (`auth`, `catalog`, `learning`, `editorial`, `home`, `analytics
 
 | Job | Agendado por | Quando | O que faz |
 | --- | --- | --- | --- |
-| Diário (`/api/jobs/daily`) | Vercel Cron (o Hobby permite uma execução por dia) | De madrugada | Popularidade (RN-07, `course_stats`), resumo diário de analytics, limpeza dos eventos brutos com mais de 90 dias, limpeza do registro de segurança com mais de 6 meses (RNF-SEG-15), limpeza das linhas vencidas de `rate_limits` (última requisição mais antiga que a maior janela das regras), limpeza de arquivos órfãos (RNF-DIS-06) e `revalidateTag('popular', 'max')` |
+| Diário (`/api/jobs/daily`) | Vercel Cron (o Hobby permite uma execução por dia) | De madrugada | Popularidade (RN-07, `course_stats`), resumo diário de analytics, limpeza dos eventos brutos com mais de 90 dias, limpeza do registro de segurança com mais de 6 meses (RNF-SEG-15), limpeza das linhas vencidas de `rate_limits` (última requisição mais antiga que a maior janela das regras), limpeza de arquivos órfãos (RNF-DIS-06) e `revalidateTag('popular', 'max')`. Na R1, mais dois passos (v2.10): as buscas sem resultado com mais de 180 dias e as linhas vencidas do contador genérico, com a contagem de cada um no registro da execução |
 | Backup do banco | GitHub Actions | Toda noite e antes de cada migration | Seção 9.12.11 |
 | Relatório de capacidade | GitHub Actions | Todo dia, de manhã | Seção 9.13 |
 | Fluxos sintéticos | GitHub Actions | A cada 6 h e depois de cada deploy | RNF-OBS-07 |
@@ -1069,7 +1110,7 @@ Só o job diário grava uma linha em `job_runs`, com os detalhes: as linhas que 
 | Staging | Segundo projeto do Supabase Free | Previews da Vercel, um por PR | Fictícios (RNF-QUA-02) |
 | Produção | Supabase Free (São Paulo) | Vercel, funções em gru1 | Reais |
 
-- **Em cada PR:** formatação, lint (com a fronteira da ADR-009 e a proibição de `dangerouslySetInnerHTML`), typecheck, testes unitários, build, E2E contra `next start`, teste dos cabeçalhos de segurança, OWASP ZAP baseline contra o mesmo servidor, CodeQL, gitleaks e `pnpm audit`. As migrations do PR são aplicadas ao staging, pelo pooler em modo sessão com o papel próprio, seguidas da parte 2 do script de papéis; como só expandem o schema, não quebram os outros previews. O PR sem secrets (de fork ou do Dependabot) pula o passo do staging sem falhar o CI. O passo do staging confere a divergência das migrations e, se ela existe, manda ao workflow manual de recriar o staging.
+- **Em cada PR:** formatação, lint (com a fronteira da ADR-009 e a proibição de `dangerouslySetInnerHTML`, com a exceção da RNF-SEG-12), typecheck, testes unitários, build, E2E contra `next start`, teste dos cabeçalhos de segurança, OWASP ZAP baseline contra o mesmo servidor, CodeQL, gitleaks e `pnpm audit`. As migrations do PR são aplicadas ao staging, pelo pooler em modo sessão com o papel próprio, seguidas da parte 2 do script de papéis; como só expandem o schema, não quebram os outros previews. O PR sem secrets (de fork ou do Dependabot) pula o passo do staging sem falhar o CI. O passo do staging confere a divergência das migrations e, se ela existe, manda ao workflow manual de recriar o staging.
 - **Em push na `main`:** backup, migrations (`drizzle-kit migrate` com `DATABASE_URL_DIRECT`, pelo pooler em modo sessão com o papel próprio e certificado verificado), a parte 2 do script de papéis, deploy de produção pelo Vercel CLI e a conferência depois do deploy (o health check responde 200 com o commit novo, e a home responde 200), nessa ordem; os fluxos sintéticos completos vão para a R2. Cada banco tem o seu grupo de concorrência do GitHub Actions, com nome único no repositório e sem cancelar a execução em andamento. Em paralelo, a imagem Docker standalone é gerada e passa por um smoke test (ADR-009). O deploy automático da integração com o Git fica só para os previews, para garantir que a migration rode antes do código novo.
 
 #### 9.12.10 Operadores, regiões e dados pessoais (RPV-12)
@@ -1211,8 +1252,8 @@ Aceitas na v2.4 (18/11/2026). Cada fatia vira uma especificação no harness de 
 | Fatia | Conteúdo |
 | --- | --- |
 | R0 Esqueleto e operação | Template do harness; Next.js, Drizzle, Supabase (schema `app`) e Better Auth (cadastro, verificação de e-mail, reset de senha, convite de equipe); registro de segurança (RNF-SEG-15); pipeline backup → migrations → deploy; Sentry, Axiom e Better Stack; backup noturno; relatório de capacidade; regras de lint de fronteiras (provedores da ADR-009 e interface pública dos módulos, seção 9.12.1) e de tipos (`no-unsafe-argument` e `no-unsafe-assignment`, seção 9.6); Dockerfile standalone |
-| R1 Vitrine | Design system com os tokens do DESIGN.md, home, catálogo, página do curso, páginas institucionais, carga por CSV, SEO e CSP. Do curso restrito (v2.9): o valor `by_grant` da política de acesso; a regra única de acesso ao curso, que na R1 só libera `free`; as consultas em cache só com cursos `free`; a página do curso restrito com “não encontrado” para quem não tem acesso; a carga por CSV aceitando a política de acesso |
-| R2 Aprender | Matrícula, aula em vídeo (miniatura + `VideoPlayer`), aula em PDF (pdf.js), materiais por `/media/{id}`, conclusão, progresso, Meus cursos e “Continue assistindo”. A matrícula, as aulas e `/media/{id}` usam a regra única de acesso ao curso (v2.9) |
+| R1 Vitrine | Design system com os tokens do DESIGN.md, home, catálogo, página do curso, páginas institucionais, cabeçalho e rodapé, as telas do R0, as páginas de erro e a navegação do backoffice (v2.10), importação da planilha `.xlsx` (v2.10; antes, carga por CSV), SEO, com a indexação fechada por padrão em todo ambiente até o passo de antes do lançamento (v2.10), e CSP. Do curso restrito (v2.9): o valor `by_grant` da política de acesso; a regra única de acesso ao curso, que na R1 só libera `free`; as consultas em cache só com cursos `free`; a página do curso restrito com “não encontrado” para quem não tem acesso; a importação aceitando a política de acesso |
+| R2 Aprender | Matrícula, aula em vídeo (miniatura + `VideoPlayer`), aula em PDF (pdf.js), materiais por `/media/{id}`, o trailer na página do curso (v2.10), conclusão, progresso, Meus cursos e “Continue assistindo”. A matrícula, as aulas e `/media/{id}` usam a regra única de acesso ao curso (v2.9) |
 | R3 Família | Perfis, “Quem está assistindo?”, perfil infantil e escopo do catálogo, PIN do titular, acompanhamento do responsável e consentimentos. Um caso de teste: o perfil infantil de uma conta liberada não vê o curso restrito fora dos públicos permitidos (RN-04, v2.9) |
 | R4 Backoffice | Formulários, editor de currículo, envio direto ao R2 com variantes de imagem, revisão, equipe, autores e métricas. Do curso restrito (v2.9): a tabela de liberações por conta; o ramo da liberação na regra única; o filtro “Especiais” e a seção da home por conta; a tela de liberar pelo e-mail exato e revogar; a permissão `course:grant` e o registro de auditoria, com a regra do diff sem dados que identificam a pessoa (RNF-OBS-10) |
 | R5 Lançamento | Teste de carga (150 simultâneos), revisão de segurança com OWASP ZAP, RIPD, runbooks e plano de e-mail para o lançamento. O RIPD inclui a lista de liberações de acesso (RPV-11, v2.9) |
@@ -1249,7 +1290,7 @@ A divisão do curso restrito põe na R1 a fundação que evita retrabalho (a reg
 | Código em repositório público (DP-24) | Arquitetura visível e risco de vazar segredo ou dado em commit, log ou issue | Nenhum segredo no repositório (bloqueio no push e gitleaks), logs dos workflows sem dados, falhas de segurança relatadas em privado (RNF-SEG-13). A segurança não depende do código ser secreto |
 | Jobs agendados do GitHub atrasam ou param | Backup ou relatório de capacidade sem rodar | Heartbeat no Better Stack para cada job (RNF-CAP-04) |
 | Backups do banco fora do Brasil | Transferência internacional de dados pessoais, inclusive de crianças | Criptografia antes do envio com a chave fora do provedor; avaliação no RIPD (RPV-11 e 12) |
-| Carga manual de conteúdo por poucos professores | Gargalo editorial | Importador CSV e formulário minimalista |
+| Carga manual de conteúdo por poucos professores | Gargalo editorial | Importação por planilha e formulário minimalista |
 | Perfil infantil configurado errado pelo responsável | Conteúdo restritivo demais ou inadequado | Restrição aplicada no servidor (RN-04); curadoria de todo o catálogo |
 | Acesso indevido de admin a dados de alunos | Vazamento | Permissões mínimas, audit log e as proteções das contas de equipe (seção 9.12.3); MFA no pós-MVP |
 | Senha de conta de equipe roubada (sem MFA no MVP) | Alteração ou publicação indevida de conteúdo e acesso a dados de alunos | Senha de 12+ caracteres, sessão curta, confirmação de senha em ações sensíveis, rate limit e audit log (seção 9.12.3); MFA como primeira melhoria de segurança do pós-MVP |

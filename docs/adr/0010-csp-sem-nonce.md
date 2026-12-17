@@ -27,6 +27,8 @@ A RNF-SEG-02 pede CSP, e a DP-27 pôs segurança técnica, de código e de dados
 
 `default-src 'self'`; `script-src 'self' 'unsafe-inline' https://www.youtube.com` (IFrame API, só depois do clique); `style-src 'self' 'unsafe-inline'`; `img-src 'self'` e o subdomínio de mídia; `media-src` e `connect-src` com `'self'`, o endpoint de URLs assinadas do R2 e o do Sentry; `worker-src 'self'` (pdf.js); `frame-src https://www.youtube-nocookie.com`; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'`. Um teste automatizado confere o cabeçalho em todas as rotas (RNF-SEG-11).
 
+Anotação de 17/12/2026 (#135, C5.1): na R1, a política começa sem as origens que nenhuma tela usa ainda. `script-src` é `'self' 'unsafe-inline'`, `img-src` e `media-src` são `'self'`, `connect-src` é `'self'` e a origem do DSN do Sentry, quando o build tem um DSN, e `frame-src` é `'none'`. O YouTube e as URLs assinadas do R2 entram na R2, e o subdomínio de mídia, na R4. A decisão não muda.
+
 ## Consequências
 
-A CSP sozinha não basta contra XSS: a RNF-SEG-12 (sem `dangerouslySetInnerHTML`, Markdown restrito, links validados, nenhum script de terceiros) passa a ser obrigatória, e a revisão de código a verifica.
+A CSP sozinha não basta contra XSS: a RNF-SEG-12 (sem `dangerouslySetInnerHTML`, Markdown restrito, links validados, nenhum script de terceiros) passa a ser obrigatória, e a revisão de código a verifica. Atualizado em 17/12/2026 pela #135 (C9.8): há uma exceção, o componente único de JSON-LD, com o escape testado.

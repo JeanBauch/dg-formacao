@@ -230,7 +230,7 @@ Visão somente leitura do curso, como o aluno o vê, sem criar matrícula nem pr
 _Evitar_: preview
 
 **Importação por planilha**:
-Carga de cursos a partir de um arquivo CSV.
+Carga de cursos a partir da planilha `.xlsx` do modelo.
 _Evitar_: upload em massa
 
 ### Aprendizagem
@@ -257,7 +257,7 @@ _No código_: `audit_log`.
 _Evitar_: log, histórico
 
 **Registro de segurança**:
-Registro de eventos de autenticação, bloqueios de login, recusas por rate limit e recusas de autorização, com IP, para investigar incidentes e ataques. É o único lugar que guarda o IP.
+Registro de eventos de autenticação, bloqueios de login, recusas por rate limit e recusas de autorização, com IP, para investigar incidentes e ataques. É o único registro que guarda o IP; fora dele, o IP só aparece na chave dos contadores de limite.
 _No código_: `security_events`.
 _Evitar_: log, log de acesso
 
