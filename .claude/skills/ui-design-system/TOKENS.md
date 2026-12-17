@@ -80,11 +80,11 @@ Computed with the WCAG 2.x formula; a translucent color is first composited over
 | N10 | night | destructive on background | #FFB4AB on #0B111E | 11.11:1 | 4.5:1 | yes |
 | N15 | night | destructive on card and popover | #FFB4AB on #1E293B | 8.62:1 | 4.5:1 | yes |
 | N16 | night | foreground on the start of Nossa Fé's last block's gradient | #FFFFFF on #0E1726 | 17.96:1 | 4.5:1 | yes |
-| N17 | night | foreground on the gradient's end | #FFFFFF on #142035 | 16.31:1 | 4.5:1 | yes |
+| N17 | night | foreground on the gradient's middle | #FFFFFF on #142035 | 16.31:1 | 4.5:1 | yes |
 | N18 | night | muted-foreground on the gradient's start | #94A3B8 on #0E1726 | 7.00:1 | 4.5:1 | yes |
-| N19 | night | muted-foreground on the gradient's end | #94A3B8 on #142035 | 6.36:1 | 4.5:1 | yes |
+| N19 | night | muted-foreground on the gradient's middle | #94A3B8 on #142035 | 6.36:1 | 4.5:1 | yes |
 | N20 | night | primary as small text on the gradient's start | #DC2626 on #0E1726 | 3.72:1 | 4.5:1 | **no** |
-| N21 | night | primary as small text on the gradient's end | #DC2626 on #142035 | 3.38:1 | 4.5:1 | **no** |
+| N21 | night | primary as small text on the gradient's middle | #DC2626 on #142035 | 3.38:1 | 4.5:1 | **no** |
 
 ### Controls and states (1.4.11)
 
