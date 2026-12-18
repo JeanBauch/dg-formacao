@@ -203,6 +203,66 @@ test.describe("the fonts (C1.3)", () => {
     expect(used.loaded).toContain("Plus Jakarta Sans");
     expect(thirdParties).toEqual([]);
   });
+
+  // The root error page writes its own <html>, without next/font's variables:
+  // there the theme's fonts fall back to the system's sans serif, not to the
+  // browser's serif.
+  test("without next/font's variables, titles and text fall back to the system's sans serif", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    const used = await page.evaluate(() => {
+      const root = document.documentElement;
+      root.style.setProperty("--font-epilogue", "initial");
+      root.style.setProperty("--font-plus-jakarta-sans", "initial");
+      return {
+        title: getComputedStyle(document.querySelector("h1")!).fontFamily,
+        text: getComputedStyle(root).fontFamily,
+      };
+    });
+
+    expect(used).toEqual({
+      title: "ui-sans-serif, system-ui, sans-serif",
+      text: "ui-sans-serif, system-ui, sans-serif",
+    });
+  });
+});
+
+// C1.4: the native checkboxes of R0 take the theme's colour, and each tone
+// tells the browser its scheme, so a native control drawn in a night section
+// is drawn for the night.
+test.describe("the native controls (C1.4)", () => {
+  test("a checkbox is ticked in the theme's primary", async ({ page }) => {
+    await page.goto("/cadastro");
+
+    const accent = await page
+      .getByRole("checkbox")
+      .first()
+      .evaluate((element) => getComputedStyle(element).accentColor);
+
+    expect(accent).toBe("rgb(220, 38, 38)");
+  });
+
+  test("the day is a light color scheme and a night section a dark one", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    const schemes = await page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.className = "dark";
+      document.body.append(probe);
+      const result = {
+        day: getComputedStyle(document.documentElement).colorScheme,
+        night: getComputedStyle(probe).colorScheme,
+      };
+      probe.remove();
+      return result;
+    });
+
+    expect(schemes).toEqual({ day: "light", night: "dark" });
+  });
 });
 
 // The red of the logo, #E52427, as the red, green and blue of a pixel.

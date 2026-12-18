@@ -9,6 +9,7 @@
 /* Day. The values are TOKENS.md's, and e2e/support/design-tokens.ts holds them
    again, typed by hand, for the E2E that reads the computed theme. */
 :root {
+  color-scheme: light;
   --background: #ffffff;
   --foreground: #0f172a;
   --card: #ffffff;
@@ -33,6 +34,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: #0b111e;
   --foreground: #ffffff;
   --card: #1e293b;
@@ -78,8 +80,16 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --font-display: var(--font-epilogue);
-  --font-sans: var(--font-plus-jakarta-sans);
+  /* The fallback is for a document without next/font's variables on its
+     <html>, as the root error page's: its text then falls to the system's sans
+     serif, not to the browser's serif. */
+  --font-display: var(--font-epilogue, ui-sans-serif, system-ui, sans-serif);
+  --font-sans: var(
+    --font-plus-jakarta-sans,
+    ui-sans-serif,
+    system-ui,
+    sans-serif
+  );
 }
 
 /* `static`: Tailwind emits only the variables some class uses, and the E2E

@@ -11,7 +11,8 @@ import { texts } from "./texts";
 
 const inputClass =
   "rounded border border-current bg-transparent px-2 py-1 focus-visible:outline-2 focus-visible:outline-offset-2";
-const checkboxClass = "focus-visible:outline-2 focus-visible:outline-offset-2";
+const checkboxClass =
+  "accent-primary focus-visible:outline-2 focus-visible:outline-offset-2";
 const errorClass = "text-sm text-destructive";
 
 // The ids a field is described by, or none.
