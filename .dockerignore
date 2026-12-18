@@ -19,6 +19,7 @@ build
 coverage
 cache
 test-results
+captures
 playwright-report
 blob-report
 next-env.d.ts

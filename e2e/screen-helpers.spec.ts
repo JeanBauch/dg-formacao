@@ -62,7 +62,9 @@ test.describe("the reflow helper (C1.6)", () => {
       );
       const before = page.viewportSize();
 
-      await expect(expectReflowAt320(page)).rejects.toThrow(/320/);
+      await expect(expectReflowAt320(page)).rejects.toThrow(
+        /scrolls sideways at a width of 320px: 600px of content in 320px/,
+      );
 
       expect(page.viewportSize()).toEqual(before);
     },
@@ -82,4 +84,29 @@ test.describe("the reflow helper (C1.6)", () => {
       expect(page.viewportSize()).toEqual(before);
     },
   );
+
+  // A context of its own, with no scale, since the project's desktop device
+  // sets one, which a page with no viewport refuses.
+  test("a page with no viewport of its own is refused, rather than given a window the helper cannot restore", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: null,
+      deviceScaleFactor: undefined,
+    });
+    try {
+      const page = await context.newPage();
+      await page.setContent(
+        pageWith('<div style="max-width: 100%; height: 20px"></div>'),
+      );
+
+      await expect(expectReflowAt320(page)).rejects.toThrow(
+        "The reflow needs a page with a viewport of its own.",
+      );
+
+      expect(page.viewportSize()).toBeNull();
+    } finally {
+      await context.close();
+    }
+  });
 });

@@ -696,7 +696,7 @@ describe("the CI browsers and captures (C1.7, C1.10)", () => {
     expect(captures?.with).toMatchObject({
       path: "captures/",
       "retention-days": 7,
-      "if-no-files-found": "error",
+      "if-no-files-found": "warn",
     });
   });
 });

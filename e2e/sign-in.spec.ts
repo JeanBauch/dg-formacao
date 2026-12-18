@@ -177,11 +177,15 @@ test("the sign-in page has no axe violation, and its captures at 1280px and 320p
 }) => {
   await page.goto("/entrar");
 
-  await expectNoAxeViolations(page);
-
+  // The captures come first, so a screen that fails the axe still leaves its
+  // pictures for the run (C1.10).
   const captures = [await captureScreen(page, "entrar")];
   await page.setViewportSize({ width: 320, height: 720 });
   captures.push(await captureScreen(page, "entrar"));
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  await expectNoAxeViolations(page);
+
   expect(
     captures.map((path) => path.replaceAll("\\", "/")),
     "the files of the captures",
