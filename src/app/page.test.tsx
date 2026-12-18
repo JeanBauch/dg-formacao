@@ -7,3 +7,10 @@ test("the home page renders its main heading", () => {
 
   expect(screen.getByRole("heading", { level: 1 })).toBeDefined();
 });
+
+// C1.3: the create-next-app images left the project.
+test("the home page shows no image", () => {
+  const { container } = render(<Home />);
+
+  expect(container.querySelectorAll("img, svg")).toHaveLength(0);
+});
