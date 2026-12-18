@@ -2,6 +2,11 @@ import { test as base } from "@playwright/test";
 
 export { expect } from "@playwright/test";
 
+// The tests marked to run on Chromium, Firefox and WebKit, not on Chromium
+// alone (C1.7): `test("...", threeEngines, async ({ page }) => ...)`. The
+// config's `grep` of the two other engines reads this tag.
+export const threeEngines = { tag: "@three-engines" };
+
 let issued = 0;
 
 // A simulated client IP for each test, sent in `x-forwarded-for` by its browser

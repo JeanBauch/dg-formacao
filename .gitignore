@@ -45,6 +45,8 @@ next-env.d.ts
 /test-results/
 # the E2E's signed-in browser states: each holds a live session
 /e2e/.auth/
+# the screens' captures (C1.10): CI uploads them with the run, none is committed
+/captures/
 /playwright-report/
 /blob-report/
 

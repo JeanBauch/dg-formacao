@@ -52,10 +52,29 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
       dependencies: ["holder"],
     },
+    // The other two engines run only the tests marked for the three of them
+    // (C1.7, `threeEngines` in e2e/support/test.ts), and the same tests of the
+    // same files as Chromium run. Chromium covers Chrome and Edge, Firefox
+    // covers Firefox and WebKit covers Safari.
+    {
+      name: "firefox",
+      grep: /@three-engines/,
+      testIgnore: testsThatRunLast,
+      use: { ...devices["Desktop Firefox"] },
+      dependencies: ["holder"],
+    },
+    {
+      name: "webkit",
+      grep: /@three-engines/,
+      testIgnore: testsThatRunLast,
+      use: { ...devices["Desktop Safari"] },
+      dependencies: ["holder"],
+    },
     // A password reset revokes every session of the account, the saved one
     // among them, and a lock stops its sign-in. So the tests that reset the
     // seed's holder's password or lock the account run only once all the others
-    // have finished, and each file runs one test at a time. So do the tests
+    // have finished, the three engines included, and each file runs one test
+    // at a time. So do the tests
     // that make a seed staff session old and sign in again, which ends it,
     // apart from the others that sign the same account in. A failure among the
     // others leaves these out of that run, which fails already.
@@ -64,7 +83,7 @@ export default defineConfig({
       testMatch: testsThatRunLast,
       fullyParallel: false,
       use: { ...devices["Desktop Chrome"] },
-      dependencies: ["chromium"],
+      dependencies: ["chromium", "firefox", "webkit"],
     },
   ],
   // Next's production server, locally and in CI, never the dev server: it
