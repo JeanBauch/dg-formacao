@@ -1,10 +1,14 @@
 import { randomUUID } from "node:crypto";
+import { stat } from "node:fs/promises";
 import type { BrowserContext, Page } from "@playwright/test";
 import { seedHolder } from "../src/test/seed-accounts";
+import { expectNoAxeViolations } from "./support/axe";
+import { captureScreen } from "./support/captures";
 import { baseUrl } from "./support/environment";
 import { signInThroughTheForm } from "./support/forms";
 import { holdRequests } from "./support/hold";
-import { expect, test } from "./support/test";
+import { expectReflowAt320 } from "./support/reflow";
+import { expect, test, threeEngines } from "./support/test";
 
 // Seam 5, against the production server: the sign-in page, with the seed's
 // holder, from a browser whose requests carry an IP of the test's own. Each
@@ -153,4 +157,40 @@ test("a holder who signs in with 'Lembrar de mim' keeps a cookie for 7 days", as
   const cookie = await sessionCookieOf(context);
   const sevenDays = 7 * 24 * 60 * 60;
   expect(cookie.expires - Date.now() / 1000).toBeGreaterThan(sevenDays - 60);
+});
+
+// C1.5, C1.6, C1.7 and C1.10 on the first screen: the sign-in page, as a
+// visitor with no session sees it.
+
+test(
+  "the sign-in page does not scroll sideways at 320px (C1.6)",
+  threeEngines,
+  async ({ page }) => {
+    await page.goto("/entrar");
+
+    await expectReflowAt320(page);
+  },
+);
+
+test("the sign-in page has no axe violation, and its captures at 1280px and 320px are left for the run (C1.5, C1.10)", async ({
+  page,
+}) => {
+  await page.goto("/entrar");
+
+  // The captures come first, so a screen that fails the axe still leaves its
+  // pictures for the run (C1.10).
+  const captures = [await captureScreen(page, "entrar")];
+  await page.setViewportSize({ width: 320, height: 720 });
+  captures.push(await captureScreen(page, "entrar"));
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  await expectNoAxeViolations(page);
+
+  expect(
+    captures.map((path) => path.replaceAll("\\", "/")),
+    "the files of the captures",
+  ).toEqual(["captures/entrar-1280px.png", "captures/entrar-320px.png"]);
+  for (const path of captures) {
+    expect((await stat(path)).size, path).toBeGreaterThan(0);
+  }
 });
