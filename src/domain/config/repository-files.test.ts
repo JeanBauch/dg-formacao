@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { resolve } from "node:path";
+import { relative, resolve } from "node:path";
 import { getFileInfo } from "prettier";
 import { describe, expect, test } from "vitest";
 import { parse, parseAllDocuments } from "yaml";
@@ -287,4 +287,92 @@ describe("the shadcn primitives (C1.4)", () => {
       expect(source).not.toMatch(/\boutline-none\b/);
     },
   );
+});
+
+// C5.6: every E2E test opens its pages through the suite's common test, which
+// listens to the violations of the content security policy. A file that takes
+// `test` from Playwright, or opens a browser context of its own, would leave
+// its pages unwatched. The two files that open a page apart say why in a
+// comment at the call.
+describe("the E2E's common test (C5.6)", () => {
+  const commonTest = "e2e/support/test.ts";
+  const apartFromTheCommonTest = [
+    // Reads the DSN of the home, which other tests cover.
+    "e2e/error-reporting.spec.ts",
+    // Sets the content of a page it builds: no response, so no policy.
+    "e2e/screen-helpers.spec.ts",
+  ];
+
+  // The names an import of Playwright's package takes, each as the package
+  // calls it: `test as base` is `test`.
+  function importedFromPlaywright(source: string) {
+    return [
+      ...source.matchAll(
+        /import\s+(?!type\b)\{([^}]*)\}\s+from\s+["']@playwright\/test["']/g,
+      ),
+    ].flatMap(([, names]) =>
+      names
+        .split(",")
+        .map((name) => name.trim())
+        .filter((name) => name !== "" && !name.startsWith("type "))
+        .map((name) => name.split(/\s+as\s+/)[0]),
+    );
+  }
+
+  function opensAContextApart(source: string) {
+    return /\bbrowser\s*\.\s*(newContext|newPage)\b/.test(source);
+  }
+
+  const e2eFiles = filesUnder("e2e")
+    .filter((file) => file.endsWith(".ts"))
+    .map((file) => relative(root, file).replaceAll("\\", "/"));
+
+  test("no file but the common test takes `test` from Playwright", () => {
+    const taking = e2eFiles
+      .filter((file) => file !== commonTest)
+      .filter((file) =>
+        importedFromPlaywright(readRepositoryFile(file)).includes("test"),
+      );
+
+    expect(taking).toEqual([]);
+  });
+
+  test("no file opens a browser context or a page of its own, but the two that say why", () => {
+    const opening = e2eFiles
+      .filter((file) => !apartFromTheCommonTest.includes(file))
+      .filter((file) => opensAContextApart(readRepositoryFile(file)));
+
+    expect(opening).toEqual([]);
+  });
+
+  test("the two files that open one apart say why, in a comment at the call", () => {
+    for (const file of apartFromTheCommonTest) {
+      expect(readRepositoryFile(file), file).toMatch(
+        /\/\/ .*common test[\s\S]{0,400}browser\s*\.\s*(newContext|newPage)/,
+      );
+    }
+  });
+
+  test.each([
+    ['import { test } from "@playwright/test";', ["test"]],
+    [
+      'import { expect, test as setup } from "@playwright/test";',
+      ["expect", "test"],
+    ],
+    ['import { test as base } from "@playwright/test"', ["test"]],
+    ['import type { Page } from "@playwright/test";', []],
+    ['import { type Page, expect } from "@playwright/test";', ["expect"]],
+    ['import { test } from "./support/test";', []],
+  ])("the check reads %s as %j", (source, names) => {
+    expect(importedFromPlaywright(source)).toEqual(names);
+  });
+
+  test("the check sees a browser's new context and new page, and not a request's", () => {
+    expect(opensAContextApart("await browser.newContext()")).toBe(true);
+    expect(opensAContextApart("await browser.newPage()")).toBe(true);
+    expect(opensAContextApart("await context.newPage()")).toBe(false);
+    expect(opensAContextApart("await playwright.request.newContext()")).toBe(
+      false,
+    );
+  });
 });

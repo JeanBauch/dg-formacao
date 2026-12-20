@@ -1,7 +1,14 @@
 import { test as base } from "@playwright/test";
+import {
+  assertNoUndeclaredCspViolations,
+  type ExpectedCspViolations,
+  expectedCspViolations,
+  watchCspViolations,
+} from "./csp-violations";
 import { threeEnginesTag } from "./engines";
 
 export { expect } from "@playwright/test";
+export type { CspViolation } from "./csp-violations";
 
 // The tests marked to run on Chromium, Firefox and WebKit, not on Chromium
 // alone (C1.7): `test("...", threeEngines, async ({ page }) => ...)`.
@@ -19,7 +26,23 @@ let issued = 0;
 // IPv6 client by its /64, so no two tests share a counter.
 // The fixture's callback is named `provide`, not Playwright's usual `use`,
 // which the React hooks rule would take for React's.
-export const test = base.extend({
+//
+// The suite's browser contexts listen to the violations of the content
+// security policy (C5.6). The check is made by the `context` fixture itself,
+// after the test and before the context closes: a fixture apart, that no
+// other depends on, ends after the context and could miss the last violation.
+// A test with no browser opens no context, so it has nothing to check. A test
+// that breaks the policy on purpose declares it with
+// `cspViolations.expect({ directive, blockedUrl })`.
+export const test = base.extend<{ cspViolations: ExpectedCspViolations }>({
+  cspViolations: async ({}, provide) => {
+    await provide(expectedCspViolations());
+  },
+  context: async ({ context, cspViolations }, provide) => {
+    const watch = await watchCspViolations(context);
+    await provide(context);
+    assertNoUndeclaredCspViolations(await watch.seen(), cspViolations.declared);
+  },
   extraHTTPHeaders: async ({}, provide, testInfo) => {
     issued += 1;
     const network = `2001:db8:${(testInfo.workerIndex + 1).toString(16)}:${issued.toString(16)}`;

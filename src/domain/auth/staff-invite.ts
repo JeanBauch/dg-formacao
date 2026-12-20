@@ -1,3 +1,4 @@
+import "@/domain/zod-jitless";
 import { z } from "zod";
 import { type StaffRoleField, staffRoleField, staffRoles } from "./roles";
 import { userName } from "./sign-up";

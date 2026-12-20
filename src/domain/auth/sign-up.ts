@@ -1,3 +1,4 @@
+import "@/domain/zod-jitless";
 import { z } from "zod";
 import { consentDocumentVersions } from "@/domain/config/provisional";
 

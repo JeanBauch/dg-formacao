@@ -86,7 +86,9 @@ test.describe("the reflow helper (C1.6)", () => {
   );
 
   // A context of its own, with no scale, since the project's desktop device
-  // sets one, which a page with no viewport refuses.
+  // sets one, which a page with no viewport refuses. It is apart from the
+  // common test's watch over the policy's violations (C5.6): the page's
+  // content is set with setContent, so there is no HTTP response and no policy.
   test("a page with no viewport of its own is refused, rather than given a window the helper cannot restore", async ({
     browser,
   }) => {

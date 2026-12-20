@@ -1,7 +1,7 @@
-import { test as setup } from "@playwright/test";
 import { runScript, setUpDatabase } from "../src/test/db/setup";
 import { e2eDatabase } from "../src/test/db/test-database";
 import { e2eEnvironment } from "./support/environment";
+import { test as setup } from "./support/test";
 
 // Runs before every E2E, locally and in CI: the E2E's database, dropped and
 // created again, gets part 1 of the roles script, the migrations from scratch,
