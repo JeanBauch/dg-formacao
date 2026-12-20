@@ -36,6 +36,30 @@ describe("the DSN the Next.js configuration reads (C5.1)", () => {
     expect(refuse).not.toThrow("chave-ficticia");
   });
 
+  // The DSN's origin goes into connect-src as a source: a host that is no plain
+  // host name or address would make a wildcard source, or break the directive.
+  test.each([
+    ["a wildcard", "https://chave-ficticia@*.sentry.example.test/1"],
+    ["a semicolon", "https://chave-ficticia@a;script-src.example.test/1"],
+    ["a comma", "https://chave-ficticia@a,b.example.test/1"],
+  ])(
+    "a DSN whose host has %s is refused by its name, with no value printed",
+    (_name, value) => {
+      const refuse = () => sentryDsnOf({ APP_ENV: "local", SENTRY_DSN: value });
+
+      expect(refuse).toThrow("SENTRY_DSN");
+      expect(refuse).not.toThrow("chave-ficticia");
+    },
+  );
+
+  test.each([
+    "http://chaveficticia@localhost:3190/1",
+    "https://chave-ficticia@o123.ingest.sentry.example.test/456",
+    "https://chave-ficticia@[2001:db8::1]:8443/1",
+  ])("a DSN with a plain host, name or address, is taken: %s", (value) => {
+    expect(sentryDsnOf({ APP_ENV: "local", SENTRY_DSN: value })).toBe(value);
+  });
+
   test.each(["staging", "production"])(
     "%s with an http DSN is refused by its name, with no value printed",
     (appEnv) => {

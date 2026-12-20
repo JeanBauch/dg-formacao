@@ -1,4 +1,4 @@
-import type { BrowserContext } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 
 // What C5.6 asks of every screen the E2E opens: the browser reports no
 // violation of the content security policy. Each page of a context tells the
@@ -27,6 +27,21 @@ export function expectedCspViolations(): ExpectedCspViolations {
     },
     declared,
   };
+}
+
+// A page a test closed has nothing left to empty: its violations were
+// reported before it closed. Any other failure is the watch's own, and says
+// which page it could not empty.
+async function flush(page: Page) {
+  try {
+    await page.evaluate(() => 0);
+  } catch (error) {
+    if (page.isClosed()) return;
+    throw new Error(
+      `The watch over the content security policy could not empty the page ${page.url()}: ${String(error)}`,
+      { cause: error },
+    );
+  }
 }
 
 const bindingName = "reportCspViolation";
@@ -58,9 +73,7 @@ export async function watchCspViolations(context: BrowserContext) {
     // the browser delivers its messages in order and the last violation may
     // still be on its way.
     async seen() {
-      await Promise.all(
-        context.pages().map((page) => page.evaluate(() => 0).catch(() => 0)),
-      );
+      await Promise.all(context.pages().map(flush));
       return violations.slice();
     },
   };

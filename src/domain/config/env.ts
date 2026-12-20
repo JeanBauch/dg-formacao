@@ -1,6 +1,10 @@
 import { z } from "zod";
-import { hostedEnvironments, parseConfiguration } from "./configuration";
-import { issueOfSentryDsn, sentryDsnField } from "./sentry-dsn";
+import {
+  hostedEnvironments,
+  httpsIssue,
+  parseConfiguration,
+} from "./configuration";
+import { sentryDsnField } from "./sentry-dsn";
 
 // Read from here by the scripts, which load this file for the whole app's
 // configuration.
@@ -368,31 +372,18 @@ const envSchema = z
       });
     }
 
-    // The OTLP headers carry the provider's token, which travels in clear over
-    // http. A malformed URL is already reported by the field itself.
-    const endpoint = env.OTEL_EXPORTER_OTLP_ENDPOINT;
-    if (
-      hosted &&
-      endpoint &&
-      URL.canParse(endpoint) &&
-      new URL(endpoint).protocol !== "https:"
-    ) {
-      ctx.issues.push({
-        code: "custom",
-        path: ["OTEL_EXPORTER_OTLP_ENDPOINT"],
-        message: "must be https when APP_ENV is staging or production",
-        input: endpoint,
-      });
-    }
-
-    const dsnIssue = issueOfSentryDsn(env.SENTRY_DSN, hosted);
-    if (dsnIssue) {
-      ctx.issues.push({
-        code: "custom",
-        path: ["SENTRY_DSN"],
-        message: dsnIssue,
-        input: env.SENTRY_DSN,
-      });
+    // The OTLP headers carry the provider's token, and the browser of an https
+    // page refuses to send to an http DSN.
+    for (const name of ["OTEL_EXPORTER_OTLP_ENDPOINT", "SENTRY_DSN"] as const) {
+      const issue = httpsIssue(env[name], hosted);
+      if (issue) {
+        ctx.issues.push({
+          code: "custom",
+          path: [name],
+          message: issue,
+          input: env[name],
+        });
+      }
     }
 
     // A variable of the export that is set asks for the others: an export

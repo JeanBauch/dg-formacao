@@ -111,6 +111,15 @@ describe("the security headers (C5.1, C5.2)", () => {
     ).rejects.toThrow("SENTRY_DSN");
   });
 
+  test("a DSN whose host would make a wildcard source in connect-src stops the build, by the variable's name", async () => {
+    await expect(
+      headersOfABuildWith({
+        APP_ENV: "local",
+        SENTRY_DSN: "https://chave-ficticia@*.sentry.example.test/1",
+      }),
+    ).rejects.toThrow("SENTRY_DSN");
+  });
+
   test("a hosted build with an http DSN stops, by the variable's name", async () => {
     await expect(
       headersOfABuildWith({

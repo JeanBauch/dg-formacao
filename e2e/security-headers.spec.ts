@@ -1,4 +1,4 @@
-import type { APIResponse } from "@playwright/test";
+import type { APIRequestContext, APIResponse } from "@playwright/test";
 import { seedAdmin } from "../src/test/seed-accounts";
 import { routesOfTheBuild } from "./support/built-routes";
 import { databaseDownUrl } from "./support/environment";
@@ -26,6 +26,29 @@ const policy =
   "base-uri 'self'; " +
   "form-action 'self'; " +
   "frame-ancestors 'none'";
+
+// The policy above names the DSN of the E2E's build step. A build made without
+// it would fail every test below with a diff of the whole policy, which does
+// not say why: this check, made once by each worker before its first test,
+// says what to run.
+const buildDsn = "http://chaveficticia@localhost:3190/1";
+let buildChecked: Promise<void> | undefined;
+
+function checkTheBuildHasTheDsn(request: APIRequestContext) {
+  buildChecked ??= (async () => {
+    const home = await (await request.get("/")).text();
+    if (!home.includes(`data-error-reporting-dsn="${buildDsn}"`)) {
+      throw new Error(
+        `The build does not carry the DSN these tests expect in the policy: run \`SENTRY_DSN=${buildDsn} pnpm build\` again, as the E2E's build step in CI does.`,
+      );
+    }
+  })();
+  return buildChecked;
+}
+
+test.beforeEach(async ({ request }) => {
+  await checkTheBuildHasTheDsn(request);
+});
 
 const securityHeaders = {
   "content-security-policy": policy,

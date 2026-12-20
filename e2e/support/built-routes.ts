@@ -9,7 +9,7 @@ const manifest = ".next/app-path-routes-manifest.json";
 // A route with a parameter needs an address a test can ask for: the address
 // is the example's, and a route with a parameter and no example fails its test
 // by name, so the one who adds the route declares one.
-export const routeExamples: Record<string, string> = {
+const routeExamples: Record<string, string> = {
   "/api/auth/[...all]": "/api/auth/get-session",
 };
 
