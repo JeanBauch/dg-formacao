@@ -29,18 +29,33 @@ export function expectedCspViolations(): ExpectedCspViolations {
   };
 }
 
-// A page a test closed has nothing left to empty: its violations were
-// reported before it closed. Any other failure is the watch's own, and says
-// which page it could not empty.
-async function flush(page: Page) {
-  try {
-    await page.evaluate(() => 0);
-  } catch (error) {
-    if (page.isClosed()) return;
-    throw new Error(
-      `The watch over the content security policy could not empty the page ${page.url()}: ${String(error)}`,
-      { cause: error },
-    );
+const targetClosed =
+  /Target (?:page, context or browser )?(?:has been )?closed/;
+const navigated = /Execution context was destroyed/;
+
+// A round trip to the page, so the violations it reported reach the watch
+// before they are read. A page a test closed is let go: what it reported before
+// closing is all the watch sees of it, and a report lost as its target was
+// destroyed is the known limit of the watch. A page in the middle of a
+// navigation, which a test that ends right after a click can leave, is waited
+// for until it settles and asked once more. Any other failure is the watch's
+// own, and says which page it could not empty.
+export async function flush(page: Page) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await page.evaluate(() => 0);
+      return;
+    } catch (error) {
+      if (page.isClosed() || targetClosed.test(String(error))) return;
+      if (attempt === 1 && navigated.test(String(error))) {
+        await page.waitForLoadState("load");
+        continue;
+      }
+      throw new Error(
+        `The watch over the content security policy could not empty the page ${page.url()}: ${String(error)}`,
+        { cause: error },
+      );
+    }
   }
 }
 

@@ -1,6 +1,9 @@
 import type { Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./support/axe";
-import { assertNoUndeclaredCspViolations } from "./support/csp-violations";
+import {
+  assertNoUndeclaredCspViolations,
+  flush,
+} from "./support/csp-violations";
 import { expect, test } from "./support/test";
 
 // Seam 5 (C5.4 to C5.6), on Chromium alone, against the production server: the
@@ -117,5 +120,33 @@ test.describe("the common test's watch over the policy's violations (C5.6)", () 
       assertNoUndeclaredCspViolations([violation], [violation]),
     ).not.toThrow();
     expect(() => assertNoUndeclaredCspViolations([], [])).not.toThrow();
+  });
+});
+
+// The watch round-trips each page before it reads the violations. A test that
+// ends right after a click that navigates leaves the page between two
+// documents, where the round trip fails with the old document's context
+// destroyed: the watch waits for the navigation to settle and asks once more.
+test.describe("emptying a page that is navigating (C5.6)", () => {
+  test("a page that navigates at that very moment is emptied once the navigation settles", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    // No wait between the navigation's start and the round trip.
+    await page.evaluate(() => {
+      setTimeout(() => {
+        location.href = new URL("/entrar", location.origin).href;
+      }, 0);
+    });
+
+    await flush(page);
+  });
+
+  test("a page the test closed is let go", async ({ page }) => {
+    await page.goto("/");
+    await page.close();
+
+    await flush(page);
   });
 });

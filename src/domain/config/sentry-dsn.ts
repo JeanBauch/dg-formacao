@@ -10,15 +10,27 @@ import {
 // origin for the policy, and loads this file alone, without the other
 // variables of the app.
 
-// A plain host, name or address, with an optional port: the origin of the DSN
-// goes into the policy's connect-src as a source, where a wildcard, a
-// semicolon or a comma in the host would widen the source or break the
-// directive.
-const plainOrigin = /^https?:\/\/(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])(?::\d{1,5})?$/;
+// The origin of the DSN goes into the policy's connect-src as a host source,
+// which the CSP grammar writes as labels of letters, digits and hyphens
+// separated by a dot, and an optional port. The browser drops any other source
+// without a word, and the error reports would be barred; a wildcard would
+// widen the source, and a semicolon or a comma would break the directive. An
+// IPv6 address has no host source either. The URL parser has lowercased the
+// host and left the port out when it is the protocol's own.
+const label = "[a-z0-9](?:[a-z0-9-]*[a-z0-9])?";
+const plainOrigin = new RegExp(
+  `^https?://${label}(?:\\.${label})*(?::\\d{1,5})?$`,
+);
 
-// A malformed URL is already reported by the check before this one.
+const hostMessage = "host must be a plain name or IPv4 address";
+
+// A malformed URL, or one of another protocol, is already reported by the check
+// before this one.
 function isPlainOrigin(dsn: string) {
-  return !URL.canParse(dsn) || plainOrigin.test(new URL(dsn).origin);
+  if (!URL.canParse(dsn)) return true;
+  const url = new URL(dsn);
+  if (!/^https?:$/.test(url.protocol)) return true;
+  return plainOrigin.test(url.origin);
 }
 
 // The DSN of the provider's project, an http or https URL with a plain origin.
@@ -31,7 +43,7 @@ export const sentryDsnField = z
   .pipe(
     z
       .url({ protocol: /^https?$/ })
-      .refine(isPlainOrigin, "Invalid URL")
+      .refine(isPlainOrigin, hostMessage)
       .optional(),
   );
 
