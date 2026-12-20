@@ -11,6 +11,7 @@ import {
   e2eEnvironment,
   port,
 } from "./e2e/support/environment";
+import { threeEnginesTag } from "./e2e/support/engines";
 
 // Better Auth refuses its default secret in production: each run makes its
 // own, so no secret is ever written down.
@@ -26,6 +27,9 @@ const testsThatRunLast = ["password-reset.spec.ts", "staff-reauth.spec.ts"];
 // The first server's secret, which the server with the database out of reach
 // shares: a session cookie the first signed is one the other reads.
 const secret = newSecret();
+
+// The tests of the other two engines: those with the three engines' tag.
+const threeEnginesGrep = new RegExp(threeEnginesTag);
 
 export default defineConfig({
   testDir: "./e2e",
@@ -52,19 +56,38 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
       dependencies: ["holder"],
     },
+    // The other two engines run only the tests marked for the three of them
+    // (C1.7, the tag in e2e/support/engines.ts), and the same tests of the
+    // same files as Chromium run. Chromium covers Chrome and Edge, Firefox
+    // covers Firefox and WebKit covers Safari.
+    {
+      name: "firefox",
+      grep: threeEnginesGrep,
+      testIgnore: testsThatRunLast,
+      use: { ...devices["Desktop Firefox"] },
+      dependencies: ["holder"],
+    },
+    {
+      name: "webkit",
+      grep: threeEnginesGrep,
+      testIgnore: testsThatRunLast,
+      use: { ...devices["Desktop Safari"] },
+      dependencies: ["holder"],
+    },
     // A password reset revokes every session of the account, the saved one
     // among them, and a lock stops its sign-in. So the tests that reset the
-    // seed's holder's password or lock the account run only once all the others
-    // have finished, and each file runs one test at a time. So do the tests
-    // that make a seed staff session old and sign in again, which ends it,
-    // apart from the others that sign the same account in. A failure among the
-    // others leaves these out of that run, which fails already.
+    // seed's holder's password or lock the account run only once all the
+    // others have finished, the three engines included, and each file runs one
+    // test at a time. So do the tests that make a seed staff session old and
+    // sign in again, which ends it, apart from the others that sign the same
+    // account in. A failure among the others leaves these out of that run,
+    // which fails already.
     {
       name: "password-reset",
       testMatch: testsThatRunLast,
       fullyParallel: false,
       use: { ...devices["Desktop Chrome"] },
-      dependencies: ["chromium"],
+      dependencies: ["chromium", "firefox", "webkit"],
     },
   ],
   // Next's production server, locally and in CI, never the dev server: it

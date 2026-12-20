@@ -662,3 +662,41 @@ describe("the CI supply-chain steps (B6.6, B6.7)", () => {
     expect(audit?.if).toBeUndefined();
   });
 });
+
+// C1.7 and C1.10: the E2E runs on the three engines, and the captures it makes
+// go up with the run, even when a test fails, for 7 days.
+describe("the CI browsers and captures (C1.7, C1.10)", () => {
+  const ci = parse(
+    readFileSync(resolve(workflowsFolder, "ci.yml"), "utf8"),
+  ) as Workflow;
+  const steps = ci.jobs?.ci?.steps ?? [];
+  const install = steps.find((step) =>
+    step.run?.includes("playwright install"),
+  );
+  const e2e = steps.find((step) => step.run === "pnpm test:e2e");
+  const captures = steps.find(
+    (step) => step.with?.name === "playwright-captures",
+  );
+
+  test("installs Chromium, Firefox and WebKit, before the E2E", () => {
+    expect(install?.run?.split(/\s+/)).toEqual(
+      expect.arrayContaining(["chromium", "firefox", "webkit"]),
+    );
+    expect(steps.indexOf(install ?? {})).toBeLessThan(steps.indexOf(e2e ?? {}));
+  });
+
+  test("uploads the captures after the E2E, unless the run was cancelled, and keeps them for 7 days", () => {
+    expect(captures?.uses).toMatch(/^actions\/upload-artifact@/);
+    expect(steps.indexOf(captures ?? {})).toBeGreaterThan(
+      steps.indexOf(e2e ?? {}),
+    );
+    expect(captures?.if).toBe(
+      "${{ !cancelled() && steps.e2e.outcome != 'skipped' }}",
+    );
+    expect(captures?.with).toMatchObject({
+      path: "captures/",
+      "retention-days": 7,
+      "if-no-files-found": "warn",
+    });
+  });
+});

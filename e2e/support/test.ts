@@ -1,6 +1,11 @@
 import { test as base } from "@playwright/test";
+import { threeEnginesTag } from "./engines";
 
 export { expect } from "@playwright/test";
+
+// The tests marked to run on Chromium, Firefox and WebKit, not on Chromium
+// alone (C1.7): `test("...", threeEngines, async ({ page }) => ...)`.
+export const threeEngines = { tag: threeEnginesTag };
 
 let issued = 0;
 

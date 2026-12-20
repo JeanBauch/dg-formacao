@@ -5,6 +5,10 @@ export const port = Number(process.env.PORT ?? 3100);
 
 export const baseUrl = `http://localhost:${port}`;
 
+// The folder of the screens' captures (C1.10), from the repository's root,
+// where the run starts: CI uploads it with the run, and git ignores it.
+export const capturesFolder = "captures";
+
 // The jobs' secret of the E2E's servers: a fixed fictitious value, so every
 // Playwright worker sends the one its server has, built by repetition so the
 // secret scan in CI reads no secret-like literal. The build has none.
