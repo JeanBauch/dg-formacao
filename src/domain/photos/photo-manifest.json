@@ -1,0 +1,153 @@
+{
+  "about-hero": {
+    "width": 1376,
+    "height": 768,
+    "sha256": "946156e5a2df06cdc994f4a594b875fad9d16ff7a247bc3b4391376267dc73ec",
+    "variants": {
+      "avif": {
+        "480": "about-hero-480.a2fc5c4940.avif",
+        "960": "about-hero-960.327cd87f64.avif",
+        "1376": "about-hero-1376.5c3213a38e.avif"
+      },
+      "webp": {
+        "480": "about-hero-480.c8845daae1.webp",
+        "960": "about-hero-960.41535d3cef.webp",
+        "1376": "about-hero-1376.25f7bb62c8.webp"
+      }
+    }
+  },
+  "faith-hero": {
+    "width": 720,
+    "height": 1456,
+    "sha256": "47b9f63faba4a6928dcf4d8c8cef3bd1aa818dfb7aa1aa32604c817d13b66656",
+    "variants": {
+      "avif": {
+        "480": "faith-hero-480.a6a3372d94.avif",
+        "720": "faith-hero-720.ef18a50eda.avif"
+      },
+      "webp": {
+        "480": "faith-hero-480.ea7eb59d71.webp",
+        "720": "faith-hero-720.a75b60e244.webp"
+      }
+    }
+  },
+  "featured-course": {
+    "width": 1408,
+    "height": 768,
+    "sha256": "8fadb8cfa10c4c3aa2c63f577e0af87e05f884e8e79adde6a9116cb7e9004829",
+    "variants": {
+      "avif": {
+        "480": "featured-course-480.18f52f4ea2.avif",
+        "960": "featured-course-960.a6548c7913.avif",
+        "1376": "featured-course-1376.2a0a815a49.avif"
+      },
+      "webp": {
+        "480": "featured-course-480.940652281d.webp",
+        "960": "featured-course-960.cba4749b8d.webp",
+        "1376": "featured-course-1376.2b1e8e0d8b.webp"
+      }
+    }
+  },
+  "login-panel": {
+    "width": 1376,
+    "height": 768,
+    "sha256": "36813c5da78e180cf1d8ab8786f7711e0b0bc501035efde5e9682c19c1b15931",
+    "variants": {
+      "avif": {
+        "480": "login-panel-480.4a35a78ba9.avif",
+        "960": "login-panel-960.8388989897.avif",
+        "1376": "login-panel-1376.97a7150dea.avif"
+      },
+      "webp": {
+        "480": "login-panel-480.97e44d5035.webp",
+        "960": "login-panel-960.594896a74f.webp",
+        "1376": "login-panel-1376.20a4e5548c.webp"
+      }
+    }
+  },
+  "track-institutional-material": {
+    "width": 1408,
+    "height": 768,
+    "sha256": "5f6c8bf0dd8d25bbf0d53800927b7473c915d8d1151d74ff08a2e59e65d4901e",
+    "variants": {
+      "avif": {
+        "480": "track-institutional-material-480.300e9229cb.avif",
+        "960": "track-institutional-material-960.30162760cb.avif",
+        "1376": "track-institutional-material-1376.918fba1a0f.avif"
+      },
+      "webp": {
+        "480": "track-institutional-material-480.c09ed2db6a.webp",
+        "960": "track-institutional-material-960.8d18593803.webp",
+        "1376": "track-institutional-material-1376.52121f7bda.webp"
+      }
+    }
+  },
+  "track-ministry-support": {
+    "width": 1408,
+    "height": 768,
+    "sha256": "e33258f512a4c0d20cd0bae7a0ac00fead5480b1a15016f0e65545a13e62b470",
+    "variants": {
+      "avif": {
+        "480": "track-ministry-support-480.b941078626.avif",
+        "960": "track-ministry-support-960.761335090c.avif",
+        "1376": "track-ministry-support-1376.0be97eef95.avif"
+      },
+      "webp": {
+        "480": "track-ministry-support-480.410f7dfeb1.webp",
+        "960": "track-ministry-support-960.693a1189a6.webp",
+        "1376": "track-ministry-support-1376.1617a71fab.webp"
+      }
+    }
+  },
+  "track-small-group-support": {
+    "width": 1408,
+    "height": 768,
+    "sha256": "462ed72b46ad07588dd8f39cfe5254decde053d883c869d5cab0ff75fe65289a",
+    "variants": {
+      "avif": {
+        "480": "track-small-group-support-480.55ab0a13cd.avif",
+        "960": "track-small-group-support-960.a060bd897e.avif",
+        "1376": "track-small-group-support-1376.fb5c13f6be.avif"
+      },
+      "webp": {
+        "480": "track-small-group-support-480.0fe6b51465.webp",
+        "960": "track-small-group-support-960.90ab0ad4a4.webp",
+        "1376": "track-small-group-support-1376.a313f14221.webp"
+      }
+    }
+  },
+  "track-thematic-study": {
+    "width": 1408,
+    "height": 768,
+    "sha256": "7c839c5e2ba1cef2998a426ebd1fede9801602e90c678721002b7db1b73bdbc6",
+    "variants": {
+      "avif": {
+        "480": "track-thematic-study-480.e9e12206e2.avif",
+        "960": "track-thematic-study-960.823a8009f8.avif",
+        "1376": "track-thematic-study-1376.dcbb77e75a.avif"
+      },
+      "webp": {
+        "480": "track-thematic-study-480.cd0726c854.webp",
+        "960": "track-thematic-study-960.e0562dde89.webp",
+        "1376": "track-thematic-study-1376.6a1ba8e6f4.webp"
+      }
+    }
+  },
+  "track-theological-study": {
+    "width": 1408,
+    "height": 768,
+    "sha256": "7b14a1ef46f29d6d7ec0f8abe85181e0c07b5291fdaacc7765001faafcb8a8f8",
+    "variants": {
+      "avif": {
+        "480": "track-theological-study-480.d41a9035e2.avif",
+        "960": "track-theological-study-960.6ec58dc325.avif",
+        "1376": "track-theological-study-1376.a5f4bf0a58.avif"
+      },
+      "webp": {
+        "480": "track-theological-study-480.0b025a4f5e.webp",
+        "960": "track-theological-study-960.4845caffb2.webp",
+        "1376": "track-theological-study-1376.25540f1935.webp"
+      }
+    }
+  }
+}

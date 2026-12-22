@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createRequire } from "node:module";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 // The Next.js configuration as a build with these variables reads it: the
@@ -15,6 +16,17 @@ async function configOfABuildWithVariables(
 
 function configOfABuildWith(value: string | undefined) {
   return configOfABuildWithVariables({ BUILD_STANDALONE: value });
+}
+
+// The rules of the headers of a production build with these variables.
+async function headersOfABuildWith(
+  variables: Record<string, string | undefined>,
+) {
+  const config = await configOfABuildWithVariables({
+    NODE_ENV: "production",
+    ...variables,
+  });
+  return (await config.headers?.()) ?? [];
 }
 
 afterEach(() => {
@@ -40,23 +52,12 @@ describe("the standalone output (B3.10)", () => {
 // C5.1, C5.2, C5.7: the headers of every response are fixed, in the
 // configuration, and the build's DSN decides the one origin the policy adds.
 describe("the security headers (C5.1, C5.2)", () => {
-  async function headersOfABuildWith(
-    variables: Record<string, string | undefined>,
-  ) {
-    const config = await configOfABuildWithVariables({
-      NODE_ENV: "production",
-      ...variables,
-    });
-    return (await config.headers?.()) ?? [];
-  }
-
-  test("every path gets the policy and the five headers, in one rule", async () => {
+  test("every path gets the policy and the security headers, in the first rule", async () => {
     const rules = await headersOfABuildWith({
       APP_ENV: "local",
       SENTRY_DSN: undefined,
     });
 
-    expect(rules).toHaveLength(1);
     expect(rules[0].source).toBe("/(.*)");
     expect(rules[0].headers.map(({ key }) => key)).toEqual([
       "Content-Security-Policy",
@@ -147,5 +148,70 @@ describe("the security headers (C5.1, C5.2)", () => {
         await headersOfABuildWith({ APP_ENV: "local", SENTRY_DSN: undefined }),
       ),
     ).not.toContain("unsafe-eval");
+  });
+});
+
+// C2.2: a photo's variant carries the hash of its content in its name, so the
+// response is cached for a year, immutable. Next's default for the public
+// folder is max-age=0 [F13].
+describe("the photos' cache (C2.2)", () => {
+  const rulesOfAProductionBuild = () =>
+    headersOfABuildWith({ APP_ENV: "local", SENTRY_DSN: undefined });
+
+  test("is a second rule, after the one of the security headers, with the Cache-Control alone", async () => {
+    const rules = await rulesOfAProductionBuild();
+
+    expect(rules).toHaveLength(2);
+    expect(rules[0].source).toBe("/(.*)");
+    expect(rules[1].headers).toEqual([
+      {
+        key: "Cache-Control",
+        value: "public, max-age=31536000, immutable",
+      },
+    ]);
+  });
+
+  // The rule's source is the pattern Next compiles with its own path-to-regexp.
+  async function ruleMatches(path: string) {
+    const { pathToRegexp } = createRequire(import.meta.url)(
+      "next/dist/compiled/path-to-regexp",
+    ) as { pathToRegexp: (source: string) => RegExp };
+    return pathToRegexp((await rulesOfAProductionBuild())[1].source).test(path);
+  }
+
+  test.each([
+    "/photos/about-hero-480.0123456789.avif",
+    "/photos/track-theological-study-1376.abcdef0123.webp",
+    "/photos/faith-hero-720.25540f1935.avif",
+  ])("matches the hashed name of a variant: %s", async (path) => {
+    expect(await ruleMatches(path)).toBe(true);
+  });
+
+  // A name outside the pattern is not content-addressed: it must not be
+  // immutable, not even when it answers 404.
+  test.each([
+    "/photos/about-hero-480.avif",
+    "/photos/about-hero.jpg",
+    "/photos/about-hero-480.0123456789.jpg",
+    "/photos/about-hero-480.0123456.avif",
+    "/photos/about-hero-480.0123456789ab.avif",
+    "/photos/about-hero-480.ZZZZZZZZZZ.avif",
+    "/photos/sub/about-hero-480.0123456789.avif",
+    "/photos",
+    "/logo-480.0123456789.avif",
+  ])("does not match %s", async (path) => {
+    expect(await ruleMatches(path)).toBe(false);
+  });
+});
+
+// C2.3: the guard against the host's image optimization.
+describe("the image loader (C2.3)", () => {
+  test("is the photos' own, so a stray <Image> fails instead of using the host's optimization", async () => {
+    const config = await configOfABuildWithVariables({});
+
+    expect(config.images?.loader).toBe("custom");
+    expect(config.images?.loaderFile).toBe(
+      "./src/domain/photos/photo-loader.ts",
+    );
   });
 });
