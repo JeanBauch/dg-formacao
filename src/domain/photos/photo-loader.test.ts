@@ -51,6 +51,16 @@ describe("the photo loader (C2.3)", () => {
     );
   });
 
+  // The id is looked up as a key of the manifest, not of an object's prototype.
+  test.each(["constructor", "__proto__", "toString", "hasOwnProperty"])(
+    "a name of an object's own prototype, %s, is no photo: the error says so",
+    (name) => {
+      expect(() => photoLoader({ src: `${name}.webp`, width: 480 })).toThrow(
+        `The site has no photo "${name}".`,
+      );
+    },
+  );
+
   test("a source that is not a photo of the site, as a stray image would give, throws", () => {
     expect(() => photoLoader({ src: "/logo.png", width: 480 })).toThrow();
     expect(() => photoLoader({ src: "about-hero.gif", width: 480 })).toThrow(
@@ -76,14 +86,14 @@ describe("the srcset of a photo (C2.2)", () => {
     expect(widths("faith-hero.webp")).toEqual(["480w", "720w"]);
   });
 
-  test("gives each width the address the loader gives", () => {
+  test("gives each width the address of its own variant", () => {
     const [first, second] = photoSrcSet("about-hero.avif").split(", ");
 
-    expect(first).toBe(
-      `${photoLoader({ src: "about-hero.avif", width: 480 })} 480w`,
+    expect(first).toMatch(
+      /^\/photos\/about-hero-480\.[0-9a-f]{10}\.avif 480w$/,
     );
-    expect(second).toBe(
-      `${photoLoader({ src: "about-hero.avif", width: 960 })} 960w`,
+    expect(second).toMatch(
+      /^\/photos\/about-hero-960\.[0-9a-f]{10}\.avif 960w$/,
     );
   });
 });

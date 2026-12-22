@@ -18,6 +18,17 @@ function configOfABuildWith(value: string | undefined) {
   return configOfABuildWithVariables({ BUILD_STANDALONE: value });
 }
 
+// The rules of the headers of a production build with these variables.
+async function headersOfABuildWith(
+  variables: Record<string, string | undefined>,
+) {
+  const config = await configOfABuildWithVariables({
+    NODE_ENV: "production",
+    ...variables,
+  });
+  return (await config.headers?.()) ?? [];
+}
+
 afterEach(() => {
   vi.unstubAllEnvs();
 });
@@ -41,16 +52,6 @@ describe("the standalone output (B3.10)", () => {
 // C5.1, C5.2, C5.7: the headers of every response are fixed, in the
 // configuration, and the build's DSN decides the one origin the policy adds.
 describe("the security headers (C5.1, C5.2)", () => {
-  async function headersOfABuildWith(
-    variables: Record<string, string | undefined>,
-  ) {
-    const config = await configOfABuildWithVariables({
-      NODE_ENV: "production",
-      ...variables,
-    });
-    return (await config.headers?.()) ?? [];
-  }
-
   test("every path gets the policy and the security headers, in the first rule", async () => {
     const rules = await headersOfABuildWith({
       APP_ENV: "local",
@@ -154,17 +155,11 @@ describe("the security headers (C5.1, C5.2)", () => {
 // response is cached for a year, immutable. Next's default for the public
 // folder is max-age=0 [F13].
 describe("the photos' cache (C2.2)", () => {
-  async function photoRuleOfABuild() {
-    const config = await configOfABuildWithVariables({
-      NODE_ENV: "production",
-      APP_ENV: "local",
-      SENTRY_DSN: undefined,
-    });
-    return (await config.headers?.()) ?? [];
-  }
+  const rulesOfAProductionBuild = () =>
+    headersOfABuildWith({ APP_ENV: "local", SENTRY_DSN: undefined });
 
   test("is a second rule, after the one of the security headers, with the Cache-Control alone", async () => {
-    const rules = await photoRuleOfABuild();
+    const rules = await rulesOfAProductionBuild();
 
     expect(rules).toHaveLength(2);
     expect(rules[0].source).toBe("/(.*)");
@@ -181,7 +176,7 @@ describe("the photos' cache (C2.2)", () => {
     const { pathToRegexp } = createRequire(import.meta.url)(
       "next/dist/compiled/path-to-regexp",
     ) as { pathToRegexp: (source: string) => RegExp };
-    return pathToRegexp((await photoRuleOfABuild())[1].source).test(path);
+    return pathToRegexp((await rulesOfAProductionBuild())[1].source).test(path);
   }
 
   test.each([

@@ -3,6 +3,10 @@ import type { NextConfig } from "next";
 import { sentryDsnOf } from "./src/domain/config/sentry-dsn";
 import { securityHeaders } from "./src/domain/config/security-headers";
 import { siteConfiguration } from "./src/domain/config/site";
+import {
+  photoFormats,
+  photoIdPattern,
+} from "./src/domain/photos/photo-variant-rules";
 
 // The configuration validates only the variable it uses, with the app's own
 // rules (C5.1): the typecheck of CI and the Docker build load it without the
@@ -42,7 +46,7 @@ const nextConfig: NextConfig = {
       // folder must not be cached as immutable. Applied after the rule above,
       // which also matches, and adds a key it does not have.
       {
-        source: `${siteConfiguration.photosBaseUrl}/:variant([a-z0-9-]+-\\d+\\.[0-9a-f]{10}\\.(?:avif|webp))`,
+        source: `${siteConfiguration.photosBaseUrl}/:variant(${photoIdPattern}-\\d+\\.[0-9a-f]{10}\\.(?:${photoFormats.join("|")}))`,
         headers: [
           {
             key: "Cache-Control",

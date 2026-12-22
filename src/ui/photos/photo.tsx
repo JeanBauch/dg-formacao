@@ -43,7 +43,10 @@ export function Photo({
 }: PhotoProps) {
   const { width, height } = photoSize(id);
   const widths = photoWidths(id);
-  const src = widths.includes(defaultWidth) ? defaultWidth : widths.at(-1)!;
+  // The manifest lists at least one width for every photo, so `at(-1)` is a width.
+  const fallbackWidth = widths.includes(defaultWidth)
+    ? defaultWidth
+    : widths.at(-1)!;
 
   return (
     <div
@@ -63,7 +66,7 @@ export function Photo({
         />
         {/* The WebP is the image itself: a browser without AVIF falls back to it. */}
         <img
-          src={photoLoader({ src: `${id}.webp`, width: src })}
+          src={photoLoader({ src: `${id}.webp`, width: fallbackWidth })}
           srcSet={photoSrcSet(`${id}.webp`)}
           sizes={sizes}
           width={width}

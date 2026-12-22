@@ -5,7 +5,10 @@ import { resolve } from "node:path";
 import sharp from "sharp";
 import { describe, expect, test } from "vitest";
 import { parse } from "yaml";
-import { encodeVariant } from "../../../scripts/photos-generate.mts";
+import {
+  encodeVariant,
+  originalSize,
+} from "../../../scripts/photos-generate.mts";
 
 // Seam 7 of the spec C (C2.1, C2.2, NF-C3): a test reads the repository's own
 // files. The expected values below come from the spec and the approved plan of
@@ -18,19 +21,41 @@ const variantsFolder = resolve(root, "public/photos");
 // originals and the widths of their variants (C2.2: 480, 960 and 1376, and a
 // narrower original stops at its own width).
 const photos = [
-  { id: "track-theological-study", width: 1408, height: 768 },
-  { id: "track-thematic-study", width: 1408, height: 768 },
-  { id: "track-ministry-support", width: 1408, height: 768 },
-  { id: "track-small-group-support", width: 1408, height: 768 },
-  { id: "track-institutional-material", width: 1408, height: 768 },
-  { id: "featured-course", width: 1408, height: 768 },
-  { id: "login-panel", width: 1376, height: 768 },
-  { id: "about-hero", width: 1376, height: 768 },
-  { id: "faith-hero", width: 720, height: 1456 },
-].map((photo) => ({
-  ...photo,
-  widths: photo.width < 1376 ? [480, photo.width] : [480, 960, 1376],
-}));
+  {
+    id: "track-theological-study",
+    width: 1408,
+    height: 768,
+    widths: [480, 960, 1376],
+  },
+  {
+    id: "track-thematic-study",
+    width: 1408,
+    height: 768,
+    widths: [480, 960, 1376],
+  },
+  {
+    id: "track-ministry-support",
+    width: 1408,
+    height: 768,
+    widths: [480, 960, 1376],
+  },
+  {
+    id: "track-small-group-support",
+    width: 1408,
+    height: 768,
+    widths: [480, 960, 1376],
+  },
+  {
+    id: "track-institutional-material",
+    width: 1408,
+    height: 768,
+    widths: [480, 960, 1376],
+  },
+  { id: "featured-course", width: 1408, height: 768, widths: [480, 960, 1376] },
+  { id: "login-panel", width: 1376, height: 768, widths: [480, 960, 1376] },
+  { id: "about-hero", width: 1376, height: 768, widths: [480, 960, 1376] },
+  { id: "faith-hero", width: 720, height: 1456, widths: [480, 720] },
+];
 
 const formats = ["avif", "webp"] as const;
 
@@ -203,5 +228,26 @@ describe("the script that makes the variants (C2.2)", () => {
     expect(webp.subarray(8, 12).toString("latin1")).toBe("WEBP");
     expect((await sharp(avif).metadata()).width).toBe(32);
     expect((await sharp(webp).metadata()).width).toBe(64);
+  });
+});
+
+describe("the originals the script reads (C2.1)", () => {
+  // A phone's photo is stored sideways with an EXIF orientation: the variants
+  // and the size in the manifest are of the photo as it is seen.
+  test("an original stored sideways, EXIF orientation 6, is measured and encoded upright", async () => {
+    const sideways = await sharp({
+      create: { width: 64, height: 32, channels: 3, background: "#336699" },
+    })
+      .jpeg()
+      .withMetadata({ orientation: 6 })
+      .toBuffer();
+
+    expect(await originalSize(sideways)).toEqual({ width: 32, height: 64 });
+    for (const format of formats) {
+      const variant = await sharp(
+        await encodeVariant(sideways, 16, format),
+      ).metadata();
+      expect([variant.width, variant.height]).toEqual([16, 32]);
+    }
   });
 });
