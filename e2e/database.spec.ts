@@ -1,7 +1,7 @@
-import { expect, test } from "@playwright/test";
 import { connect, e2eDatabase } from "../src/test/db/test-database";
 import { seedHolder } from "../src/test/seed-accounts";
 import { baseUrl } from "./support/environment";
+import { expect, test } from "./support/test";
 
 // Seam 5: before the E2E, its database gets part 1 of the roles script, the
 // migrations from scratch, part 2 and the seed's accounts, and the server

@@ -1,4 +1,12 @@
 import type { NextConfig } from "next";
+// Relative imports, with no `@/` alias: Next loads this file by itself.
+import { sentryDsnOf } from "./src/domain/config/sentry-dsn";
+import { securityHeaders } from "./src/domain/config/security-headers";
+
+// The configuration validates only the variable it uses, with the app's own
+// rules (C5.1): the typecheck of CI and the Docker build load it without the
+// others, and the full validation runs when a route loads.
+const sentryDsn = sentryDsnOf(process.env);
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -15,6 +23,19 @@ const nextConfig: NextConfig = {
   // The key matches every route, so one that loads the mailer later is covered.
   outputFileTracingExcludes: {
     "/*": ["./.mailbox/**/*"],
+  },
+  // The policy and the headers of RNF-SEG-11 on every response, with no nonce.
+  // Next applies them before the redirects and Proxy (C5.3).
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: securityHeaders({
+          sentryDsn,
+          development: process.env.NODE_ENV === "development",
+        }),
+      },
+    ];
   },
   turbopack: {
     rules: {

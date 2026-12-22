@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
 import { linkOf } from "../src/test/mailer";
 import { baseUrl } from "./support/environment";
 import { messagesTo } from "./support/mailbox";
+import { expect, test } from "./support/test";
 
 // Seam 5, against the production server with the file adapter. It is the first
 // proof of U6 as well: the adapter writes a message only inside after(), so a

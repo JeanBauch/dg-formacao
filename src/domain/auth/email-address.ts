@@ -1,3 +1,4 @@
+import "@/domain/zod-jitless";
 import { z } from "zod";
 
 // Whether Better Auth takes this as an e-mail address: the check its sign-in

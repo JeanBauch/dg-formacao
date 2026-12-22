@@ -1,7 +1,14 @@
 import { z } from "zod";
+import {
+  hostedEnvironments,
+  httpsIssue,
+  parseConfiguration,
+} from "./configuration";
+import { sentryDsnField } from "./sentry-dsn";
 
-// The environments whose database is hosted; local and ci have their own.
-export const hostedEnvironments = ["staging", "production"];
+// Read from here by the scripts, which load this file for the whole app's
+// configuration.
+export { hostedEnvironments, parseConfiguration };
 
 // The secret Better Auth 1.7.29 falls back to, which it does not export. It
 // refuses it in production only when it builds its context, at the first
@@ -235,15 +242,10 @@ const envSchema = z
     OTEL_EXPORTER_OTLP_LOGS_HEADERS: otlpHeaders,
     OTEL_EXPORTER_OTLP_TRACES_HEADERS: otlpHeaders,
     // Where the unexpected errors of the server and of the browser go (B4.4):
-    // the DSN of the provider's project, an http or https URL, in https in the
-    // hosted environments (see the check below). Optional for
-    // now: without it nothing is sent, and the log says so. The root layout
-    // hands it to the browser, so it holds no secret. Empty counts as absent.
-    SENTRY_DSN: z
-      .string()
-      .optional()
-      .transform((value) => value || undefined)
-      .pipe(z.url({ protocol: /^https?$/ }).optional()),
+    // the DSN of the provider's project, in https in the hosted environments
+    // (see the check below). The field and its rule are in sentry-dsn.ts,
+    // which the Next.js configuration reads too.
+    SENTRY_DSN: sentryDsnField,
   })
   .check((ctx) => {
     const env = ctx.value;
@@ -370,22 +372,16 @@ const envSchema = z
       });
     }
 
-    // The OTLP headers carry the provider's token, which travels in clear over
-    // http; and the browser of an https page refuses to send to an http DSN.
-    // A malformed URL is already reported by the field itself.
+    // The OTLP headers carry the provider's token, and the browser of an https
+    // page refuses to send to an http DSN.
     for (const name of ["OTEL_EXPORTER_OTLP_ENDPOINT", "SENTRY_DSN"] as const) {
-      const url = env[name];
-      if (
-        hosted &&
-        url &&
-        URL.canParse(url) &&
-        new URL(url).protocol !== "https:"
-      ) {
+      const issue = httpsIssue(env[name], hosted);
+      if (issue) {
         ctx.issues.push({
           code: "custom",
           path: [name],
-          message: "must be https when APP_ENV is staging or production",
-          input: url,
+          message: issue,
+          input: env[name],
         });
       }
     }
@@ -460,23 +456,6 @@ export type Env = z.output<typeof configurationSchema>;
 // which the hosted environments require, or "unversioned" locally and in ci.
 export function appRelease(env: Pick<Env, "VERCEL_GIT_COMMIT_SHA">) {
   return env.VERCEL_GIT_COMMIT_SHA ?? "unversioned";
-}
-
-// The source parsed by the schema, or an error whose message lists each
-// invalid variable by name and the reason, which never carries the value: a
-// startup log must not leak a secret.
-export function parseConfiguration<Schema extends z.ZodType>(
-  schema: Schema,
-  source: Record<string, string | undefined>,
-  heading: string,
-): z.output<Schema> {
-  const result = schema.safeParse(source);
-  if (result.success) return result.data;
-
-  const lines = result.error.issues.map(
-    (issue) => `- ${issue.path.join(".")}: ${issue.message}`,
-  );
-  throw new Error([heading, ...lines].join("\n"));
 }
 
 export function parseEnv(source: Record<string, string | undefined>): Env {

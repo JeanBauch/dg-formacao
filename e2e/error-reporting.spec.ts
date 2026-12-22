@@ -22,6 +22,10 @@ let envelopeUrl: string;
 
 // The DSN the build wrote in the page: one of this machine only, so no event
 // of the tests ever leaves it.
+//
+// A page of its own, apart from the common test's watch over the policy's
+// violations (C5.6): it only reads the DSN of the home, whose policy the other
+// tests of the suite already watch.
 async function dsnOfTheBuild(browser: Browser) {
   const page = await browser.newPage();
   try {
@@ -185,42 +189,51 @@ test("a page with no error sends nothing to Sentry", async ({ page }) => {
   );
 });
 
-test("an error of another site's script does not reach Sentry", async ({
-  page,
-}) => {
-  const mark = unique();
-  await page.goto("/");
+// These two load a script of another site on purpose, to prove the filter
+// that keeps its error from Sentry. The policy now bars that script before it
+// runs (C5.5), so only they run with the policy off in the browser (C5.4); the
+// other tests of the file keep it on, and their error reports go to the fake
+// server, which connect-src lets through.
+test.describe("a script of another site, with the policy off in the browser", () => {
+  test.use({ bypassCSP: true });
 
-  await throwFromScript(
+  test("an error of another site's script does not reach Sentry", async ({
     page,
-    `http://outro-site.test/erro-${mark}.js`,
-    `falha de outro site ${mark}`,
-  );
-  await sentOwnError(page, unique());
+  }) => {
+    const mark = unique();
+    await page.goto("/");
 
-  expect(eventsMarked(mark)).toEqual([]);
-});
+    await throwFromScript(
+      page,
+      `http://outro-site.test/erro-${mark}.js`,
+      `falha de outro site ${mark}`,
+    );
+    await sentOwnError(page, unique());
 
-// The browser hides the message of an error of another origin's script loaded
-// without CORS: it says only "Script error.", which tells nothing.
-test('a "Script error." does not reach Sentry', async ({ page }) => {
-  await page.goto("/");
-  const url = `http://outro-site.test/erro-${unique()}.js`;
-  await page.route(url, (route) =>
-    route.fulfill({
-      contentType: "text/javascript",
-      body: 'throw new Error("falha escondida");',
-    }),
-  );
+    expect(eventsMarked(mark)).toEqual([]);
+  });
 
-  await page.addScriptTag({ url });
-  await sentOwnError(page, unique());
+  // The browser hides the message of an error of another origin's script loaded
+  // without CORS: it says only "Script error.", which tells nothing.
+  test('a "Script error." does not reach Sentry', async ({ page }) => {
+    await page.goto("/");
+    const url = `http://outro-site.test/erro-${unique()}.js`;
+    await page.route(url, (route) =>
+      route.fulfill({
+        contentType: "text/javascript",
+        body: 'throw new Error("falha escondida");',
+      }),
+    );
 
-  expect(
-    server.events.filter((event) =>
-      JSON.stringify(event).includes("Script error"),
-    ),
-  ).toEqual([]);
+    await page.addScriptTag({ url });
+    await sentOwnError(page, unique());
+
+    expect(
+      server.events.filter((event) =>
+        JSON.stringify(event).includes("Script error"),
+      ),
+    ).toEqual([]);
+  });
 });
 
 // The third server of the build has its database out of reach: a private
