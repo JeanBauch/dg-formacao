@@ -48,7 +48,7 @@ Rules for public, indexable pages in Next.js 16 (the exact version is in `packag
 
 ## Core Web Vitals
 
-- The LCP image uses `next/image` with `width`/`height` (or `fill` with `sizes`) and `fetchPriority="high"` or `preload`. In lists, only the first visible row uses `loading="eager"`.
+- The LCP image uses `next/image` with `width`/`height` (or `fill` with `sizes`) and `fetchPriority="high"` or `preload`. In this project the site's photos are not `next/image`: the LCP photo is a `Photo` (`src/ui/photos/photo.tsx`; skill `ui-design-system`, Photos) with `loading="eager"` and `fetchPriority="high"`. In lists, only the first visible row uses `loading="eager"`.
 - Remote images that use `placeholder="blur"` provide a `blurDataURL`.
 - Fonts come from `next/font` in the root layout.
 - Third-party scripts use `next/script` with `afterInteractive` or `lazyOnload`.

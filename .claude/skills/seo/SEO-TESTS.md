@@ -4,7 +4,8 @@ Adapt the routes and seed slugs to the project. Assert on the raw HTML (`request
 
 ```ts
 // e2e/seo.spec.ts
-import { test, expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { test, expect } from "./support/test";
 
 const base = process.env.BASE_URL ?? "http://localhost:3000";
 
@@ -88,6 +89,7 @@ test('JSON-LD has no raw "<"', async ({ request }) => {
 
 Notes:
 
+- `test` and `expect` come from the suite's common test (`e2e/support/test.ts`), which listens to the violations of the content security policy: no E2E file takes `test` from `@playwright/test`, and `src/domain/config/repository-files.test.ts` fails the one that does.
 - An unknown course or category of this project answers 200 (SKILL.md, Status codes). Where a route must return a real 404 and a test sees 200, `notFound()` runs after streaming started: move it above the Suspense boundary or remove the segment's `loading.tsx`.
 - To check what HTML-limited bots get, use `request.get` with `headers: { 'user-agent': 'Twitterbot/1.0' }` and assert `<title>` and `og:` tags sit in `<head>`.
 - Unit-test the JSON-LD builders and the canonical-from-`searchParams` function separately.

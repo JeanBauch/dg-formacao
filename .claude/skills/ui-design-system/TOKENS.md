@@ -40,6 +40,8 @@ Day is `:root`, night is `.dark` (SKILL.md, Tones). `@theme inline` exposes each
 
 `--radius` stays at 0.5rem, for any generated class that reads it directly.
 
+`:root` also declares `color-scheme: light` and `.dark` declares `color-scheme: dark`, so the native controls and the scrollbars take the section's tone (C1.4); a native checkbox carries `accent-primary`.
+
 - DESIGN.md's Secondary Light and Ghost buttons are one variant, shadcn's `secondary`, in the day and in the night tone. At night it adds `dark:border-border`, the ghost border.
 - #070B13 (Canvas Dark) is the overlay's end, not a ground (Left out).
 - Red as text: any size on the day's grounds (D12, D13); on the night's, large text only (N9, N9L), so a `label-caps` kicker there is foreground or muted-foreground.
@@ -153,7 +155,9 @@ Each token is a `--text-<name>` in `@theme static`, with its line height, letter
 | `label-md` | 0.8125rem / 1rem (13/16px) | 600 | 0.01em | `font-sans` | no |
 | `label-caps` | 0.6875rem / 0.875rem (11/14px) | 700 | 0.08em | `font-sans` | no |
 
-- `font-display` is Epilogue and `font-sans` Plus Jakarta Sans, the body's default (SKILL.md, Fonts).
+- `font-display` is Epilogue and `font-sans` Plus Jakarta Sans, the body's default (SKILL.md, Fonts). Both have a fallback stack, `ui-sans-serif, system-ui, sans-serif`, since the global error page writes its own `<html>`, without next/font's variables.
+- The base layer sets `font-display` on `h1`, `h2` and `h3`. A title that uses a token of `font-sans`, such as `headline-sm`, carries `font-sans` in its own class.
+- `cn` (`@/ui/primitives/utils`) knows the 12 text tokens, and also `shadow-card-hover` and `max-w-content`. A text token replaces the size and the line height of an earlier `text-sm`, but not the weight nor the letter spacing: a `font-medium` on the same element still holds.
 - A token with a mobile variant takes it below `md`: `text-display-hero-mobile md:text-display-hero`.
 - `label-caps` adds `uppercase`. The text itself is written in normal case, so that a screen reader reads words, not letters.
 - Large text is 24px and up, or 18.66px at weight 700: `headline-md` (22px at 600) and `headline-sm` (18px at 700) fall short.
