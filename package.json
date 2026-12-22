@@ -18,7 +18,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:roles": "node scripts/db-roles.mts",
     "db:seed": "node --env-file-if-exists=.env.local scripts/db-seed.mts",
-    "db:bootstrap-admin": "node --env-file-if-exists=.env.local scripts/db-bootstrap-admin.mts"
+    "db:bootstrap-admin": "node --env-file-if-exists=.env.local scripts/db-bootstrap-admin.mts",
+    "photos:generate": "node scripts/photos-generate.mts"
   },
   "dependencies": {
     "@opentelemetry/api": "1.10.0",
@@ -60,6 +61,7 @@
     "jsdom": "^31.3.0",
     "prettier": "^3.10.3",
     "shadcn": "^4.24.1",
+    "sharp": "0.35.6",
     "tailwindcss": "4.3.5",
     "tw-animate-css": "^1.5.0",
     "typescript": "^6",
