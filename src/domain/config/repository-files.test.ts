@@ -87,6 +87,7 @@ type DependabotUpdate = {
     { "update-types"?: string[]; "exclude-patterns"?: string[] }
   >;
   cooldown?: { "default-days"?: number };
+  ignore?: { "dependency-name": string; "update-types"?: string[] }[];
 };
 
 function readDependabotUpdates() {
@@ -133,6 +134,22 @@ describe("the Dependabot configuration (B6.3)", () => {
     expect(
       entry?.groups?.["npm-minor-and-patch"]?.["exclude-patterns"],
     ).toEqual(["better-auth"]);
+  });
+
+  // A151: @types/node describes the Node the project runs on (24, in the
+  // Dockerfile and in CI), so a major update of it, which describes another
+  // Node, is no update for now: Dependabot opened one for the 25 (#156) and it
+  // was reverted (#157).
+  test("ignores the major updates of @types/node, which follows the Node of the project", () => {
+    const entry = readDependabotUpdates().find(
+      (update) => update["package-ecosystem"] === "npm",
+    );
+    expect(entry?.ignore).toEqual([
+      {
+        "dependency-name": "@types/node",
+        "update-types": ["version-update:semver-major"],
+      },
+    ]);
   });
 });
 

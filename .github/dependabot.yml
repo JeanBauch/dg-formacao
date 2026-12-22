@@ -12,6 +12,12 @@ updates:
       interval: weekly
     cooldown:
       default-days: 3
+    # @types/node describes the Node the project runs on, which is 24 (the Dockerfile and
+    # CI): a major update of it describes another Node. Ignored while the project is on
+    # Node 24; moving the project to another Node, move this rule with it.
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       npm-minor-and-patch:
         # Better Auth is pinned (ADR-0008): any update of it goes through an agent session first (B6.10), so it gets its own pull request.
