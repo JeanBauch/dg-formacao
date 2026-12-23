@@ -6,6 +6,13 @@
    preference (ui-design-system, Tones). */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* A window shorter than 320 CSS px, as a notebook at 400% of zoom: the fixed
+   header gives way and scrolls with the page (C3.11, WCAG technique C34). */
+@custom-variant short-window (@media (height < 320px));
+
+/* A browser with scripts off (C3.12): what only a script makes work hides. */
+@custom-variant no-scripting (@media (scripting: none));
+
 /* Day. The values are TOKENS.md's, and e2e/support/design-tokens.ts holds them
    again, typed by hand, for the E2E that reads the computed theme. */
 :root {
@@ -31,6 +38,9 @@
   --input: #64748b;
   --ring: #dc2626;
   --radius: 0.5rem;
+  /* The fixed header's height (C3.11): what the focus and an anchor keep clear
+     of, so nothing they lead to ends up under it. */
+  --site-header-height: 5rem;
 }
 
 .dark {
@@ -174,6 +184,13 @@
   }
   html {
     @apply font-sans;
+    scroll-padding-top: var(--site-header-height);
+  }
+  /* The header scrolls with the page in a short window, so nothing is under it. */
+  @media (height < 320px) {
+    html {
+      scroll-padding-top: 0;
+    }
   }
   h1,
   h2,

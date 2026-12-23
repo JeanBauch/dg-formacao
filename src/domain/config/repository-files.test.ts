@@ -318,6 +318,8 @@ describe("the E2E's common test (C5.6)", () => {
     "e2e/error-reporting.spec.ts",
     // Sets the content of a page it builds: no response, so no policy.
     "e2e/screen-helpers.spec.ts",
+    // The probe of the key that reaches a link: a blank page, no response.
+    "e2e/support/keyboard.ts",
   ];
 
   // The names an import of Playwright's package takes, each as the package
@@ -354,7 +356,7 @@ describe("the E2E's common test (C5.6)", () => {
     expect(taking).toEqual([]);
   });
 
-  test("no file opens a browser context or a page of its own, but the two that say why", () => {
+  test("no file opens a browser context or a page of its own, but those that say why", () => {
     const opening = e2eFiles
       .filter((file) => !apartFromTheCommonTest.includes(file))
       .filter((file) => opensAContextApart(readRepositoryFile(file)));
@@ -362,7 +364,7 @@ describe("the E2E's common test (C5.6)", () => {
     expect(opening).toEqual([]);
   });
 
-  test("the two files that open one apart say why, in a comment at the call", () => {
+  test("the files that open one apart say why, in a comment at the call", () => {
     for (const file of apartFromTheCommonTest) {
       expect(readRepositoryFile(file), file).toMatch(
         /\/\/ .*common test[\s\S]{0,400}browser\s*\.\s*(newContext|newPage)/,

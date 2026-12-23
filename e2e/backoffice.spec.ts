@@ -23,7 +23,7 @@ test("a visitor who asks for the backoffice gets the edge's redirect to the sign
 });
 
 // What a page shows once loaded: the text of every title its document holds,
-// each once and sorted, its headings, and the robots meta tag that keeps it out
+// each once and sorted, its headings, its header and its footer, and the robots meta tag that keeps it out
 // of the search index. The tab's title is left out on purpose: it is only that
 // of the first title element in the document. Both pages hold the root layout's
 // title and the not-found page's, and React, as it hydrates a page, can take
@@ -38,6 +38,11 @@ async function shownBy(page: Page) {
         Array.from(new Set(titles.map((title) => title.textContent))).sort(),
       ),
     headings: await page.getByRole("heading").allInnerTexts(),
+    // The header and the footer are the site's own, the same components on
+    // both pages (C4.2), and each is there once: a second header would be the
+    // mark of a layout that the not-found page was mounted inside.
+    banners: await page.getByRole("banner").allInnerTexts(),
+    footers: await page.getByRole("contentinfo").allInnerTexts(),
     robots: await page
       .locator('meta[name="robots"]')
       .evaluateAll((metas) =>
@@ -96,6 +101,10 @@ test.describe("signed in as a holder", () => {
         const backoffice = await shownBy(page);
         expect(backoffice.titles).toEqual(unknownAddress.titles);
         expect(backoffice.headings).toEqual(unknownAddress.headings);
+        expect(backoffice.banners).toHaveLength(1);
+        expect(backoffice.footers).toHaveLength(1);
+        expect(backoffice.banners).toEqual(unknownAddress.banners);
+        expect(backoffice.footers).toEqual(unknownAddress.footers);
         expect(backoffice.robots).toContain("noindex");
       }).toPass();
       await expect(page.getByText("Backoffice")).toHaveCount(0);

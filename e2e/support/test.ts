@@ -6,6 +6,7 @@ import {
   watchCspViolations,
 } from "./csp-violations";
 import { threeEnginesTag } from "./engines";
+import { type LinkKey, probeLinkKey } from "./keyboard";
 
 export { expect } from "@playwright/test";
 export type { CspViolation } from "./csp-violations";
@@ -34,7 +35,19 @@ let issued = 0;
 // A test with no browser opens no context, so it has nothing to check. A test
 // that breaks the policy on purpose declares it with
 // `cspViolations.expect({ directive, blockedUrl })`.
-export const test = base.extend<{ cspViolations: ExpectedCspViolations }>({
+// `linkKey` is the key that moves the focus to a link in the engine of the run
+// (Nota 3 of the F3), asked once per worker, by the tests that take it
+// (e2e/support/keyboard.ts).
+export const test = base.extend<
+  { cspViolations: ExpectedCspViolations },
+  { linkKey: LinkKey }
+>({
+  linkKey: [
+    async ({ browser }, provide) => {
+      await provide(await probeLinkKey(browser));
+    },
+    { scope: "worker" },
+  ],
   cspViolations: async ({}, provide) => {
     await provide(expectedCspViolations());
   },

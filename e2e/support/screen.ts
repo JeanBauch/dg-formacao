@@ -22,8 +22,11 @@ export function thirdPartyRequestsOf(page: Page) {
 
 // Every field of the screen has a label, and the keyboard reaches each of its
 // links, buttons and fields in the order the screen shows them, each with a
-// focus that can be seen. The page is just loaded, so the first Tab starts at
-// its top, and its form is ready, so its button is enabled.
+// focus that can be seen. The page is just loaded, and its form is ready, so its
+// button is enabled. The search for a control is inside the main content, and
+// the walk starts at it: the focus goes to the main (C6.6), so the first Tab
+// reaches its first control, not the header's skip link and links, which come
+// before it since the ticket of the header (C3.1).
 export async function expectLabelsAndVisibleFocus(page: Page) {
   const unlabelled = await page
     .locator("main input:not([type=hidden])")
@@ -34,6 +37,7 @@ export async function expectLabelsAndVisibleFocus(page: Page) {
     );
   expect(unlabelled).toEqual([]);
 
+  await page.locator("main").focus();
   const controls = await page
     .locator("main :is(a[href], button, input:not([type=hidden]))")
     .all();
