@@ -15,6 +15,7 @@ You implement exactly one ticket on the branch that is already checked out. The 
 Read all of these before writing code:
 
 - the ticket, with comments: `gh issue view <n> --comments`. The ticket is self-contained: it quotes in full its acceptance criteria and the spec decisions it depends on. Open the parent spec only when the ticket leaves a question the spec should answer, and then read its body without comments (`gh issue view <spec> --json body --jq .body`): after the gap review, the body holds every decision
+- the `Approved plan:` in your prompt, when there is one: the human approved it, adjustments included, so follow it; where it departs from the ticket, it records a deviation the human accepted
 - `CODING_STANDARDS.md`: the judgement calls reviewers will hold you to
 - the pattern skills: `next-architecture` is preloaded (if missing from your context, load it with the Skill tool). Load the others only when the ticket touches their area, with the Skill tool: `data-layer` for `src/data/`, the Drizzle schema, a migration or a test that hits the database; `auth-identity` for sign-up, sign-in, password reset, e-mail verification, `src/data/auth/`, profiles, the child catalog, staff roles or the Better Auth config; `react-state` for Client Components, hooks and forms; `seo` for public pages and metadata; `ui-design-system` for `src/ui/`, `globals.css`, a shadcn component, icons, fonts or a page's images. Read a reference file only when a rule points to one
 - `GLOSSARY.md`, and the ADRs in `docs/adr/` that touch this area

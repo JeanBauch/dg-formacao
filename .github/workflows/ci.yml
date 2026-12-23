@@ -117,12 +117,14 @@ jobs:
           retention-days: 7
       # The captures of the screens (C1.10), for the person who checks the look
       # before the merge: they go up whatever the E2E's outcome, a failure
-      # included, but not when the run was cancelled or the E2E never started.
-      # None is committed. A run that left no capture only warns here: the E2E
-      # that failed before its first capture, on its server or its database,
-      # shows its own cause, and the sign-in screen's test fails the E2E when a
-      # capture is missing.
-      - if: ${{ !cancelled() && steps.e2e.outcome != 'skipped' }}
+      # included, but not when the run was cancelled or the E2E never started,
+      # and only from the pull request of a ticket (a branch `feat/`): a push
+      # to main has no `head_ref`, and a documentation branch or Dependabot's
+      # changes no screen. None is committed. A run that left no capture only
+      # warns here: the E2E that failed before its first capture, on its server
+      # or its database, shows its own cause, and the sign-in screen's test
+      # fails the E2E when a capture is missing.
+      - if: ${{ !cancelled() && steps.e2e.outcome != 'skipped' && startsWith(github.head_ref, 'feat/') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: playwright-captures

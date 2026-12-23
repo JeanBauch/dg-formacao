@@ -690,13 +690,22 @@ describe("the CI browsers and captures (C1.7, C1.10)", () => {
     expect(steps.indexOf(captures ?? {})).toBeGreaterThan(
       steps.indexOf(e2e ?? {}),
     );
-    expect(captures?.if).toBe(
-      "${{ !cancelled() && steps.e2e.outcome != 'skipped' }}",
-    );
+    expect(captures?.if).toContain("!cancelled()");
+    expect(captures?.if).toContain("steps.e2e.outcome != 'skipped'");
     expect(captures?.with).toMatchObject({
       path: "captures/",
       "retention-days": 7,
       "if-no-files-found": "warn",
     });
+  });
+
+  // The captures are for the person who checks the look of a ticket's pull
+  // request: only a branch of a ticket (`feat/<ticket>-<slug>`) uploads them.
+  // On a push to main `github.head_ref` is empty, so nothing goes up there, nor
+  // from any other branch (a documentation branch, Dependabot's).
+  test("uploads the captures only from a pull request of a ticket's branch, `feat/`", () => {
+    expect(captures?.if).toBe(
+      "${{ !cancelled() && steps.e2e.outcome != 'skipped' && startsWith(github.head_ref, 'feat/') }}",
+    );
   });
 });
