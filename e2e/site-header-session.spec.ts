@@ -343,6 +343,42 @@ test("a person whose session the server no longer has, who follows 'Minha conta'
   );
 });
 
+// A browser of its own signs the seed's holder in, and then loses the session's
+// cookie, as when a remembered session reaches its 7 days or the person signs
+// out in another tab. The click is a client navigation, which keeps the site's
+// layout, and the edge, which finds no cookie, sends it on to the sign-in with
+// no mark but the path to return to: the sign-in has the header read the
+// session again. The router's navigation is the same in every engine:
+// Chromium.
+test("a person whose browser no longer holds the session's cookie, who follows 'Minha conta', reaches the sign-in with the visitor's header (C3.2)", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/entrar?retorno=/");
+  await signInThroughTheForm(page, seedHolder);
+  await expect(page).toHaveURL(`${baseUrl}/`);
+  await expect(headerLink(page, "Minha conta")).toBeVisible();
+  await context.clearCookies();
+
+  await headerLink(page, "Minha conta").click();
+
+  // The router, which follows the edge's redirect itself, encodes the slash of
+  // `retorno`, which the edge's answer leaves as it is: the address is read by
+  // its parts.
+  await expect(page).toHaveURL(
+    (url) =>
+      url.origin === baseUrl &&
+      url.pathname === "/entrar" &&
+      [...url.searchParams].join() === "retorno,/conta",
+  );
+  await expect(headerLink(page, "Entrar")).toBeVisible();
+  await expect(headerLink(page, "Criar conta")).toBeVisible();
+  await expect(headerLink(page, "Minha conta")).toHaveCount(0);
+  await expect(banner(page).getByRole("button", { name: "Sair" })).toHaveCount(
+    0,
+  );
+});
+
 // The cookies a saved browser state holds, to put in a browser that has none.
 async function cookiesOf(state: string) {
   const { cookies } = JSON.parse(await readFile(state, "utf8")) as {
