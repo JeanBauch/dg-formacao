@@ -24,8 +24,6 @@ Identity comes from three helpers in `src/data/auth/`:
 - `requireActiveProfile()` returns `{ profileId, kind, scope }` for the current session, or redirects to "Quem está assistindo?" (RF-PRF-03). Neither the gate nor the screen has code yet: both come in R3.
 - `requireStaff({ route, capability? })` is the staff gate: it answers with the allowed session or with why not (STAFF.md).
 
-**The site's header reads the session through the same gate.** `headerSession()` (`src/data/auth/header-session.ts`) answers only `"visitor"`, `"signed-in"` or `"staff"`, and serves no private data. Without a session cookie it answers `"visitor"` before any query. When the database fails the read it answers `"visitor"` too, with the failure in the log, so a public page still answers. A `"reauth"` session is `"signed-in"`, with no backoffice. Tests, in `src/data/auth/header-session.db.test.ts`: "the header's session of a visitor (NF-C1)" and "the header's session of a person signed in, in one render (NF-C2)", which count the statements; "the header's session of each account (C3.2)"; "the header's session of a staff session past its 12 hours (C3.2)"; and "the header's session when the database fails the session read (C3.4)".
-
 Every `src/data` function, Server Action and Route Handler that serves private data starts with one of these, save the two exceptions read below. **Deny by default:** a missing session, profile or capability, or a `"reauth"`, ends the call before any query runs. `"reauth"` is not `null`, so a caller that checks only for `null` lets it through.
 
 **First exception: a read by a password reset link's token.** `resetLinkRequirements(token)` (`src/data/auth/reset-link.ts`) tells the "Redefinir senha" screen (#24) whether to ask the acceptance and what the shortest password is: the screen reads it before it shows the form. Whoever opens the link usually has no session, so the token is the proof, as in Better Auth's own reset routes. A read may skip the session only when both hold:
@@ -62,6 +60,8 @@ Two statements of the condition are not verified by a test:
 
 - **Only GET.** The route exports only `GET`, and Next.js answers 405 to a method a Route Handler does not export (`node_modules/next/dist/docs/app/getting-started/route-handlers.md`, "Supported HTTP Methods"). No test calls another method.
 - **Constant time.** It comes from the code's design: the SHA-256 digests of the received header and of the expected one, always 32 bytes, are compared by `timingSafeEqual`. No test measures the time.
+
+**The site's header reads the session through the same gate.** `headerSession()` (`src/data/auth/header-session.ts`) answers only `"visitor"`, `"signed-in"` or `"staff"`, and serves no private data. Without a session cookie it answers `"visitor"` before any query. When the database fails the read it answers `"visitor"` too, with the failure in the log, so a public page still answers. A `"reauth"` session is `"signed-in"`, with no backoffice. Tests, in `src/data/auth/header-session.db.test.ts`: "the header's session of a visitor (NF-C1)" and "the header's session of a person signed in, in one render (NF-C2)", which count the statements; "the header's session of each account (C3.2)"; "the header's session of a staff session past its 12 hours (C3.2)"; and "the header's session when the database fails the session read (C3.4)".
 
 ## Auth flows go over HTTP
 
