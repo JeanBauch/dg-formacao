@@ -4,7 +4,7 @@ import Link from "next/link";
 import { texts } from "@/ui/backoffice/texts";
 import { Button } from "@/ui/primitives/button";
 import { cn } from "@/ui/primitives/utils";
-import type { Place } from "./session-links";
+import { type Place, sessionLinkClass } from "./session-place";
 
 // "Backoffice", to the backoffice's start, for a staff account (C3.2). Only the
 // server renders it, once the session read has found a staff role: its address
@@ -19,10 +19,7 @@ export function BackofficeLink({ place }: { place: Place }) {
     <Button
       asChild
       variant="ghost"
-      className={cn(
-        "h-10 px-4 text-label-md",
-        header && "max-lg:w-10 max-lg:px-0",
-      )}
+      className={cn(sessionLinkClass, header && "max-lg:w-10 max-lg:px-0")}
     >
       <Link href="/backoffice" prefetch={false}>
         {header && <LayoutDashboard className="size-5 lg:hidden" />}

@@ -2,8 +2,10 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { getFileInfo } from "prettier";
+import ts from "typescript";
 import { describe, expect, test } from "vitest";
 import { parse, parseAllDocuments } from "yaml";
+import { config as proxyConfig } from "@/proxy";
 
 // Seam 7 of the spec B: a test reads the repository's own files and checks
 // the rules the files must keep (B6.3 and B6.4). It runs in CI with the rest.
@@ -393,5 +395,95 @@ describe("the E2E's common test (C5.6)", () => {
     expect(opensAContextApart("await playwright.request.newContext()")).toBe(
       false,
     );
+  });
+});
+
+// NF-C5: a private page goes through the edge, so a link to it is not
+// prefetched, as its prefetch would reach the edge too. The private pages are
+// those of the edge's matcher. The check reads each <Link> whose address is
+// written out, as a string or the start of a template; one held in a variable
+// it does not see.
+describe("the links to the private pages (NF-C5)", () => {
+  const privatePaths = proxyConfig.matcher.map((path) =>
+    path.replace(/\/:path\*$/, ""),
+  );
+
+  function isPrivate(href: string) {
+    return privatePaths.some(
+      (path) =>
+        href.startsWith(path) && /^(?:$|[/?#])/.test(href.slice(path.length)),
+    );
+  }
+
+  // The address a link's `href` writes out, or its written start.
+  function writtenHref(value: ts.JsxAttributeValue | undefined) {
+    const expression =
+      value !== undefined && ts.isJsxExpression(value)
+        ? value.expression
+        : value;
+    if (expression === undefined) return null;
+    if (ts.isStringLiteralLike(expression)) return expression.text;
+    if (ts.isTemplateExpression(expression)) return expression.head.text;
+    return null;
+  }
+
+  // The addresses of the links to a private page that a source prefetches.
+  function prefetchedPrivateLinks(source: string) {
+    const file = ts.createSourceFile(
+      "source.tsx",
+      source,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX,
+    );
+    const found: string[] = [];
+    const visit = (node: ts.Node) => {
+      if (
+        (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+        node.tagName.getText(file) === "Link"
+      ) {
+        const attribute = (name: string) =>
+          node.attributes.properties
+            .filter(ts.isJsxAttribute)
+            .find((property) => property.name.getText(file) === name);
+        const href = writtenHref(attribute("href")?.initializer);
+        const prefetch = attribute("prefetch")?.initializer;
+        const notPrefetched =
+          prefetch !== undefined &&
+          ts.isJsxExpression(prefetch) &&
+          prefetch.expression?.kind === ts.SyntaxKind.FalseKeyword;
+        if (href !== null && isPrivate(href) && !notPrefetched)
+          found.push(href);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+    return found;
+  }
+
+  test("no link of src/ to a private page is prefetched", () => {
+    const prefetched = filesUnder("src")
+      .filter((file) => file.endsWith(".tsx") && !/\.test\.tsx$/.test(file))
+      .flatMap((file) =>
+        prefetchedPrivateLinks(readFileSync(file, "utf8")).map(
+          (href) => `${relative(root, file).replaceAll("\\", "/")}: ${href}`,
+        ),
+      );
+
+    expect(prefetched).toEqual([]);
+  });
+
+  test.each([
+    ['<Link href="/conta">a</Link>', ["/conta"]],
+    ['<Link href="/conta/perfil" className="x">a</Link>', ["/conta/perfil"]],
+    ["<Link href={`/backoffice/${id}`}>a</Link>", ["/backoffice/"]],
+    ['<Link href={"/backoffice?x=1"} />', ["/backoffice?x=1"]],
+    ['<Link href="/conta" prefetch={false}>a</Link>', []],
+    ['<Link href="/conta" prefetch={true}>a</Link>', ["/conta"]],
+    ['<Link href="/contato">a</Link>', []],
+    ['<Link href="/entrar">a</Link>', []],
+    ['<a href="/conta">a</a>', []],
+  ])("the check reads %s as prefetching %j", (source, found) => {
+    expect(prefetchedPrivateLinks(source)).toEqual(found);
   });
 });

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { forgotPasswordPagePath } from "@/domain/auth";
+import { SignInAgainNotice } from "@/ui/auth/sign-in-again-notice";
 import { SignInForm } from "@/ui/auth/sign-in-form";
 import { texts } from "@/ui/auth/texts";
 
@@ -26,7 +27,7 @@ export default function SignInPage({
     <>
       <h1 className="text-2xl font-semibold">{texts.signIn.title}</h1>
       <Suspense>
-        <SignInAgainNotice searchParams={searchParams} />
+        <SignInAgain searchParams={searchParams} />
       </Suspense>
       <SignInForm />
       <p>
@@ -47,15 +48,11 @@ export default function SignInPage({
 // Why the person is asked to sign in again, when a page brought them here for
 // it: a session no longer valid (`expirada`), or the staff's new sign-in
 // (`reauth`), for a staff session past its 12 hours (A4.9) or a sign-in too
-// old for an invite (A4.4). The latter's session may still be valid, so its
-// notice does not say it expired.
-async function SignInAgainNotice({
-  searchParams,
-}: {
-  searchParams: SearchParams;
-}) {
+// old for an invite (A4.4). The notice also has the header read the session
+// again (C3.2).
+async function SignInAgain({ searchParams }: { searchParams: SearchParams }) {
   const { expirada, reauth } = await searchParams;
-  if (expirada !== undefined) return <p>{texts.signIn.sessionExpired}</p>;
-  if (reauth !== undefined) return <p>{texts.signIn.signInAgain}</p>;
+  if (expirada !== undefined) return <SignInAgainNotice reason="expired" />;
+  if (reauth !== undefined) return <SignInAgainNotice reason="reauth" />;
   return null;
 }

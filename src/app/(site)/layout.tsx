@@ -12,6 +12,10 @@ import { SiteHeader } from "@/ui/site/site-header";
 // The header's session read starts here and is not awaited: the header waits
 // for it only in its session's place, inside a Suspense, so the layout stays in
 // the static shell (C3.3, the guide "Optimizing the static shell" of Next.js).
+// A client navigation never renders this layout again, so a page whose gate
+// refuses the session, and sends the person to the sign-in, leaves the header
+// as it was: the sign-in's notice then has the router render it again
+// (src/ui/auth/sign-in-again-notice.tsx).
 export default function SiteLayout({ children }: { children: ReactNode }) {
   return (
     <>

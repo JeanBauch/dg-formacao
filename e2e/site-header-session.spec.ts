@@ -4,6 +4,7 @@ import { seedHolder } from "../src/test/seed-accounts";
 import { adminState } from "./support/admin-state";
 import { expectNoAxeViolations } from "./support/axe";
 import { captureScreen } from "./support/captures";
+import { inE2eDatabase } from "./support/database";
 import {
   baseUrl,
   closedSignUpUrl,
@@ -12,6 +13,12 @@ import {
 import { signInThroughTheForm } from "./support/forms";
 import { holderState } from "./support/holder-state";
 import { moveFocus } from "./support/keyboard";
+import { expectReflowAt320 } from "./support/reflow";
+import {
+  expectLabelsAndVisibleFocus,
+  thirdPartyRequestsOf,
+} from "./support/screen";
+import { sessionTokenOf } from "./support/session-token";
 import { expect, test, threeEngines } from "./support/test";
 
 // Seam 5, against the production server: the session in the site's header
@@ -301,6 +308,41 @@ test(
   },
 );
 
+// A browser of its own signs the seed's holder in, so the session the test
+// deletes is its own, and the saved holder's stays. The click is a client
+// navigation, which keeps the site's layout, and the user's page's gate sends
+// it on to the sign-in by another: the sign-in has the header read the session
+// again. The router's navigation is the same in every engine: Chromium.
+test("a person whose session the server no longer has, who follows 'Minha conta', reaches the sign-in, which says the session expired, with the visitor's header (C3.2)", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/entrar?retorno=/");
+  await signInThroughTheForm(page, seedHolder);
+  await expect(page).toHaveURL(`${baseUrl}/`);
+  await expect(headerLink(page, "Minha conta")).toBeVisible();
+  const token = await sessionTokenOf(context);
+  const deleted = await inE2eDatabase(
+    (sql) => sql`delete from app.session where token = ${token} returning id`,
+  );
+  expect(deleted).toHaveLength(1);
+
+  await headerLink(page, "Minha conta").click();
+
+  await expect(page).toHaveURL(`${baseUrl}/entrar?expirada=1&retorno=/conta`);
+  await expect(
+    page
+      .getByRole("main")
+      .getByText("A sua sessão expirou. Entre de novo para continuar."),
+  ).toBeVisible();
+  await expect(headerLink(page, "Entrar")).toBeVisible();
+  await expect(headerLink(page, "Criar conta")).toBeVisible();
+  await expect(headerLink(page, "Minha conta")).toHaveCount(0);
+  await expect(banner(page).getByRole("button", { name: "Sair" })).toHaveCount(
+    0,
+  );
+});
+
 // The cookies a saved browser state holds, to put in a browser that has none.
 async function cookiesOf(state: string) {
   const { cookies } = JSON.parse(await readFile(state, "utf8")) as {
@@ -311,25 +353,28 @@ async function cookiesOf(state: string) {
 
 // How much the page's layout has shifted since it started to load, as the
 // browser measures it (CLS's entries), but for a shift right after an input.
+// The entries already buffered reach the observer's callback in a task of
+// their own, which may come before or after the timer's: the callback counts
+// those it is given, and the timer takes the rest, those not yet delivered.
 function layoutShiftOf(page: Page) {
   return page.evaluate(
     () =>
       new Promise<number>((resolve) => {
-        const observer = new PerformanceObserver(() => {});
+        type Shift = { value: number; hadRecentInput: boolean };
+        let sum = 0;
+        const count = (entries: PerformanceEntryList) => {
+          for (const entry of entries as unknown as Shift[])
+            if (!entry.hadRecentInput) sum += entry.value;
+        };
+        const observer = new PerformanceObserver((list) =>
+          count(list.getEntries()),
+        );
         observer.observe({ type: "layout-shift", buffered: true });
-        // The entries already buffered arrive in the observer's next task.
         setTimeout(() => {
-          const entries = observer.takeRecords() as unknown as {
-            value: number;
-            hadRecentInput: boolean;
-          }[];
+          count(observer.takeRecords());
           observer.disconnect();
-          resolve(
-            entries
-              .filter((entry) => !entry.hadRecentInput)
-              .reduce((sum, entry) => sum + entry.value, 0),
-          );
-        });
+          resolve(sum);
+        }, 100);
       }),
   );
 }
@@ -384,7 +429,9 @@ for (const width of [768, 1280]) {
 // C3.19: the captures of the header and the footer as a person signed in, at
 // 320, 768 and 1280 px and with the menu open at 320 px, and as the staff,
 // whose header has "Backoffice" too, at 768 and 1280 px, for the person who
-// checks the look. The axe reads the same screens. Chromium.
+// checks the look. The axe reads the same screens, and the tests beside them
+// check their names, their focus, their reflow and their third parties.
+// Chromium.
 test.describe("the captures", () => {
   // The pictures and the axe read the menu once its opening has ended.
   const animationsEnded = (page: Page) =>
@@ -401,6 +448,56 @@ test.describe("the captures", () => {
     ).toEqual(expected);
     for (const path of captures)
       expect((await stat(path)).size, path).toBeGreaterThan(0);
+  }
+
+  // The header's session controls, in their order, each reached by the
+  // keyboard after the navigation's last link, with its name, the one a
+  // screen reader reads where only an icon shows, and a focus that can be
+  // seen. The common helper walks the main content alone (screen.ts). The
+  // widths are those of each way the header shows them: below 1280 px "Minha
+  // conta" is its avatar alone, and below 1024 px "Backoffice" its icon.
+  async function expectSessionControlsNamedAndFocused(
+    page: Page,
+    names: string[],
+  ) {
+    for (const width of [1280, 1024, 768]) {
+      await page.setViewportSize({ width, height: 720 });
+      const controls = sessionPlace(page).locator("a[href], button");
+      await expect(controls).toHaveCount(names.length);
+      await banner(page)
+        .getByRole("navigation", { name: "Navegação principal" })
+        .getByRole("link")
+        .last()
+        .focus();
+      for (const [index, name] of names.entries()) {
+        const control = controls.nth(index);
+        await page.keyboard.press("Tab");
+        await expect(control, `${width}px`).toBeFocused();
+        await expect(control, `${width}px`).toBeVisible();
+        await expect(control, `${width}px`).toHaveAccessibleName(name);
+        const outline = await control.evaluate((element) => {
+          const { outlineStyle, outlineWidth } = getComputedStyle(element);
+          return { outlineStyle, outlineWidth };
+        });
+        expect(outline.outlineStyle, `${name} at ${width}px`).not.toBe("none");
+        expect(
+          parseFloat(outline.outlineWidth),
+          `${name} at ${width}px`,
+        ).toBeGreaterThan(0);
+      }
+    }
+  }
+
+  // At 320 px, the page and then its menu, opened, do not scroll sideways.
+  async function expectReflowWithTheMenu(page: Page) {
+    await page.setViewportSize({ width: 320, height: 720 });
+    await expectReflowAt320(page);
+    await page.getByRole("button", { name: "Abrir menu" }).click();
+    await expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible();
+    await animationsEnded(page);
+    await expectReflowAt320(page);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   }
 
   test.describe("signed in as the seed's holder", () => {
@@ -434,6 +531,21 @@ test.describe("the captures", () => {
         "captures/inicio-logado-menu-aberto-320px.png",
       ]);
     });
+
+    test("the home with a person signed in has its header's 'Minha conta' and 'Sair' named, with a visible focus, at each width, a visible focus on each link, no sideways scroll at 320px, the menu open or not, and loads nothing from third parties (C1.5, C1.6, C3.2)", async ({
+      page,
+    }) => {
+      const thirdParties = thirdPartyRequestsOf(page);
+      await page.goto("/");
+      await expect(headerLink(page, "Minha conta")).toBeVisible();
+
+      await expectSessionControlsNamedAndFocused(page, ["Minha conta", "Sair"]);
+      await expectLabelsAndVisibleFocus(page);
+      await expectReflowWithTheMenu(page);
+
+      await page.waitForLoadState("networkidle");
+      expect(thirdParties).toEqual([]);
+    });
   });
 
   test.describe("signed in as the seed's admin", () => {
@@ -456,6 +568,25 @@ test.describe("the captures", () => {
         "captures/inicio-equipe-1280px.png",
         "captures/inicio-equipe-768px.png",
       ]);
+    });
+
+    test("the home with the staff signed in has its header's 'Backoffice', 'Minha conta' and 'Sair' named, with a visible focus, at each width, a visible focus on each link, no sideways scroll at 320px, the menu open or not, and loads nothing from third parties (C1.5, C1.6, C3.2)", async ({
+      page,
+    }) => {
+      const thirdParties = thirdPartyRequestsOf(page);
+      await page.goto("/");
+      await expect(headerLink(page, "Backoffice")).toBeVisible();
+
+      await expectSessionControlsNamedAndFocused(page, [
+        "Backoffice",
+        "Minha conta",
+        "Sair",
+      ]);
+      await expectLabelsAndVisibleFocus(page);
+      await expectReflowWithTheMenu(page);
+
+      await page.waitForLoadState("networkidle");
+      expect(thirdParties).toEqual([]);
     });
   });
 });

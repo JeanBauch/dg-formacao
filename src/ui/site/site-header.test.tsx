@@ -219,6 +219,30 @@ test("following a session's link in the menu closes it (C3.9)", async () => {
   expect(screen.queryByRole("dialog", { name: "Menu" })).toBeNull();
 });
 
+// A click with a modifier key, or with a button other than the main one, opens
+// the link elsewhere, as a new tab, and the page stays: the four links leave
+// the menu open then, and the session's do the same.
+test.each([
+  ["Ctrl", { ctrlKey: true }],
+  ["Cmd", { metaKey: true }],
+  ["Shift", { shiftKey: true }],
+  ["Alt", { altKey: true }],
+  ["the middle button", { button: 1 }],
+])(
+  "a click with %s on a session's link in the menu leaves it open (C3.9)",
+  async (_, click) => {
+    await renderHeaderAt("/quem-somos", "signed-in");
+    const menu = openMenu();
+
+    fireEvent.click(
+      within(menu).getByRole("link", { name: "Minha conta" }),
+      click,
+    );
+
+    expect(screen.getByRole("dialog", { name: "Menu" })).toBeDefined();
+  },
+);
+
 // "Sair" does what the R0's does, with its message when it fails: here the
 // request never reaches the server, as when the network drops.
 const connectionFailure =

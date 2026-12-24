@@ -6,13 +6,8 @@ import { Button } from "@/ui/primitives/button";
 import { cn } from "@/ui/primitives/utils";
 import { BackofficeLink } from "./backoffice-link";
 import { HeaderSignOut } from "./header-sign-out";
+import { type Place, sessionLinkClass } from "./session-place";
 import { texts } from "./texts";
-
-// Where the session's links sit: in the header, from 768 px, or in its menu,
-// below it.
-export type Place = "header" | "menu";
-
-const linkClass = "h-10 px-4 text-label-md";
 
 // In the header, what makes the session's links fit the row below 1280 px,
 // with the place's width of site-header.tsx: between 768 and 1024 px, less
@@ -28,7 +23,7 @@ const inTheHeader = {
 // "Entrar" and "Criar conta", the visitor's.
 function VisitorLinks({ place }: { place: Place }) {
   const className = cn(
-    linkClass,
+    sessionLinkClass,
     place === "header" && inTheHeader.visitorLink,
   );
   return (
@@ -45,7 +40,10 @@ function VisitorLinks({ place }: { place: Place }) {
 
 // "Minha conta", to the user's page of the R0, with the prototype's avatar.
 // A private page goes through the edge, so its link is not prefetched
-// (NF-C5).
+// (NF-C5). Below 1280 px the avatar is all the header shows of the link, so
+// its icon carries meaning and keeps 3:1 (1.4.11): red on the circle at rest,
+// 3.02:1; on the hover's fill red would be 2.23:1, so the icon turns white,
+// 10.75:1.
 function AccountLink({ place }: { place: Place }) {
   const header = place === "header";
   return (
@@ -53,12 +51,12 @@ function AccountLink({ place }: { place: Place }) {
       asChild
       variant="ghost"
       className={cn(
-        "h-10 gap-2 pr-3 pl-1 text-label-md",
+        "group h-10 gap-2 pr-3 pl-1 text-label-md",
         header && inTheHeader.account,
       )}
     >
       <Link href="/conta" prefetch={false}>
-        <span className="grid size-8 place-items-center rounded-full bg-secondary text-primary">
+        <span className="grid size-8 place-items-center rounded-full bg-secondary text-primary group-hover:text-foreground">
           <CircleUserRound className="size-5" />
         </span>
         <span className={cn(header && inTheHeader.accountName)}>
@@ -113,7 +111,10 @@ export function SessionPlaceholder() {
     <Button
       asChild
       variant="ghost"
-      className={cn(linkClass, "hidden no-scripting:inline-flex max-md:h-11")}
+      className={cn(
+        sessionLinkClass,
+        "hidden no-scripting:inline-flex max-md:h-11",
+      )}
     >
       <Link href="/entrar">{texts.session.signIn}</Link>
     </Button>

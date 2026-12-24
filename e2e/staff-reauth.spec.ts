@@ -1,9 +1,9 @@
-import type { BrowserContext } from "@playwright/test";
 import { seedAdmin } from "../src/test/seed-accounts";
 import { inE2eDatabase } from "./support/database";
 import { baseUrl } from "./support/environment";
 import { signInThroughTheForm } from "./support/forms";
 import { messagesTo } from "./support/mailbox";
+import { sessionTokenOf } from "./support/session-token";
 import {
   fillTheInvite,
   invitedEmail,
@@ -19,19 +19,6 @@ import { expect, test } from "./support/test";
 // for. Those that sign in again end it. These run after every other test
 // (playwright.config.ts), as the new sign-in ends a session of a seed staff
 // account, but each ends only the one it made, and none depends on another.
-
-// Better Auth's session cookie, without the prefix it takes only under https.
-const sessionCookie = "better-auth.session_token";
-
-// The token of the browser's session. The cookie is signed: the token, a dot,
-// and the signature.
-async function sessionTokenOf(context: BrowserContext) {
-  const cookie = (await context.cookies()).find(
-    ({ name }) => name === sessionCookie,
-  );
-  expect(cookie, `the browser holds ${sessionCookie}`).toBeDefined();
-  return decodeURIComponent(cookie?.value ?? "").split(".")[0];
-}
 
 // Makes the session of this token as old as given, an interval of Postgres's,
 // by its creation, which is where a session's age counts from (A4.4, A4.9).

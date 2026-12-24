@@ -114,9 +114,19 @@ function MenuLinks({
   );
 }
 
-// A click handler that closes the menu when the click follows a link.
+// A click handler that closes the menu when the click follows a link in the
+// page, as Link's onNavigate does for the four: a click with a modifier key or
+// with a button other than the main one opens the link elsewhere, as a new
+// tab, and the menu stays open.
 function closeOnLink(close: () => void) {
   return (event: MouseEvent) => {
+    const elsewhere =
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey;
+    if (elsewhere) return;
     if (event.target instanceof Element && event.target.closest("a[href]"))
       close();
   };
