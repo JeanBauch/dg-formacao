@@ -150,12 +150,18 @@ test.describe("the menu below 768px (C3.9)", () => {
       expect(
         Math.abs(burger.y + burger.height / 2 - (brand.y + brand.height / 2)),
       ).toBeLessThan(8);
-      // The four links are in the menu, not in the header, at this width.
+      // The four links are in the menu, not in the header, at this width, and
+      // so are "Entrar" and "Criar conta".
       await expect(
         page
           .getByRole("banner")
           .getByRole("navigation", { name: "Navegação principal" }),
       ).toBeHidden();
+      for (const name of ["Entrar", "Criar conta"]) {
+        await expect(
+          page.getByRole("banner").getByRole("link", { name }),
+        ).toBeHidden();
+      }
     },
   );
 
@@ -239,6 +245,30 @@ test.describe("the menu below 768px (C3.9)", () => {
       ).toBeFocused();
     },
   );
+
+  // A notebook of 1280x1024 at 400% of zoom (C3.11, WCAG 1.4.10): the menu is
+  // taller than the window, and the page under it does not scroll while it is
+  // open, so the menu itself must scroll to its last link.
+  test.describe("in a window of 320x256", () => {
+    test.use({ viewport: { width: 320, height: 256 } });
+
+    test(
+      "the menu scrolls within the window, and its last link, 'Criar conta', is reached and followed",
+      threeEngines,
+      async ({ page }) => {
+        await page.goto("/");
+        await page.getByRole("button", { name: "Abrir menu" }).click();
+        await expect(menu(page)).toBeVisible();
+        const signUp = menu(page).getByRole("link", { name: "Criar conta" });
+
+        await signUp.focus();
+
+        await expect(signUp).toBeInViewport({ ratio: 1 });
+        await signUp.click();
+        await expect(page).toHaveURL(`${baseUrl}/cadastro`);
+      },
+    );
+  });
 
   test("following a link closes the menu", threeEngines, async ({ page }) => {
     await page.goto("/");
@@ -420,6 +450,38 @@ test.describe("with scripts off (C3.12)", () => {
       ]);
       for (const link of await footerLinks.all())
         await expect(link).toBeVisible();
+    });
+
+    // The footer's links are the spec's (C3.5), with no "Entrar": the header
+    // keeps it, on the brand's row, while "Criar conta" is the footer's.
+    test("the header shows 'Entrar' on the brand's row, inside the window, and it leads to the sign-in", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const header = page.getByRole("banner");
+      const signIn = header.getByRole("link", { name: "Entrar" });
+
+      await expect(signIn).toBeVisible();
+      await expect(signIn).toBeInViewport({ ratio: 1 });
+      await expect(
+        header.getByRole("link", { name: "Criar conta" }),
+      ).toBeHidden();
+      const brand = (await header
+        .getByRole("link", { name: "DG Formação IBAV Sorocaba" })
+        .boundingBox())!;
+      const box = (await signIn.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(brand.x + brand.width);
+      expect(
+        Math.abs(box.y + box.height / 2 - (brand.y + brand.height / 2)),
+      ).toBeLessThan(8);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+
+      await signIn.click();
+
+      await expect(page).toHaveURL(`${baseUrl}/entrar`);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+        "Entrar",
+      );
     });
   });
 });

@@ -309,8 +309,8 @@ describe("the shadcn primitives (C1.4)", () => {
 // C5.6: every E2E test opens its pages through the suite's common test, which
 // listens to the violations of the content security policy. A file that takes
 // `test` from Playwright, or opens a browser context of its own, would leave
-// its pages unwatched. The two files that open a page apart say why in a
-// comment at the call.
+// its pages unwatched. Each file that opens a page apart says why in a comment
+// at the call.
 describe("the E2E's common test (C5.6)", () => {
   const commonTest = "e2e/support/test.ts";
   const apartFromTheCommonTest = [

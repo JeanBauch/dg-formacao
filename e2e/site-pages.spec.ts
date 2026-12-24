@@ -15,10 +15,31 @@ const night = {
   color: "rgb(255, 255, 255)",
 };
 
+// The pages are shorter than the window: a long stretch at the end of the main
+// content gives them a scroll.
+async function makeThePageLong(page: Page) {
+  // After React has taken the page over: before it, hydration may drop a node
+  // it did not render. React marks each element it owns with a key of its own.
+  await page.waitForFunction(() =>
+    Object.keys(document.querySelector("main")!).some((key) =>
+      key.startsWith("__reactFiber"),
+    ),
+  );
+  await page.evaluate(() => {
+    const stretch = document.createElement("div");
+    stretch.style.height = "3000px";
+    document.querySelector("main")!.append(stretch);
+  });
+}
+
 async function expectNightHeaderAfterScrollingToTheEnd(page: Page) {
+  await makeThePageLong(page);
   await page.evaluate(() =>
     window.scrollTo(0, document.documentElement.scrollHeight),
   );
+  // A page that did not scroll would leave the header where it was whatever it
+  // does: the scroll must have happened.
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   const header = page.getByRole("banner");
   await expect(header).toHaveCount(1);
   await expect(header).toBeInViewport({ ratio: 1 });

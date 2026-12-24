@@ -1,4 +1,10 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { usePathname } from "next/navigation";
 import { SiteHeader } from "./site-header";
@@ -97,6 +103,21 @@ test("the first link of the page is 'Pular para o conteúdo', which leads to the
 
   expect(first.textContent).toBe("Pular para o conteúdo");
   expect(first.getAttribute("href")).toBe("#conteudo");
+});
+
+// The layout stays mounted between pages (C3.3), so a menu left open when the
+// path changes by another way than its links, as the browser's back button,
+// would stay over the new page and hold its focus.
+test("a menu left open closes when the page changes, as by the browser's back button (C3.9)", () => {
+  vi.mocked(usePathname).mockReturnValue("/quem-somos");
+  const { rerender } = render(<SiteHeader />);
+  fireEvent.click(screen.getByRole("button", { name: "Abrir menu" }));
+  expect(screen.getByRole("dialog", { name: "Menu" })).not.toBeNull();
+
+  vi.mocked(usePathname).mockReturnValue("/");
+  rerender(<SiteHeader />);
+
+  expect(screen.queryByRole("dialog", { name: "Menu" })).toBeNull();
 });
 
 test("the header is night whatever the page, and the menu's button is named and closed (C3.9)", () => {

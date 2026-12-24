@@ -27,7 +27,7 @@ export function SiteHeader() {
             <NavigationLinks />
           </Suspense>
         </nav>
-        <SessionLinks className="hidden md:flex" />
+        <SessionLinks place="header" />
         <HeaderMenu />
       </div>
     </header>

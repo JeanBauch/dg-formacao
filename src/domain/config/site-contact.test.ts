@@ -30,6 +30,13 @@ describe("the site's contact (C3.6)", () => {
     ["a relative path", "/contato"],
     ["an https address with credentials", "https://eu:senha@exemplo.example/"],
     ["an https address with no host", "https:///contato"],
+    // The parser reads a backslash as a slash in an https address: the first
+    // has no host the text names, the second hides credentials as a path.
+    ["an https address with a backslash for its host", "https://\\contato"],
+    [
+      "an https address with credentials behind a backslash",
+      "https://x\\@y.example",
+    ],
     ["a word", "contato"],
     ["an empty text", ""],
   ])("%s is refused", (_name, value) => {
@@ -48,6 +55,7 @@ describe("the site's map link (C3.6)", () => {
     ["an http address", "http://www.google.com/maps"],
     ["a javascript address", "javascript:alert(1)"],
     ["an e-mail address", "contato@dgformacao.example"],
+    ["an https address with a backslash", "https://\\maps.example"],
   ])("%s is refused", (_name, value) => {
     expect(() => siteMapLink(value)).toThrow(/map/i);
   });
