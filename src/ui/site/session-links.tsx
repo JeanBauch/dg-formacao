@@ -1,48 +1,121 @@
+import { CircleUserRound } from "lucide-react";
 import Link from "next/link";
+import { use } from "react";
+import type { HeaderSession } from "@/domain/auth";
 import { Button } from "@/ui/primitives/button";
 import { cn } from "@/ui/primitives/utils";
+import { BackofficeLink } from "./backoffice-link";
+import { HeaderSignOut } from "./header-sign-out";
 import { texts } from "./texts";
 
-// Where the two links sit in the header: from 768 px, both; below it, the menu
-// holds them, and the header none. With scripts off there is no menu (C3.12),
-// so below 768 px the header keeps "Entrar", with a 44 px target, and "Criar
-// conta" is the footer's.
+// Where the session's links sit: in the header, from 768 px, or in its menu,
+// below it.
+export type Place = "header" | "menu";
+
+const linkClass = "h-10 px-4 text-label-md";
+
+// In the header, what makes the session's links fit the row below 1280 px,
+// with the place's width of site-header.tsx: between 768 and 1024 px, less
+// room around and between a visitor's links; below 1280 px, "Minha conta" is
+// its avatar alone, its name kept for a screen reader.
 const inTheHeader = {
-  links: "hidden md:flex no-scripting:flex",
-  signIn: "max-md:h-11",
-  signUp: "max-md:hidden",
+  links: "md:max-lg:gap-2",
+  visitorLink: "md:max-lg:px-3",
+  account: "max-xl:px-1",
+  accountName: "max-xl:sr-only",
 };
 
-// "Entrar" and "Criar conta" (C3.2): the visitor's place in the header, and in
-// its menu. A person with a session sees them as well until the next ticket
-// reads the session (#144), which replaces this part.
-export function SessionLinks({
-  place,
-  onNavigate,
-}: {
-  place: "header" | "menu";
-  onNavigate?: () => void;
-}) {
+// "Entrar" and "Criar conta", the visitor's.
+function VisitorLinks({ place }: { place: Place }) {
+  const className = cn(
+    linkClass,
+    place === "header" && inTheHeader.visitorLink,
+  );
+  return (
+    <>
+      <Button asChild variant="ghost" className={className}>
+        <Link href="/entrar">{texts.session.signIn}</Link>
+      </Button>
+      <Button asChild className={className}>
+        <Link href="/cadastro">{texts.session.signUp}</Link>
+      </Button>
+    </>
+  );
+}
+
+// "Minha conta", to the user's page of the R0, with the prototype's avatar.
+// A private page goes through the edge, so its link is not prefetched
+// (NF-C5).
+function AccountLink({ place }: { place: Place }) {
   const header = place === "header";
   return (
-    <div className={cn("flex items-center gap-3", header && inTheHeader.links)}>
-      <Button
-        asChild
-        variant="ghost"
-        className={cn("h-10 px-4 text-label-md", header && inTheHeader.signIn)}
-      >
-        <Link href="/entrar" onClick={onNavigate}>
-          {texts.session.signIn}
-        </Link>
-      </Button>
-      <Button
-        asChild
-        className={cn("h-10 px-4 text-label-md", header && inTheHeader.signUp)}
-      >
-        <Link href="/cadastro" onClick={onNavigate}>
-          {texts.session.signUp}
-        </Link>
-      </Button>
+    <Button
+      asChild
+      variant="ghost"
+      className={cn(
+        "h-10 gap-2 pr-3 pl-1 text-label-md",
+        header && inTheHeader.account,
+      )}
+    >
+      <Link href="/conta" prefetch={false}>
+        <span className="grid size-8 place-items-center rounded-full bg-secondary text-primary">
+          <CircleUserRound className="size-5" />
+        </span>
+        <span className={cn(header && inTheHeader.accountName)}>
+          {texts.session.account}
+        </span>
+      </Link>
+    </Button>
+  );
+}
+
+// The session's part of the header and of its menu (C3.2): "Entrar" and
+// "Criar conta" for a visitor; "Minha conta" and "Sair" for a person signed
+// in; and "Backoffice" before them for a staff account. It reads the session
+// the server started to read, inside the header's Suspense, so the rest of the
+// header is in the static shell (C3.3). The link to the backoffice is a part
+// of the server alone, so its address reaches no one else (A4.7).
+export function SessionLinks({
+  session,
+  place,
+}: {
+  session: Promise<HeaderSession>;
+  place: Place;
+}) {
+  const state = use(session);
+  return (
+    <div
+      className={cn(
+        "flex items-center gap-3",
+        place === "header" ? inTheHeader.links : "flex-wrap",
+      )}
+    >
+      {state === "visitor" ? (
+        <VisitorLinks place={place} />
+      ) : (
+        <>
+          {state === "staff" && <BackofficeLink place={place} />}
+          <AccountLink place={place} />
+          <HeaderSignOut place={place} />
+        </>
+      )}
     </div>
+  );
+}
+
+// What the session's place holds while the session is read: nothing to see,
+// with scripts on, so "Entrar" never shows to a person signed in (C3.3).
+// Without scripts the place keeps this, as the browser never swaps it for the
+// session read (C3.12): "Entrar", with a 44 px target below 768 px, where it
+// sits on the brand's row, and "Criar conta" in the footer.
+export function SessionPlaceholder() {
+  return (
+    <Button
+      asChild
+      variant="ghost"
+      className={cn(linkClass, "hidden no-scripting:inline-flex max-md:h-11")}
+    >
+      <Link href="/entrar">{texts.session.signIn}</Link>
+    </Button>
   );
 }

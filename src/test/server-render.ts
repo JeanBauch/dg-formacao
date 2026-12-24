@@ -19,7 +19,13 @@ export async function inOneServerRender<T>(callers: (() => Promise<T>)[]) {
   const stream = renderToReadableStream(
     createElement(Fragment, null, ...components),
     {},
-    { onError: (error) => errors.push(error) },
+    // React takes what onError returns for the error's digest, a string or
+    // nothing: the error is only kept.
+    {
+      onError: (error) => {
+        errors.push(error);
+      },
+    },
   );
   await new Response(stream).text();
   if (errors.length > 0) throw errors[0];
