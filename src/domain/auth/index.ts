@@ -7,6 +7,7 @@ export {
 } from "./password-strength";
 export type { PasswordStrength } from "./password-strength";
 export { isEmailAddress } from "./email-address";
+export type { HeaderSession } from "./header-session";
 export {
   emailConfirmationDestination,
   forgotPasswordPagePath,

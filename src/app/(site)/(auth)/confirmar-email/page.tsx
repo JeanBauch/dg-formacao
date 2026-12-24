@@ -43,7 +43,9 @@ async function Confirmation({ searchParams }: { searchParams: SearchParams }) {
       <>
         <p>{texts.confirmEmail.confirmed}</p>
         <p>
-          <Link href="/conta" className="underline">
+          {/* A private page goes through the edge, so its link is not
+              prefetched (NF-C5). */}
+          <Link href="/conta" prefetch={false} className="underline">
             {texts.confirmEmail.userPageLink}
           </Link>
         </p>

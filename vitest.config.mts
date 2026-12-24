@@ -41,6 +41,14 @@ export default defineConfig({
       {
         extends: true,
         ssr: { resolve: { conditions: serverConditions } },
+        // In server code, Next.js's compiler resolves next/navigation to its
+        // server variant, which the package does not export by condition, so
+        // the database tests resolve it the same way.
+        resolve: {
+          alias: {
+            "next/navigation": "next/dist/api/navigation.react-server.js",
+          },
+        },
         test: {
           name: "db",
           environment: "node",

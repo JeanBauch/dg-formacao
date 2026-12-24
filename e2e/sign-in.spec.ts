@@ -107,7 +107,9 @@ test("a holder who signs out on the user's page has no session left, and the pag
   await signInThroughTheForm(page, seedHolder);
   await expect(page).toHaveURL(`${baseUrl}/conta`);
 
-  await page.getByRole("button", { name: "Sair" }).click();
+  // The user's page has a "Sair" in the header too (C6.6): this one is the
+  // page's own, in the main content.
+  await page.getByRole("main").getByRole("button", { name: "Sair" }).click();
 
   await expect(page).toHaveURL(`${baseUrl}/entrar`);
   expect(await sessionOf(page)).toBeNull();

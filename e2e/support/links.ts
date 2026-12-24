@@ -6,6 +6,21 @@ import type { Page } from "@playwright/test";
 // "not found" one by its content, since a "not found" decided as the request is
 // read answers 200, not 404 (C4.2).
 
+// The pages the links lead to that the other tickets of the spec create, which
+// still answer "not found" (C3.8). Each of those tickets deletes its own item.
+// When this spec ends, the catalog's is the only one left, and the spec D deals
+// with it. The walk over the links (site-links.spec.ts) and the count of the
+// prefetches (prefetch.spec.ts) leave them out.
+export const pagesStillToBuild = [
+  // The catalog, the spec D.
+  "/cursos",
+  // Quem Somos, which the ticket 7 ("Hero noturno e troca de tom do
+  // cabeçalho, com o começo de Quem Somos") starts: it deletes this item.
+  "/quem-somos",
+  // Nossa Fé, which the ticket 9 ("Nossa Fé") builds: it deletes this item.
+  "/nossa-fe",
+];
+
 export const notFoundTitle = "Página não encontrada";
 
 // Whether the page the browser is on is the "not found" one: its title and the

@@ -3,6 +3,15 @@ import { cn } from "@/ui/primitives/utils";
 import { focusRing } from "./focus";
 import { isCurrentPage, siteNavigation } from "./navigation";
 
+// The header's row between 768 and 1024 px, where the brand, the four links
+// and the session's place share a narrow line: each label on one line, without
+// its icon, which is decorative, and with less room around it, so the row fits
+// the window with no horizontal scroll, whatever the session (C3.3).
+const rowBetween768And1024 = {
+  link: "whitespace-nowrap md:max-lg:px-2.5",
+  icon: "md:max-lg:hidden",
+};
+
 // The four links, with their icon. It holds no state: whoever renders it
 // gives it the page's path, or null while the path is not known, which marks
 // no page as the current one. The server draws it that way as the fallback of
@@ -34,10 +43,16 @@ export function NavigationList({
             className={cn(
               "inline-flex items-center gap-2 rounded-lg px-3 py-2 text-label-md text-muted-foreground hover:text-foreground aria-[current=page]:font-bold aria-[current=page]:text-foreground aria-[current=page]:underline aria-[current=page]:decoration-primary aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-8",
               orientation === "column" && "w-full py-3 text-body-xl",
+              orientation === "row" && rowBetween768And1024.link,
               focusRing,
             )}
           >
-            <Icon className="size-4 shrink-0" />
+            <Icon
+              className={cn(
+                "size-4 shrink-0",
+                orientation === "row" && rowBetween768And1024.icon,
+              )}
+            />
             <span>{label}</span>
           </Link>
         </li>

@@ -51,10 +51,16 @@ export default defineConfig({
       dependencies: ["database"],
     },
     {
+      name: "admin",
+      testMatch: "admin.setup.ts",
+      use: { ...devices["Desktop Chrome"] },
+      dependencies: ["database"],
+    },
+    {
       name: "chromium",
       testIgnore: testsThatRunLast,
       use: { ...devices["Desktop Chrome"] },
-      dependencies: ["holder"],
+      dependencies: ["holder", "admin"],
     },
     // The other two engines run only the tests marked for the three of them
     // (C1.7, the tag in e2e/support/engines.ts), and the same tests of the
@@ -65,14 +71,14 @@ export default defineConfig({
       grep: threeEnginesGrep,
       testIgnore: testsThatRunLast,
       use: { ...devices["Desktop Firefox"] },
-      dependencies: ["holder"],
+      dependencies: ["holder", "admin"],
     },
     {
       name: "webkit",
       grep: threeEnginesGrep,
       testIgnore: testsThatRunLast,
       use: { ...devices["Desktop Safari"] },
-      dependencies: ["holder"],
+      dependencies: ["holder", "admin"],
     },
     // A password reset revokes every session of the account, the saved one
     // among them, and a lock stops its sign-in. So the tests that reset the

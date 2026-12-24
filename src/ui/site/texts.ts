@@ -11,7 +11,7 @@ export const texts = {
     ourFaith: "Nossa Fé",
     catalog: "Catálogo",
   },
-  session: { signIn: "Entrar", signUp: "Criar conta" },
+  session: { signIn: "Entrar", signUp: "Criar conta", account: "Minha conta" },
   menu: {
     title: "Menu",
     open: "Abrir menu",

@@ -17,6 +17,15 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
 });
 
+// A default <Link> prefetches the static shell of its page alone (NF-C5): the
+// session the header reads, and whatever else a page reads from the request,
+// wait for the navigation, so a prefetch runs no function and reads no
+// session. The links to the private pages are not prefetched at all, as their
+// prefetch would still go through the edge (the repository's test, "the links
+// to the private pages", finds one that is). No <Link> asks for a full
+// prefetch (`prefetch={true}`), which would render on the server again.
+export const ensureStatic = "shell";
+
 export const metadata: Metadata = {
   title: { template: "%s · DG Formação", default: "DG Formação" },
 };

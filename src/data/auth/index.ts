@@ -1,6 +1,7 @@
 // The public interface of the auth module.
 export { currentUser } from "./current-user";
 export { auth } from "./auth";
+export { headerSession } from "./header-session";
 export { sendInviteLink } from "./invite-link";
 export { deleteExpiredRateLimitRows } from "./rate-limit-cleanup";
 export { resetLinkRequirements } from "./reset-link";

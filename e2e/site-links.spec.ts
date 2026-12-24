@@ -1,21 +1,10 @@
-import { walkInternalLinks } from "./support/links";
+import { pagesStillToBuild, walkInternalLinks } from "./support/links";
 import { expect, test } from "./support/test";
 
 // Seam 5, against the production server: the walk over the public pages' links
 // (C3.8). From the home, every internal link is followed once, and none leads
-// to the "not found" page, whether its status is 404 or 200, but the ones of
-// the list below, which are the pages the other tickets of the spec create.
-// Each of them deletes its own item. When this spec ends, the catalog's is the
-// only one left, and the spec D deals with it.
-const pagesStillToBuild = [
-  // The catalog, the spec D.
-  "/cursos",
-  // Quem Somos, which the ticket 7 ("Hero noturno e troca de tom do
-  // cabeçalho, com o começo de Quem Somos") starts: it deletes this item.
-  "/quem-somos",
-  // Nossa Fé, which the ticket 9 ("Nossa Fé") builds: it deletes this item.
-  "/nossa-fe",
-];
+// to the "not found" page, whether its status is 404 or 200, but those of the
+// pages still to be built (pagesStillToBuild, e2e/support/links.ts).
 
 test("no internal link, from the home, leads to the not-found page, but those of the pages still to be built, and every link to a section leads to an element that exists (C3.8)", async ({
   page,
