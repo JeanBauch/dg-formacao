@@ -111,6 +111,9 @@ Computed with the WCAG 2.x formula; a translucent color is first composited over
 | F11 | night | menu item's primary highlight on popover | #DC2626 on #1E293B | 3.03:1 | 3:1 | yes |
 | F12 | day | command item's muted highlight on popover | #F8FAFC on #FFFFFF | 1.05:1 | 3:1 | **no** |
 | F13 | night | command item's muted highlight on popover | #1E293B on #1E293B | 1.00:1 | 3:1 | **no** |
+| N22 | night | "Minha conta"'s avatar icon (primary) on its circle (secondary over background) | #DC2626 on #232935 | 3.02:1 | 3:1 | yes |
+| N23 | night | the same red icon with the ghost button's hover (muted) under the circle, hence the icon turns white | #DC2626 on #353E4F | 2.23:1 | 3:1 | **no** |
+| N24 | night | the icon in foreground on that hover | #FFFFFF on #353E4F | 10.75:1 | 3:1 | yes |
 
 ### Over a photo
 

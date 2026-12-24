@@ -44,3 +44,6 @@ The rules in `.claude/skills/data-layer/SKILL.md`, `.claude/skills/auth-identity
 - Test behaviour through public interfaces at the agreed seams; no tests of private functions or internal calls.
 - Expected values come from the spec or a worked example, never recomputed the way the code computes them.
 - A bug fix starts with a failing regression test.
+- An E2E test proves only what needs a real browser and server: navigation, focus and keyboard, layout, response headers and status, a real request. What a component or unit test can see, such as text, links and attributes, is tested there. More E2E tests are not more coverage: each one adds CI time and a chance to flake.
+- Each E2E test names the criterion it proves. A matrix of engines, widths, pages or sessions is only as wide as that criterion asks. A layout check, such as no horizontal scroll, still runs at the narrowest width of each layout (the lower edge of each breakpoint): that is where a layout breaks first.
+- An E2E test waits for something the page shows (a role, a URL, a response), never for a fixed time.

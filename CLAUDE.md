@@ -43,7 +43,9 @@ Claude Code reads this file instead of AGENTS.md, so the Next.js agent rules are
 - Never run the database suite (`pnpm test`) in the background: there is a single test database, and the verify-gate hook runs tests too.
 - A module with a zod schema that the browser loads imports `@/domain/zod-jitless` first, before it creates the schema: zod 4 tests whether eval is allowed with `new Function`, the CSP blocks it, and the E2E fails the screen on that violation (`src/domain/zod-jitless.ts` has the reason). The module also joins `modulesWithSchemasTheBrowserLoads` in `src/domain/zod-jitless.test.ts`, the test that proves the import.
 - Every E2E file imports `test` from `e2e/support/test.ts`, never from `@playwright/test`: that test's `context` listens to the CSP violations.
-- Open a context or page with `browser.newContext` or `browser.newPage` only in a file of `apartFromTheCommonTest` in `src/domain/config/repository-files.test.ts` (two today), with a comment at the call saying why; a new one joins that list.
+- Open a context or page with `browser.newContext` or `browser.newPage` only in a file of `apartFromTheCommonTest` in `src/domain/config/repository-files.test.ts` (three today), with a comment at the call saying why; a new one joins that list.
+- A Next.js upgrade reminder in the output of `next dev` or `next build` becomes a note in the session report and a PR of its own, never an upgrade inside a ticket.
+- `pnpm build` without `BETTER_AUTH_SECRET` prints Better Auth's default-secret warning, because the build loads each route's module, and with them the auth module. It is expected in the build. At runtime, under `NODE_ENV=production`, Better Auth refuses to sign without the secret (see the `Dockerfile`).
 
 <!-- Filled by /retro: only things Claude got wrong twice. -->
 
