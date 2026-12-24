@@ -334,6 +334,13 @@ _No código_: `GET /api/health`, `checkDatabase`.
 **Relatório de capacidade**:
 Relatório diário, rodado no GitHub Actions, que mede o uso de cada cota gratuita e abre issues quando ela se aproxima do teto.
 
+### Site
+
+**Contato do site**:
+O canal único pelo qual o site diz como falar com a equipe: um e-mail, ou um endereço `https:` (WhatsApp ou formulário externo). Qualquer outro esquema é recusado quando o valor é lido, e um endereço de outro site abre na mesma aba e diz que leva a outro site. Alimenta o "Fale Conosco" do rodapé, e a página do curso (spec D) usa o mesmo.
+_No código_: `siteConfiguration.contact`, lido por `siteContactLink`.
+_Evitar_: contato (sozinho), canal de atendimento
+
 ### Pendentes
 
 **Membro**:

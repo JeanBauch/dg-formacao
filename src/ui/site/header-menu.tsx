@@ -1,0 +1,104 @@
+"use client";
+
+import { MenuIcon, XIcon } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Button } from "@/ui/primitives/button";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetTitle,
+  SheetTrigger,
+} from "@/ui/primitives/sheet";
+import { NavigationList } from "./navigation-list";
+import { SessionLinks } from "./session-links";
+import { texts } from "./texts";
+
+// The width from which the header shows the four links itself (Tailwind's
+// `md`), and so has no use for the menu.
+const wideWindow = "(min-width: 768px)";
+
+// The menu below 768 px (C3.9): the four links, "Entrar" and "Criar conta" in
+// a panel that holds the focus, closes with Esc and gives the focus back to
+// its button. The panel is a portal in <body>, which is the day's tone, so it
+// is night by its own class. It is as tall as the window at most, and scrolls
+// within it, so a short window still reaches its last links (WCAG 1.4.10). The
+// button needs a script, so the stylesheet hides it when scripts are off
+// (C3.12): the footer then carries the links.
+export function HeaderMenu() {
+  const [open, setOpen] = useState(false);
+
+  // A window that grows to the header's own links leaves the menu behind.
+  useEffect(() => {
+    const wide = window.matchMedia(wideWindow);
+    const closeWhenWide = (event: MediaQueryListEvent) => {
+      if (event.matches) setOpen(false);
+    };
+    wide.addEventListener("change", closeWhenWide);
+    return () => wide.removeEventListener("change", closeWhenWide);
+  }, []);
+
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger asChild>
+        <Button
+          variant="ghost"
+          aria-label={texts.menu.open}
+          className="size-11 md:hidden no-scripting:hidden"
+        >
+          <MenuIcon className="size-6" />
+        </Button>
+      </SheetTrigger>
+      <SheetContent
+        side="top"
+        aria-describedby={undefined}
+        className="dark max-h-dvh gap-0 overflow-y-auto bg-background text-foreground motion-reduce:animate-none motion-reduce:transition-none"
+      >
+        <div className="flex h-(--site-header-height) shrink-0 items-center justify-between px-5">
+          <SheetTitle className="font-display text-headline-sm text-foreground">
+            {texts.menu.title}
+          </SheetTitle>
+          <SheetClose asChild>
+            <Button
+              variant="ghost"
+              aria-label={texts.menu.close}
+              className="size-11"
+            >
+              <XIcon className="size-6" />
+            </Button>
+          </SheetClose>
+        </div>
+        <MenuLinks close={() => setOpen(false)} />
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+// Rendered only while the panel is open, so the router's path is read in the
+// browser, after the page is there.
+function MenuLinks({ close }: { close: () => void }) {
+  const pathname = usePathname();
+
+  // The layout stays mounted between pages (C3.3): a page reached while the
+  // menu is open by another way than its links, as the browser's back button,
+  // closes it, or it would stay over the new page and hold its focus. The
+  // router is the system outside React that this follows.
+  const [openedOn] = useState(pathname);
+  useEffect(() => {
+    if (pathname !== openedOn) close();
+  }, [pathname, openedOn, close]);
+
+  return (
+    <div className="flex flex-col gap-6 px-5 pb-6">
+      <nav aria-label={texts.menu.navigationLabel}>
+        <NavigationList
+          pathname={pathname}
+          orientation="column"
+          onNavigate={close}
+        />
+      </nav>
+      <SessionLinks place="menu" onNavigate={close} />
+    </div>
+  );
+}

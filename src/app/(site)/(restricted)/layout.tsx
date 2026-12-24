@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { MainContent } from "@/ui/site/main-content";
+import { SiteFooter } from "@/ui/site/site-footer";
 
 // The backoffice (/backoffice), the staff's area: out of the search index
 // (skill seo). Whoever has no session cookie is taken to the sign-in at the
@@ -22,8 +24,11 @@ export default function BackofficeLayout({
   children: ReactNode;
 }) {
   return (
-    <main className="mx-auto flex w-full max-w-md flex-col gap-6 px-4 py-12">
-      {children}
-    </main>
+    <>
+      <MainContent className="mx-auto flex w-full max-w-md flex-col gap-6 px-4 py-12">
+        {children}
+      </MainContent>
+      <SiteFooter />
+    </>
   );
 }

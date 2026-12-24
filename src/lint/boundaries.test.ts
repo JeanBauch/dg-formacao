@@ -94,7 +94,7 @@ import "@/infra/mailer";
 
   test("the real code's lint configuration tells the import rules to ignore node_modules", async () => {
     const { settings } = (await repoEslint.calculateConfigForFile(
-      resolve(repoRoot, "src/app/page.tsx"),
+      resolve(repoRoot, "src/app/(site)/(public)/page.tsx"),
     )) as Linter.Config;
     const patterns = (settings?.["import/ignore"] ?? []) as string[];
     const isIgnored = (path: string) =>
@@ -103,7 +103,7 @@ import "@/infra/mailer";
       );
 
     expect(isIgnored("node_modules/next/server.js")).toBe(true);
-    expect(isIgnored("src/app/page.tsx")).toBe(false);
+    expect(isIgnored("src/app/(site)/(public)/page.tsx")).toBe(false);
   });
 });
 
@@ -155,7 +155,7 @@ describe("the error reporting's SDK stays in the infrastructure layer (B4.4)", (
     "src/instrumentation.ts",
     "src/instrumentation-client.ts",
     "src/app/global-error.tsx",
-    "src/app/(app)/error.tsx",
+    "src/app/(site)/(app)/error.tsx",
   ])("the rule applies to the real code, in %s", async (path) => {
     const [file] = await repoEslint.lintText(
       `import { captureException } from "@sentry/nextjs";
@@ -400,7 +400,7 @@ describe("only the audit module writes the security log, and nothing reads it bu
     );
   }
 
-  test.each(["src/app/page.tsx", "src/data/auth/probe.js"])(
+  test.each(["src/app/(site)/(public)/page.tsx", "src/data/auth/probe.js"])(
     "the rule applies to the real code, in %s",
     async (path) => {
       const [file] = await lintRealFile(path);
@@ -520,7 +520,7 @@ describe("only the jobs layer reaches the cleanups, and only the job's route rea
   });
 
   test.each([
-    "src/app/page.tsx",
+    "src/app/(site)/(public)/page.tsx",
     "src/actions/auth/invite-staff.ts",
     "src/app/api/auth/[...all]/route.ts",
   ])("the rules apply to the real code, in %s", async (path) => {
@@ -661,13 +661,13 @@ describe("the examples stay out of the repository checks (A6.7)", () => {
       `import type { Resend } from "resend";
 export type Client = Resend;
 `,
-      { filePath: resolve(repoRoot, "src/app/page.tsx") },
+      { filePath: resolve(repoRoot, "src/app/(site)/(public)/page.tsx") },
     );
     const [untypedArgument] = await repoEslint.lintText(
       `declare function runUseCase(input: string): void;
 runUseCase(JSON.parse("1"));
 `,
-      { filePath: resolve(repoRoot, "src/app/page.tsx") },
+      { filePath: resolve(repoRoot, "src/app/(site)/(public)/page.tsx") },
     );
 
     expect(providerImport.messages.map((m) => m.ruleId)).toEqual([

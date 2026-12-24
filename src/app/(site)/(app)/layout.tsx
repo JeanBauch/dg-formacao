@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { SessionRenewal } from "@/ui/auth/session-renewal";
+import { MainContent } from "@/ui/site/main-content";
+import { SiteFooter } from "@/ui/site/site-footer";
 
 // The private area: out of the search index (skill seo). Whoever has no
 // session cookie is taken to the sign-in at the edge (src/proxy.ts), and each
@@ -15,9 +17,12 @@ export const metadata: Metadata = {
 
 export default function PrivateLayout({ children }: { children: ReactNode }) {
   return (
-    <main className="mx-auto flex w-full max-w-md flex-col gap-6 px-4 py-12">
-      {children}
-      <SessionRenewal />
-    </main>
+    <>
+      <MainContent className="mx-auto flex w-full max-w-md flex-col gap-6 px-4 py-12">
+        {children}
+        <SessionRenewal />
+      </MainContent>
+      <SiteFooter />
+    </>
   );
 }
