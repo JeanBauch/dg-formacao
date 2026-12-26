@@ -12,9 +12,11 @@ import { setHeaderTone } from "./header-tone";
 // page that reopens scrolled, as by the browser's back button, paints no night
 // frame before the day one (C3.15). The read is made twice, in a layout effect
 // and again in the frame's animation callback, since the browser's back button
-// puts the scroll back only after the effect has run. With Cache
-// Components, a page left behind is hidden and its effects are cleaned up: the
-// header turns night, and the observation starts again when the page is back.
+// puts the scroll back only after the effect has run. The header's height is in
+// rem, so it changes with the browser's font size on an open page: the
+// observation starts again at the new height. With Cache Components, a page left
+// behind is hidden and its effects are cleaned up: the header turns night, and
+// the observation starts again when the page is back.
 export function NightHeroSection({
   labelledBy,
   children,
@@ -31,21 +33,38 @@ export function NightHeroSection({
     );
     // One pixel under the header: a hero whose end only touches it, as when
     // the link to the next section is followed, has passed under it.
-    const line = (header?.offsetHeight ?? 0) + 1;
-    const toneFor = (day: boolean) => setHeaderTone(day ? "day" : "night");
+    const lineUnderHeader = () => (header?.offsetHeight ?? 0) + 1;
+    const setTone = (heroPassed: boolean) =>
+      setHeaderTone(heroPassed ? "day" : "night");
 
-    const read = () => toneFor(section.getBoundingClientRect().bottom < line);
-    read();
-    const frame = requestAnimationFrame(read);
-    const observer = new IntersectionObserver(
-      // Entries of more than one frame may arrive at once: the last is now.
-      (entries) => toneFor(!entries.at(-1)!.isIntersecting),
-      { rootMargin: `-${line}px 0px 0px 0px` },
-    );
-    observer.observe(section);
+    let line = lineUnderHeader();
+    const setToneFromScroll = () =>
+      setTone(section.getBoundingClientRect().bottom < line);
+    setToneFromScroll();
+    const frame = requestAnimationFrame(setToneFromScroll);
+
+    const observeHeroEnd = () => {
+      const observer = new IntersectionObserver(
+        // Entries of more than one frame may arrive at once: the last is now.
+        (entries) => setTone(!entries.at(-1)!.isIntersecting),
+        { rootMargin: `-${line}px 0px 0px 0px` },
+      );
+      observer.observe(section);
+      return observer;
+    };
+    let heroEnd = observeHeroEnd();
+    const headerSize = new ResizeObserver(() => {
+      if (lineUnderHeader() === line) return;
+      line = lineUnderHeader();
+      heroEnd.disconnect();
+      heroEnd = observeHeroEnd();
+    });
+    if (header) headerSize.observe(header);
+
     return () => {
       cancelAnimationFrame(frame);
-      observer.disconnect();
+      headerSize.disconnect();
+      heroEnd.disconnect();
       setHeaderTone("night");
     };
   }, []);

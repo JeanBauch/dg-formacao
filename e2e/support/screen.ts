@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { baseUrl } from "./environment";
 import { expect } from "./test";
 
@@ -44,12 +44,17 @@ export async function expectLabelsAndVisibleFocus(page: Page) {
   expect(controls.length).toBeGreaterThan(0);
   for (const control of controls) {
     await page.keyboard.press("Tab");
-    await expect(control).toBeFocused();
-    const outline = await control.evaluate((element) => {
-      const { outlineStyle, outlineWidth } = getComputedStyle(element);
-      return { outlineStyle, outlineWidth };
-    });
-    expect(outline.outlineStyle).not.toBe("none");
-    expect(parseFloat(outline.outlineWidth)).toBeGreaterThan(0);
+    await expectVisibleFocus(control);
   }
+}
+
+// The control has the focus, and an outline that shows it.
+export async function expectVisibleFocus(control: Locator) {
+  await expect(control).toBeFocused();
+  const outline = await control.evaluate((element) => {
+    const { outlineStyle, outlineWidth } = getComputedStyle(element);
+    return { outlineStyle, outlineWidth };
+  });
+  expect(outline.outlineStyle).not.toBe("none");
+  expect(parseFloat(outline.outlineWidth)).toBeGreaterThan(0);
 }

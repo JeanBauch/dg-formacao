@@ -1,17 +1,19 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import AboutUsPage from "./page";
 
-// jsdom has no IntersectionObserver, which the hero uses to follow the scroll.
-// What the scroll does to the header is the E2E's (e2e/about-us.spec.ts).
+// jsdom has neither observer, which the hero uses to follow the scroll and the
+// header's size. What they do to the header is the E2E's
+// (e2e/about-us.spec.ts).
 beforeEach(() => {
-  vi.stubGlobal(
-    "IntersectionObserver",
-    class {
-      observe() {}
-      disconnect() {}
-    },
-  );
+  class Observer {
+    observe() {}
+    disconnect() {}
+  }
+  vi.stubGlobal("IntersectionObserver", Observer);
+  vi.stubGlobal("ResizeObserver", Observer);
 });
 
 afterEach(() => {
@@ -94,4 +96,94 @@ test("the hero's photo is decorative, with an empty alternative text (C2.5)", ()
 
   expect(images.map((image) => image.getAttribute("alt"))).toEqual([""]);
   expect(images[0].getAttribute("src")).toMatch(/^\/photos\/about-hero-/);
+});
+
+// Seam 7 of the spec (C7.7): the color pairs of the text over a hero's photo,
+// computed again from the theme's colors and the grounds the page draws, with
+// the worst photo behind them, a white one. The ratios are TOKENS.md's (G3, G5
+// and G6).
+
+type Rgb = [number, number, number];
+
+// The colors of the night's tone, as globals.css declares them.
+function nightColors() {
+  const css = readFileSync(
+    resolve(import.meta.dirname, "../../../globals.css"),
+    "utf8",
+  );
+  const night = css.slice(css.indexOf("\n.dark {"));
+  return new Map(
+    [...night.matchAll(/--([\w-]+): #([0-9a-f]{6});/g)].map(([, name, hex]) => [
+      name,
+      [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16)) as Rgb,
+    ]),
+  );
+}
+
+// WCAG 2.x: a color's relative luminance, and the ratio of two.
+function luminance(color: Rgb) {
+  const [r, g, b] = color.map((channel) => {
+    const value = channel / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: Rgb, b: Rgb) {
+  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (high + 0.05) / (low + 0.05);
+}
+
+const white: Rgb = [255, 255, 255];
+
+// The night's background at the opacity the element draws it, over a white photo.
+function nightGround(element: Element) {
+  const opacity =
+    Number(/(?:^| )bg-background\/(\d+)(?: |$)/.exec(element.className)![1]) /
+    100;
+  const color = nightColors()
+    .get("background")!
+    .map((channel, at) =>
+      Math.round(channel * opacity + white[at] * (1 - opacity)),
+    ) as Rgb;
+  return { opacity, color };
+}
+
+test("the veil behind the hero's text gives white 7.09:1 over a white photo, and muted text 2.78:1, so every text of the hero is white (C7.7)", () => {
+  const { container } = render(<AboutUsPage />);
+  const veil = container.querySelector('[data-slot="night-hero-veil"]')!;
+
+  const { opacity, color } = nightGround(veil);
+
+  expect(opacity).toBeGreaterThanOrEqual(0.7);
+  const colors = nightColors();
+  expect(contrast(white, color)).toBeCloseTo(7.09, 1);
+  expect(contrast(colors.get("muted-foreground")!, color)).toBeCloseTo(2.78, 1);
+  // Each class of the hero that colors a text, with the color it gives: the
+  // name after `text-` is a color of the theme, and not a size.
+  const hero = container.querySelector('[data-slot="night-hero"]')!;
+  const textColors = [hero, ...hero.querySelectorAll("*")].flatMap((element) =>
+    [...element.classList]
+      .map((name) => /(?:^|:)text-([\w-]+)(.*)$/.exec(name))
+      .filter((match) => match !== null && colors.has(match[1]))
+      .map((match) => [match![0], colors.get(match![1])]),
+  );
+  expect(textColors).toContainEqual(["text-foreground", white]);
+  expect(
+    textColors.filter(
+      ([name, color]) =>
+        String(name).includes("/") || String(color) !== String(white),
+    ),
+  ).toEqual([]);
+});
+
+test("the hero's label is a pill of the night's ground at 70%, with white text, which gives 7.09:1 over a white photo (C7.7)", () => {
+  render(<AboutUsPage />);
+  const pill = screen.getByText("Quem Somos");
+
+  const { opacity, color } = nightGround(pill);
+
+  expect(opacity).toBe(0.7);
+  expect(contrast(white, color)).toBeCloseTo(7.09, 1);
+  expect([...pill.classList]).toContain("text-foreground");
 });

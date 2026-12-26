@@ -8,6 +8,7 @@ import { holderState } from "./support/holder-state";
 import { expectReflowAt, expectReflowAt320 } from "./support/reflow";
 import {
   expectLabelsAndVisibleFocus,
+  expectVisibleFocus,
   thirdPartyRequestsOf,
 } from "./support/screen";
 import { expect, test, threeEngines } from "./support/test";
@@ -63,8 +64,16 @@ async function expectHeaderTone(page: Page, tone: Tone) {
   await expect(banner(page)).toHaveCSS("color", colors[tone].foreground);
 }
 
+// A web font that arrives late changes the lines of a text, and with them the
+// place of what comes after: a position is read once the fonts are there.
+const fontsReady = (page: Page) =>
+  page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+
 // The scroll position at which the hero's end reaches the header's lower edge.
 async function heroEndUnderHeader(page: Page) {
+  await fontsReady(page);
   const end = await hero(page).evaluate(
     (element) => element.getBoundingClientRect().bottom + window.scrollY,
   );
@@ -87,6 +96,25 @@ const animationsEnded = (page: Page) =>
     .poll(() => page.evaluate(() => document.getAnimations().length))
     .toBe(0);
 
+// Waits until the page has answered its last scroll, for an assertion that the
+// tone did NOT change, which the old tone would pass at once. An observer made
+// after the scroll hears of it in the same turn as the hero's, and after it,
+// since the browser tells the observers in the order they were made. Then the
+// change of tone, if there was one, runs to its end.
+async function scrollObserved(page: Page) {
+  await page.evaluate(async () => {
+    await new Promise<void>((resolve) => {
+      const probe = new IntersectionObserver(() => {
+        probe.disconnect();
+        resolve();
+      });
+      probe.observe(document.documentElement);
+    });
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  });
+  await animationsEnded(page);
+}
+
 for (const size of [
   { width: 320, height: 640 },
   { width: 1280, height: 720 },
@@ -101,18 +129,46 @@ for (const size of [
       const end = await heroEndUnderHeader(page);
 
       await scrollTo(page, Math.floor(end) - 2);
+      await scrollObserved(page);
       await expectHeaderTone(page, "night");
       await scrollTo(page, Math.ceil(end));
       await expectHeaderTone(page, "day");
       // The end of the page, where the night footer may pass under the header:
       // only the hero darkens it.
       await scrollTo(page, 100_000);
+      await scrollObserved(page);
       await expectHeaderTone(page, "day");
       await scrollTo(page, 0);
       await expectHeaderTone(page, "night");
     },
   );
 }
+
+// The header's height is in rem: with a larger default font on an open page, the
+// header is taller, and the tone still changes at its lower edge.
+test("when the text grows on the open page, the header still turns day once the hero's end passes under it (C3.13)", async ({
+  page,
+}) => {
+  await page.goto("/quem-somos");
+  await expectHeaderTone(page, "night");
+  const before = (await banner(page).boundingBox())!.height;
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "32px";
+  });
+
+  await expect
+    .poll(async () => (await banner(page).boundingBox())!.height)
+    .toBe(before * 2);
+  // The hero's button grows to its new size in a transition, and the hero with it.
+  await animationsEnded(page);
+  const end = await heroEndUnderHeader(page);
+  await scrollTo(page, Math.floor(end) - 2);
+  await scrollObserved(page);
+  await expectHeaderTone(page, "night");
+  await scrollTo(page, Math.ceil(end));
+  await expectHeaderTone(page, "day");
+});
 
 // Watches every frame the browser is about to draw, and counts those that show
 // Quem Somos scrolled past its hero, and those of them with a night header.
@@ -311,6 +367,54 @@ for (const size of [
   });
 }
 
+// The page left behind takes the tone back to night while the menu still closes.
+// Its closing is slowed down, so the new page is there before it ends.
+for (const leaving of ["a link of the menu", "the browser's back button"]) {
+  test(`the menu opened in day stays in day while it closes, when the page is left by ${leaving} (C3.17)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto("/");
+    await openMenu(page);
+    await menu(page).getByRole("link", { name: "Quem Somos" }).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: title }),
+    ).toBeVisible();
+    await expect(menu(page)).toHaveCount(0);
+    await scrollPastTheHero(page);
+    await openMenu(page);
+    await animationsEnded(page);
+    await expectMenuPairs(page, "day");
+    await page.addStyleTag({
+      content:
+        '[data-slot="sheet-content"][data-state="closed"] { animation-duration: 3s !important; }',
+    });
+
+    if (leaving === "a link of the menu")
+      await menu(page).getByRole("link", { name: "Início" }).click();
+    else await page.goBack();
+
+    // By their slot: the menu that closes still hides the page from the roles.
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.locator('[data-slot="site-header"]')).toHaveCSS(
+      "background-color",
+      colors.night.background,
+    );
+    const panel = page.locator('[data-slot="sheet-content"]');
+    await expect(panel).toHaveAttribute("data-state", "closed");
+    expect(
+      await panel.evaluate((element) => {
+        const { backgroundColor, color } = getComputedStyle(element);
+        return { backgroundColor, color };
+      }),
+    ).toEqual({
+      backgroundColor: colors.day.background,
+      color: colors.day.foreground,
+    });
+    await expect(panel).toHaveCount(0);
+  });
+}
+
 test.describe("signed in as the seed's holder", () => {
   test.use({ storageState: holderState });
 
@@ -374,12 +478,32 @@ test("'Conhecer Nossa História', followed by the keyboard, leaves the section's
   const header = (await banner(page).boundingBox())!;
   const heading = (await historyTitle(page).boundingBox())!;
   expect(heading.y).toBeGreaterThanOrEqual(header.y + header.height);
-  // The section has no control: the next one is the first after it, the
-  // footer's.
+  // The keyboard goes on from the section, which has no control: the next one
+  // is the first after it, the footer's.
+  await expect(page.locator("#historia")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(
     page.getByRole("contentinfo").locator("a[href]").first(),
   ).toBeFocused();
+});
+
+test("after 'Conhecer Nossa História' and a link to another page, the browser's back button shows Quem Somos again, where it was (C7.5, C3.15)", async ({
+  page,
+}) => {
+  await page.goto("/quem-somos");
+  await page.getByRole("link", { name: "Conhecer Nossa História" }).click();
+  await expect(page).toHaveURL(/#historia$/);
+  await expectHeaderTone(page, "day");
+  await clickInPlace(banner(page).getByRole("link", { name: "Início" }));
+  await expect(
+    page.getByRole("heading", { level: 1, name: "DG Formação" }),
+  ).toBeVisible();
+
+  await page.goBack();
+
+  await expect(page).toHaveURL(/\/quem-somos#historia$/);
+  await expect(historyTitle(page)).toBeInViewport({ ratio: 1 });
+  await expectHeaderTone(page, "day");
 });
 
 test("while the hero's photo loads, its frame has the muted color of the night and the hero's size, nothing moves as it arrives, and no address is data: (C2.4)", async ({
@@ -396,6 +520,7 @@ test("while the hero's photo loads, its frame has the muted color of the night a
   expect(
     await image.evaluate((img) => (img as HTMLImageElement).complete),
   ).toBe(false);
+  await fontsReady(page);
   const frameBefore = await frame.boundingBox();
   const headingBefore = await heading.boundingBox();
   expect(frameBefore).toEqual(await hero(page).boundingBox());
@@ -482,36 +607,80 @@ test("with the database out of reach, Quem Somos answers 200 with its whole text
 });
 
 test(
-  "Quem Somos does not scroll sideways at 320px (C7.8)",
+  "Quem Somos does not scroll sideways at 320px, at the top or scrolled (C7.8)",
   threeEngines,
   async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 720 });
     await page.goto("/quem-somos");
 
+    await expectReflowAt320(page);
+    await scrollPastTheHero(page);
     await expectReflowAt320(page);
   },
 );
 
 // The lower edge of each wider layout; 1280px is where "Minha conta" shows its
 // text.
-test("Quem Somos does not scroll sideways at 768px, 1024px and 1280px (C7.8)", async ({
+test("Quem Somos does not scroll sideways at 768px, 1024px and 1280px, at the top or scrolled (C7.8)", async ({
   page,
 }) => {
   await page.goto("/quem-somos");
 
-  for (const width of [768, 1024, 1280]) await expectReflowAt(page, width);
+  for (const width of [768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    await scrollTo(page, 0);
+    await expectReflowAt(page, width);
+    await scrollPastTheHero(page);
+    await expectReflowAt(page, width);
+  }
 });
 
-test("Quem Somos has a visible focus on its link, no axe violation at the top or scrolled, and loads nothing from third parties (C7.8)", async ({
+test("Quem Somos has one main title and its sections' titles in order, and, at the top and scrolled, a visible focus on each control, the header's in day included, no axe violation and nothing loaded from third parties (C7.8)", async ({
   page,
 }) => {
   const thirdParties = thirdPartyRequestsOf(page);
   await page.goto("/quem-somos");
 
+  expect(
+    await page
+      .getByRole("main")
+      .getByRole("heading")
+      .evaluateAll((headings) =>
+        headings.map((heading) => [heading.tagName, heading.textContent]),
+      ),
+  ).toEqual([
+    ["H1", title],
+    ["H2", "Nossa história"],
+    ["H3", "Missão"],
+    ["H3", "Visão"],
+  ]);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expectNoAxeViolations(page);
   await expectLabelsAndVisibleFocus(page);
+
   await scrollPastTheHero(page);
   await animationsEnded(page);
   await expectNoAxeViolations(page);
+  // The header's controls, from the first to the last. As a control of the
+  // sticky header takes the focus, the browser scrolls the page up, because of
+  // `scroll-padding-top`: the page is scrolled down again, so each focus is
+  // seen on the header in day.
+  const controls = await banner(page).locator("a[href]:visible").all();
+  expect(controls).toHaveLength(8);
+  await controls[0].focus();
+  for (const [index, control] of controls.entries()) {
+    if (index > 0) await page.keyboard.press("Tab");
+    await scrollPastTheHero(page);
+    await expectVisibleFocus(control);
+    await expect(control).toBeInViewport({ ratio: 1 });
+  }
+  // The next is the hero's link, which the scroll had left behind.
+  await page.keyboard.press("Tab");
+  const historyLink = page.getByRole("link", {
+    name: "Conhecer Nossa História",
+  });
+  await expectVisibleFocus(historyLink);
+  await expect(historyLink).toBeInViewport({ ratio: 1 });
   await page.waitForLoadState("networkidle");
   expect(thirdParties).toEqual([]);
 });
