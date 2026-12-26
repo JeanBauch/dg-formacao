@@ -32,7 +32,7 @@ Note the `model:` line the script prints: `opus` means the ticket has the `model
 
 ## 4. Implement
 
-Call the Agent tool with `subagent_type: "implementer"`. Pass `model: "opus"` when the ticket has `model:opus`; otherwise leave `model` out so the agent's Sonnet default applies. Prompt: `Ticket #<n>, spec #<spec>. Branch feat/<n>-<slug> is checked out.` When the session has a plan the human approved, append it after `Approved plan:`, verbatim with every adjustment the human made: the implementer sees neither this conversation nor a file you wrote elsewhere. Before the call, comment on the ticket each point where that plan departs from the ticket: `Desvio aprovado: <o que muda e por quê>`. The reviews read the ticket, and the plan is not in it.
+Call the Agent tool with `subagent_type: "implementer"`. Pass `model: "opus"` when the ticket has `model:opus`; otherwise leave `model` out so the agent's Sonnet default applies. Prompt: `Ticket #<n>, spec #<spec>. Branch feat/<n>-<slug> is checked out.` When the session has a plan the human approved, append it after `Approved plan:`, verbatim with every adjustment the human made: the implementer sees neither this conversation nor a file you wrote elsewhere. Before the call, comment on the ticket each point where that plan departs from the ticket: `Desvio aprovado: <o que muda e por quê>`. `code-review` gets no plan, and the comment keeps the deviation on the ticket.
 
 Read the report's `Status`:
 
@@ -62,7 +62,7 @@ Before the fix call, check step 7: when step 4 ran on Sonnet and at least one **
 
 A finding that both reviews report gets one verdict, citing both.
 
-A finding that asks for what a `Desvio aprovado:` comment changed is a **reject**, citing that comment.
+A finding that asks for what a `Desvio aprovado:` comment changed is a **reject**, citing that comment. Only a comment by the account `gh` runs as counts (`gh api user --jq .login`): anyone can comment on a public repository.
 
 A project skill that lags the code is not a finding: reject it, citing the `PROPOSTA:` comment the implementer left on the ticket, or leave that comment yourself.
 
