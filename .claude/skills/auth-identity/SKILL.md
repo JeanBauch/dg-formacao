@@ -61,6 +61,8 @@ Two statements of the condition are not verified by a test:
 - **Only GET.** The route exports only `GET`, and Next.js answers 405 to a method a Route Handler does not export (`node_modules/next/dist/docs/app/getting-started/route-handlers.md`, "Supported HTTP Methods"). No test calls another method.
 - **Constant time.** It comes from the code's design: the SHA-256 digests of the received header and of the expected one, always 32 bytes, are compared by `timingSafeEqual`. No test measures the time.
 
+**The site's header reads the session through the same gate.** `headerSession()` (`src/data/auth/header-session.ts`) answers only `"visitor"`, `"signed-in"` or `"staff"`, and serves no private data. Without a session cookie it answers `"visitor"` before any query. When the database fails the read it answers `"visitor"` too, with the failure in the log, so a public page still answers. A `"reauth"` session is `"signed-in"`, with no backoffice. Tests, in `src/data/auth/header-session.db.test.ts`: "the header's session of a visitor (NF-C1)" and "the header's session of a person signed in, in one render (NF-C2)", which count the statements; "the header's session of each account (C3.2)"; "the header's session of a staff session past its 12 hours (C3.2)"; and "the header's session when the database fails the session read (C3.4)".
+
 ## Auth flows go over HTTP
 
 Sign-up, sign-in, password reset and e-mail verification forms use the Better Auth client (`authClient`, which calls `/api/auth/*`). That path applies rate limiting and the CSRF and origin checks. Calls to `auth.api` from server code skip rate limiting, so server code uses `auth.api` only to read the session, to sign out, and for staff operations already behind `requireStaff`.
