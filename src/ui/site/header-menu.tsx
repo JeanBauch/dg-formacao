@@ -11,6 +11,8 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/ui/primitives/sheet";
+import { cn } from "@/ui/primitives/utils";
+import { useHeaderTone } from "./header-tone";
 import { NavigationList } from "./navigation-list";
 import { texts } from "./texts";
 
@@ -21,7 +23,7 @@ const wideWindow = "(min-width: 768px)";
 // The menu below 768 px (C3.9): the four links and the session's, in a panel
 // that holds the focus, closes with Esc and gives the focus back to its
 // button. The panel is a portal in <body>, which is the day's tone, so it
-// is night by its own class. It is as tall as the window at most, and scrolls
+// takes the header's tone by its own class (C3.17). It is as tall as the window at most, and scrolls
 // within it, so a short window still reaches its last links (WCAG 1.4.10). The
 // button needs a script, so the stylesheet hides it when scripts are off
 // (C3.12): the footer then carries the links.
@@ -31,6 +33,7 @@ const wideWindow = "(min-width: 768px)";
 // staff account (A4.7).
 export function HeaderMenu({ session }: { session: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const tone = useHeaderTone();
 
   // A window that grows to the header's own links leaves the menu behind.
   useEffect(() => {
@@ -56,7 +59,10 @@ export function HeaderMenu({ session }: { session: ReactNode }) {
       <SheetContent
         side="top"
         aria-describedby={undefined}
-        className="dark max-h-dvh gap-0 overflow-y-auto bg-background text-foreground motion-reduce:animate-none motion-reduce:transition-none"
+        className={cn(
+          tone === "night" && "dark",
+          "max-h-dvh gap-0 overflow-y-auto bg-background text-foreground motion-reduce:**:transition-none",
+        )}
       >
         <div className="flex h-(--site-header-height) shrink-0 items-center justify-between px-5">
           <SheetTitle className="font-display text-headline-sm text-foreground">

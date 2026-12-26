@@ -14,9 +14,6 @@ import type { Page } from "@playwright/test";
 export const pagesStillToBuild = [
   // The catalog, the spec D.
   "/cursos",
-  // Quem Somos, which the ticket 7 ("Hero noturno e troca de tom do
-  // cabeçalho, com o começo de Quem Somos") starts: it deletes this item.
-  "/quem-somos",
   // Nossa Fé, which the ticket 9 ("Nossa Fé") builds: it deletes this item.
   "/nossa-fe",
 ];

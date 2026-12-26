@@ -41,9 +41,10 @@ function VisitorLinks({ place }: { place: Place }) {
 // "Minha conta", to the user's page of the R0, with the prototype's avatar.
 // A private page goes through the edge, so its link is not prefetched
 // (NF-C5). Below 1280 px the avatar is all the header shows of the link, so
-// its icon carries meaning and keeps 3:1 (1.4.11): red on the circle at rest,
-// 3.02:1; on the hover's fill red would be 2.23:1, so the icon turns white,
-// 10.75:1.
+// its icon carries meaning and keeps 3:1 (1.4.11). In night it sits on a
+// circle: red at rest, 3.02:1; on the hover's fill red would be 2.23:1, so the
+// icon turns white, 10.75:1. In day it has no circle: red on the header's own
+// background, 4.83:1 (D12).
 function AccountLink({ place }: { place: Place }) {
   const header = place === "header";
   return (
@@ -56,7 +57,7 @@ function AccountLink({ place }: { place: Place }) {
       )}
     >
       <Link href="/conta" prefetch={false}>
-        <span className="grid size-8 place-items-center rounded-full bg-secondary text-primary group-hover:text-foreground">
+        <span className="grid size-8 place-items-center rounded-full text-primary group-hover:text-foreground dark:bg-secondary">
           <CircleUserRound className="size-5" />
         </span>
         <span className={cn(header && inTheHeader.accountName)}>
