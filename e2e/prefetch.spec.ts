@@ -28,22 +28,23 @@ const accounts = [
   {
     name: "a visitor",
     state: undefined,
-    // "Entrar" and "Criar conta" of the header, and "Criar conta" of the
-    // footer.
-    prefetched: ["/entrar", "/cadastro"],
+    // "Entrar" and "Criar conta" of the header, "Criar conta" of the footer,
+    // and Quem Somos.
+    prefetched: ["/entrar", "/cadastro", "/quem-somos"],
   },
   {
     name: "the seed's holder",
     state: holderState,
-    // "Criar conta" of the footer: "Minha conta" is not prefetched.
-    prefetched: ["/cadastro"],
+    // "Criar conta" of the footer, and Quem Somos: "Minha conta" is not
+    // prefetched.
+    prefetched: ["/cadastro", "/quem-somos"],
   },
   {
     name: "the seed's admin",
     state: adminState,
-    // "Criar conta" of the footer: "Minha conta" and "Backoffice" are not
-    // prefetched.
-    prefetched: ["/cadastro"],
+    // "Criar conta" of the footer, and Quem Somos: "Minha conta" and
+    // "Backoffice" are not prefetched.
+    prefetched: ["/cadastro", "/quem-somos"],
   },
 ];
 

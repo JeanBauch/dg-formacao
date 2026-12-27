@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { HeaderSession } from "@/domain/auth";
 import { Brand } from "./brand";
+import { HeaderFrame } from "./header-frame";
 import { HeaderMenu } from "./header-menu";
 import { NavigationLinks } from "./navigation-links";
 import { NavigationList } from "./navigation-list";
@@ -8,8 +9,9 @@ import { SessionLinks, SessionPlaceholder } from "./session-links";
 import { SkipLink } from "./skip-link";
 import { texts } from "./texts";
 
-// The site's one header (C3.1), a Server Component: night whatever the page, in
-// the tone's own opaque background, and fixed to the top of the window (C3.11).
+// The site's one header (C3.1), a Server Component inside its frame, which is
+// night, or day past the end of a page's night hero (C3.13): fixed to the top of
+// the window (C3.11).
 // Below 768 px the four links and the session's place are in the menu. In a
 // window shorter than 320 px it scrolls with the page, as WCAG's technique C34
 // advises (`short-window`, globals.css). The skip link is part of it, so every
@@ -25,7 +27,7 @@ import { texts } from "./texts";
 // reader, so the row fits (session-links.tsx).
 export function SiteHeader({ session }: { session: Promise<HeaderSession> }) {
   return (
-    <header className="dark short-window:static sticky top-0 z-40 h-(--site-header-height) border-b border-border bg-background text-foreground">
+    <HeaderFrame>
       <SkipLink />
       <div className="mx-auto flex h-full max-w-content items-center justify-between gap-4 px-5 lg:px-8 xl:px-12">
         <Brand />
@@ -52,6 +54,6 @@ export function SiteHeader({ session }: { session: Promise<HeaderSession> }) {
           }
         />
       </div>
-    </header>
+    </HeaderFrame>
   );
 }

@@ -6,11 +6,16 @@ import { expect } from "./test";
 // the width it scrolls equals the width it shows. The test calls it with its
 // page loaded, and the window it had comes back after.
 export async function expectReflowAt320(page: Page) {
+  await expectReflowAt(page, 320);
+}
+
+// The same check at another width, for the lower edge of a wider layout.
+export async function expectReflowAt(page: Page, width: number) {
   const previous = page.viewportSize();
   if (previous === null) {
     throw new Error("The reflow needs a page with a viewport of its own.");
   }
-  await page.setViewportSize({ width: 320, height: previous.height });
+  await page.setViewportSize({ width, height: previous.height });
   try {
     // The page renders again after the resize, as its media queries and the
     // components that read the width answer it, and a font may still be
@@ -28,7 +33,7 @@ export async function expectReflowAt320(page: Page) {
     });
     expect(
       scrollWidth,
-      `the page scrolls sideways at a width of 320px: ${scrollWidth}px of content in ${clientWidth}px`,
+      `the page scrolls sideways at a width of ${width}px: ${scrollWidth}px of content in ${clientWidth}px`,
     ).toBe(clientWidth);
   } finally {
     await page.setViewportSize(previous);
