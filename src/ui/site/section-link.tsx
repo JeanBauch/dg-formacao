@@ -10,6 +10,10 @@ import type { ComponentProps } from "react";
 // section but leaves the focus on the link, so the section takes it here, as an
 // anchor would do, and the next Tab goes on from there: the section needs
 // `tabIndex={-1}`.
+//
+// With the section already in the address, the router would not scroll, and it
+// would keep the section to scroll to on the next navigation, to whatever page.
+// So the link does not reach it, and scrolls by itself, as an anchor would do.
 export function SectionLink({
   section,
   ...props
@@ -20,9 +24,14 @@ export function SectionLink({
     <Link
       {...props}
       href={`#${section}`}
-      onNavigate={() =>
-        document.getElementById(section)?.focus({ preventScroll: true })
-      }
+      onNavigate={(event) => {
+        const target = document.getElementById(section);
+        if (window.location.hash === `#${section}`) {
+          event.preventDefault();
+          target?.scrollIntoView();
+        }
+        target?.focus({ preventScroll: true });
+      }}
     />
   );
 }

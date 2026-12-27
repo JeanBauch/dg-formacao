@@ -9,12 +9,13 @@ export function HistorySection() {
 
   return (
     // It takes the focus when the hero's link is followed (SectionLink), and the
-    // keyboard does not stop at it, so it shows no outline, as the page's main.
+    // keyboard does not stop at it, so it shows no outline, except in forced
+    // colors, where the focus alone brings it.
     <section
       id={history.id}
       tabIndex={-1}
       aria-labelledby={`${history.id}-titulo`}
-      className="border-b border-border bg-background py-16 text-foreground outline-hidden"
+      className="border-b border-border bg-background py-16 text-foreground focus:outline-hidden"
     >
       <div className="mx-auto grid max-w-content items-start gap-12 px-5 md:px-8 lg:grid-cols-12 xl:px-12">
         <div className="flex flex-col gap-6 lg:col-span-7">

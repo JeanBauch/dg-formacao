@@ -415,6 +415,29 @@ for (const leaving of ["a link of the menu", "the browser's back button"]) {
   });
 }
 
+test("the menu open in day follows the header to night and to day again, when the browser's back and forward buttons scroll the same page (C3.17)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/quem-somos");
+  await page.getByRole("link", { name: "Conhecer Nossa História" }).click();
+  await expectHeaderTone(page, "day");
+  await openMenu(page);
+  await expectMenuPairs(page, "day");
+  // By its slot: the open menu hides the header from the roles.
+  const header = page.locator('[data-slot="site-header"]');
+
+  await page.goBack();
+
+  await expect(header).toHaveCSS("background-color", colors.night.background);
+  await expectMenuPairs(page, "night");
+
+  await page.goForward();
+
+  await expect(header).toHaveCSS("background-color", colors.day.background);
+  await expectMenuPairs(page, "day");
+});
+
 test.describe("signed in as the seed's holder", () => {
   test.use({ storageState: holderState });
 
@@ -485,6 +508,50 @@ test("'Conhecer Nossa História', followed by the keyboard, leaves the section's
   await expect(
     page.getByRole("contentinfo").locator("a[href]").first(),
   ).toBeFocused();
+});
+
+// The address already has the section when the link is followed: the router sees
+// no change of address, and the page scrolls all the same.
+for (const start of ["followed before", "opened by its address"]) {
+  test(`'Conhecer Nossa História' leads to the section again from the top, with the section ${start}, and the header's 'Quem Somos' then leads to the top (C7.5)`, async ({
+    page,
+  }) => {
+    const link = page.getByRole("link", { name: "Conhecer Nossa História" });
+    if (start === "followed before") {
+      await page.goto("/quem-somos");
+      await link.click();
+    } else await page.goto("/quem-somos#historia");
+    await expect(page).toHaveURL(/#historia$/);
+    await expectHeaderTone(page, "day");
+    await scrollTo(page, 0);
+    await expectHeaderTone(page, "night");
+
+    await link.click();
+
+    await expectHeaderTone(page, "day");
+    await expect(historyTitle(page)).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("#historia")).toBeFocused();
+
+    await clickInPlace(banner(page).getByRole("link", { name: "Quem Somos" }));
+
+    await expect(page).toHaveURL(/\/quem-somos$/);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    await expectHeaderTone(page, "night");
+  });
+}
+
+test("in forced colors, 'Nossa história' has an outline only while it has the focus (C7.5)", async ({
+  page,
+}) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.goto("/quem-somos");
+  const section = page.locator("#historia");
+  await expect(section).toHaveCSS("outline-style", "none");
+
+  await page.getByRole("link", { name: "Conhecer Nossa História" }).click();
+
+  await expect(section).toBeFocused();
+  await expect(section).toHaveCSS("outline-style", "solid");
 });
 
 test("after 'Conhecer Nossa História' and a link to another page, the browser's back button shows Quem Somos again, where it was (C7.5, C3.15)", async ({

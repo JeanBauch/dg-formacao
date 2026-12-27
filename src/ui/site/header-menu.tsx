@@ -2,7 +2,13 @@
 
 import { MenuIcon, XIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { type MouseEvent, type ReactNode, useEffect, useState } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useState,
+} from "react";
 import { Button } from "@/ui/primitives/button";
 import {
   Sheet,
@@ -12,7 +18,7 @@ import {
   SheetTrigger,
 } from "@/ui/primitives/sheet";
 import { cn } from "@/ui/primitives/utils";
-import { useHeaderTone } from "./header-tone";
+import { type HeaderTone, useHeaderTone } from "./header-tone";
 import { NavigationList } from "./navigation-list";
 import { texts } from "./texts";
 
@@ -23,39 +29,40 @@ const wideWindow = "(min-width: 768px)";
 // The menu below 768 px (C3.9): the four links and the session's, in a panel
 // that holds the focus, closes with Esc and gives the focus back to its
 // button. The panel is a portal in <body>, which is the day's tone, so it
-// takes the header's tone by its own class (C3.17). The tone is the one at the
-// opening, kept until the panel has closed: a page left through the menu, or by
-// the browser's back button, takes the header back to night while the panel is
-// still on screen. Open, it covers the header, and the page under it does not
-// scroll. It is as tall as the window at most, and scrolls within it, so a
-// short window still reaches its last links (WCAG 1.4.10). The button needs a
-// script, so the stylesheet hides it when scripts are off (C3.12): the footer
-// then carries the links.
+// takes the header's tone by its own class (C3.17). Open, it follows the
+// header's tone, which the browser's back button may change on the same page.
+// From the moment it starts to close, it keeps the tone it had: a page left
+// through the menu, or by the back button, takes the header back to night while
+// the panel is still on screen. It is as tall as the window at most, and
+// scrolls within it, so a short window still reaches its last links (WCAG
+// 1.4.10). The button needs a script, so the stylesheet hides it when scripts
+// are off (C3.12): the footer then carries the links.
 //
 // The session's links come rendered by the server, with their own Suspense,
 // so the menu holds no rule of the session and its script holds no link of a
 // staff account (A4.7).
 export function HeaderMenu({ session }: { session: ReactNode }) {
-  const [open, setOpen] = useState(false);
   const headerTone = useHeaderTone();
-  const [toneAtOpening, setToneAtOpening] = useState(headerTone);
-  const changeOpen = (next: boolean) => {
-    if (next) setToneAtOpening(headerTone);
-    setOpen(next);
-  };
+  // The tone the menu closed in, or null while it is open.
+  const [closedIn, setClosedIn] = useState<HeaderTone | null>("night");
+  // A menu already closing keeps its first tone.
+  const close = () => setClosedIn((tone) => tone ?? headerTone);
 
   // A window that grows to the header's own links leaves the menu behind.
   useEffect(() => {
     const wide = window.matchMedia(wideWindow);
     const closeWhenWide = (event: MediaQueryListEvent) => {
-      if (event.matches) setOpen(false);
+      if (event.matches) setClosedIn((tone) => tone ?? headerTone);
     };
     wide.addEventListener("change", closeWhenWide);
     return () => wide.removeEventListener("change", closeWhenWide);
-  }, []);
+  }, [headerTone]);
 
   return (
-    <Sheet open={open} onOpenChange={changeOpen}>
+    <Sheet
+      open={closedIn === null}
+      onOpenChange={(open) => (open ? setClosedIn(null) : close())}
+    >
       <SheetTrigger asChild>
         <Button
           variant="ghost"
@@ -69,7 +76,7 @@ export function HeaderMenu({ session }: { session: ReactNode }) {
         side="top"
         aria-describedby={undefined}
         className={cn(
-          toneAtOpening === "night" && "dark",
+          (closedIn ?? headerTone) === "night" && "dark",
           "max-h-dvh gap-0 overflow-y-auto bg-background text-foreground motion-reduce:**:transition-none",
         )}
       >
@@ -87,7 +94,7 @@ export function HeaderMenu({ session }: { session: ReactNode }) {
             </Button>
           </SheetClose>
         </div>
-        <MenuLinks session={session} close={() => setOpen(false)} />
+        <MenuLinks session={session} close={close} />
       </SheetContent>
     </Sheet>
   );
@@ -107,9 +114,11 @@ function MenuLinks({
   // The layout stays mounted between pages (C3.3): a page reached while the
   // menu is open by another way than its links, as the browser's back button,
   // closes it, or it would stay over the new page and hold its focus. The
-  // router is the system outside React that this follows.
+  // router is the system outside React that this follows. It closes in a layout
+  // effect, in the same turn as the page's change, while `close` still holds the
+  // tone from before the page left behind took the header to night.
   const [openedOn] = useState(pathname);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (pathname !== openedOn) close();
   }, [pathname, openedOn, close]);
 

@@ -105,12 +105,13 @@ test("the hero's photo is decorative, with an empty alternative text (C2.5)", ()
 
 type Rgb = [number, number, number];
 
+const css = readFileSync(
+  resolve(import.meta.dirname, "../../../globals.css"),
+  "utf8",
+);
+
 // The colors of the night's tone, as globals.css declares them.
 function nightColors() {
-  const css = readFileSync(
-    resolve(import.meta.dirname, "../../../globals.css"),
-    "utf8",
-  );
   const night = css.slice(css.indexOf("\n.dark {"));
   return new Map(
     [...night.matchAll(/--([\w-]+): #([0-9a-f]{6});/g)].map(([, name, hex]) => [
@@ -149,6 +150,25 @@ function nightGround(element: Element) {
   return { opacity, color };
 }
 
+// What a `text-` class may name besides a color: a size, the theme's or
+// Tailwind's, with or without a line height after a slash, or how the lines are
+// aligned, broken and cut.
+const themeSizes = [...css.matchAll(/^ *--text-([a-z-]*[a-z]): /gm)].map(
+  ([, name]) => name,
+);
+const notColors = new RegExp(
+  `^(?:(?:${themeSizes.join("|")}|xs|sm|base|lg|[2-9]?xl)(?:/.+)?|left|center|right|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)$`,
+);
+
+// The classes that color a text, in any variant: every other `text-` class, one
+// this test does not know included.
+function textColorsOf(root: Element) {
+  return [root, ...root.querySelectorAll("*")]
+    .flatMap((element) => [...element.classList])
+    .map((name) => /(?:^|:)text-(.+)$/.exec(name)?.[1])
+    .filter((name) => name !== undefined && !notColors.test(name));
+}
+
 test("the veil behind the hero's text gives white 7.09:1 over a white photo, and muted text 2.78:1, so every text of the hero is white (C7.7)", () => {
   const { container } = render(<AboutUsPage />);
   const veil = container.querySelector('[data-slot="night-hero-veil"]')!;
@@ -159,21 +179,17 @@ test("the veil behind the hero's text gives white 7.09:1 over a white photo, and
   const colors = nightColors();
   expect(contrast(white, color)).toBeCloseTo(7.09, 1);
   expect(contrast(colors.get("muted-foreground")!, color)).toBeCloseTo(2.78, 1);
-  // Each class of the hero that colors a text, with the color it gives: the
-  // name after `text-` is a color of the theme, and not a size.
-  const hero = container.querySelector('[data-slot="night-hero"]')!;
-  const textColors = [hero, ...hero.querySelectorAll("*")].flatMap((element) =>
-    [...element.classList]
-      .map((name) => /(?:^|:)text-([\w-]+)(.*)$/.exec(name))
-      .filter((match) => match !== null && colors.has(match[1]))
-      .map((match) => [match![0], colors.get(match![1])]),
+  const textColors = textColorsOf(
+    container.querySelector('[data-slot="night-hero"]')!,
   );
-  expect(textColors).toContainEqual(["text-foreground", white]);
+  expect(textColors).toContain("foreground");
+  // White is Tailwind's own, or a color of the theme that is white in the
+  // night; a name with an opacity is neither.
+  const whites = [...colors]
+    .filter(([, value]) => String(value) === String(white))
+    .map(([name]) => name);
   expect(
-    textColors.filter(
-      ([name, color]) =>
-        String(name).includes("/") || String(color) !== String(white),
-    ),
+    textColors.filter((name) => ![...whites, "white"].includes(name!)),
   ).toEqual([]);
 });
 
